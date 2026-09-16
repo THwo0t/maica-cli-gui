@@ -16,9 +16,10 @@ from typing import Any
 from language_runtime import source_hash, target_language, text_language
 from persona import relationship_stage
 from text_utils import split_query_tokens
+from database_runtime import DatabaseRuntime, FutureSchemaError, MigrationRequired, atomic
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 PROFILE_DEFAULTS = {
     'player_name': 'player',
@@ -35,26 +36,36 @@ PROFILE_DEFAULTS = {
 }
 
 
-class Store:
-    def __init__(self, path: Path):
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        # check_same_thread=False: the GUI worker and the desktop pet run engine
-        # calls off the thread that created the connection. WAL + busy_timeout
-        # let the GUI and a standalone pet share the DB without "database is
-        # locked". Access is effectively serialized (one in-flight turn at a time).
-        self.conn = sqlite3.connect(self.path, check_same_thread=False, timeout=5.0)
-        self.conn.row_factory = sqlite3.Row
-        for pragma in ('PRAGMA journal_mode=WAL', 'PRAGMA busy_timeout=3000', 'PRAGMA synchronous=NORMAL'):
-            try:
-                self.conn.execute(pragma)
-            except sqlite3.Error:
-                pass
-        self.ensure_schema()
+class Store(DatabaseRuntime):
+    def __init__(self, path: Path, *, readonly: bool = False, allow_migration: bool = False):
+        super().__init__(path, readonly=readonly)
+        self.migration_backup: Path | None = None
+        try:
+            with self._write_lock:
+                current = int(self.conn.execute('PRAGMA user_version').fetchone()[0])
+                populated = self.conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone()
+                if current > SCHEMA_VERSION:
+                    raise FutureSchemaError(f'Database schema {current} is newer than supported {SCHEMA_VERSION}; no changes made.')
+                if readonly:
+                    return
+                if populated and current < SCHEMA_VERSION:
+                    if not allow_migration:
+                        raise MigrationRequired(current, SCHEMA_VERSION)
+                    self.migration_backup = self.backup_database(keep=12)
+                    if self.migration_backup is None:
+                        raise RuntimeError('Database upgrade requires a verified backup')
+                if current < SCHEMA_VERSION:
+                    self.ensure_schema()
+                self.conn.execute('PRAGMA journal_mode=WAL')
+                self.conn.execute('PRAGMA synchronous=NORMAL')
+        except BaseException:
+            self.close()
+            raise
 
+    @atomic
     def ensure_schema(self) -> None:
         old_version = int(self.conn.execute('PRAGMA user_version').fetchone()[0] or 0)
-        self.conn.executescript(
+        self._execute_schema(
             """
             CREATE TABLE IF NOT EXISTS profile (
                 key TEXT PRIMARY KEY,
@@ -139,51 +150,78 @@ class Store:
                 (key, value),
             )
         self.conn.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
-        self.conn.commit()
+        self._commit()
 
     def run_migrations(self, old_version: int) -> None:
-        """Apply small idempotent migrations for older local databases."""
-        if old_version < 4:
-            for table, column in (
-                ('memories', 'language'),
-                ('messages', 'language'),
-                ('facts', 'language'),
-                ('summaries', 'language'),
-            ):
-                self._ensure_column(table, column, "TEXT DEFAULT ''")
-            self.conn.executescript(
-                """
+        for version in range(old_version + 1, SCHEMA_VERSION + 1):
+            self._migration_step(version)
+            self.conn.execute(
+                'INSERT INTO schema_migrations(version, applied_at, note) VALUES (?, ?, ?) '
+                'ON CONFLICT(version) DO UPDATE SET applied_at=excluded.applied_at, note=excluded.note',
+                (version, self.now(), f'upgrade to {version}'),
+            )
+            self.conn.execute(f'PRAGMA user_version = {version}')
+
+    def _migration_step(self, version: int) -> None:
+        if version == 3:
+            self._execute_schema("""
+                CREATE INDEX IF NOT EXISTS idx_messages_session_id ON messages(session_id, id);
+                CREATE INDEX IF NOT EXISTS idx_memories_updated ON memories(updated_at);
+                CREATE INDEX IF NOT EXISTS idx_facts_updated ON facts(updated_at);
+                CREATE INDEX IF NOT EXISTS idx_events_type_created ON events(type, created_at);
+                CREATE INDEX IF NOT EXISTS idx_summaries_source_end ON summaries(source_end_id);
+            """)
+        if version == 4:
+            for table in ('memories', 'messages', 'facts', 'summaries'):
+                self._ensure_column(table, 'language', "TEXT DEFAULT ''")
+            self._execute_schema("""
                 CREATE INDEX IF NOT EXISTS idx_memories_language ON memories(language, updated_at);
                 CREATE INDEX IF NOT EXISTS idx_messages_language ON messages(language, session_id, id);
                 CREATE INDEX IF NOT EXISTS idx_facts_language ON facts(language, updated_at);
                 CREATE INDEX IF NOT EXISTS idx_summaries_language ON summaries(language, updated_at);
                 CREATE INDEX IF NOT EXISTS idx_translation_cache_lookup
                     ON translation_cache(source_kind, source_id, source_hash, target_language);
-                """
-            )
-        if old_version < 3:
-            self.conn.executescript(
-                """
-                CREATE INDEX IF NOT EXISTS idx_messages_session_id ON messages(session_id, id);
-                CREATE INDEX IF NOT EXISTS idx_memories_updated ON memories(updated_at);
-                CREATE INDEX IF NOT EXISTS idx_facts_updated ON facts(updated_at);
-                CREATE INDEX IF NOT EXISTS idx_events_type_created ON events(type, created_at);
-                CREATE INDEX IF NOT EXISTS idx_summaries_source_end ON summaries(source_end_id);
-                """
-            )
-        if old_version < SCHEMA_VERSION:
-            self.conn.execute(
-                'INSERT OR REPLACE INTO schema_migrations(version, applied_at, note) VALUES (?, ?, ?)',
-                (SCHEMA_VERSION, self.now(), f'upgraded from {old_version}'),
-            )
+            """)
+        if version == 5:
+            self._execute_schema("""
+                CREATE TABLE runtime_state (
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    db_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL DEFAULT 0,
+                    memory_revision INTEGER NOT NULL DEFAULT 0,
+                    epoch INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE import_records (
+                    origin TEXT NOT NULL, table_name TEXT NOT NULL,
+                    source_id TEXT NOT NULL, source_hash TEXT NOT NULL, local_id TEXT NOT NULL,
+                    PRIMARY KEY(origin, table_name, source_id, source_hash)
+                );
+                CREATE TABLE maintenance_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            """)
+            self.conn.execute('INSERT INTO runtime_state(singleton, db_id) VALUES (1, ?)', (str(uuid.uuid4()),))
+            for table in ('profile', 'memories', 'facts', 'messages', 'summaries', 'events', 'translation_cache'):
+                for operation in ('INSERT', 'UPDATE', 'DELETE'):
+                    self.conn.execute(
+                        f'CREATE TRIGGER revision_{table}_{operation.lower()} AFTER {operation} ON {table} '
+                        f'BEGIN UPDATE runtime_state SET revision=revision+1, '
+                        f'memory_revision=memory_revision+{int(table == "memories")} WHERE singleton=1; END'
+                    )
+
+    def database_state(self) -> dict[str, Any]:
+        row = self.conn.execute('SELECT * FROM runtime_state WHERE singleton=1').fetchone()
+        return dict(row)
+
+    @atomic
+    def bump_revision(self, *, memory: bool = False, invalidate: bool = False) -> None:
+        self.conn.execute(
+            'UPDATE runtime_state SET revision=revision+1, memory_revision=memory_revision+?, epoch=epoch+? WHERE singleton=1',
+            (int(memory), int(invalidate)),
+        )
 
     def _ensure_column(self, table: str, column: str, definition: str) -> None:
         rows = self.conn.execute(f'PRAGMA table_info({table})').fetchall()
         if column not in {row['name'] for row in rows}:
             self.conn.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
-
-    def close(self) -> None:
-        self.conn.close()
 
     def now(self) -> str:
         return dt.datetime.now().isoformat(timespec='seconds')
@@ -196,13 +234,14 @@ class Store:
         row = self.conn.execute('SELECT value FROM profile WHERE key = ?', (key,)).fetchone()
         return row['value'] if row else default
 
+    @atomic
     def set_profile_value(self, key: str, value: str) -> None:
         self.conn.execute(
             'INSERT INTO profile(key, value) VALUES (?, ?) '
             'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
             (key, value),
         )
-        self.conn.commit()
+        self._commit()
 
     def get_nicknames(self) -> list[str]:
         raw = self.get_profile_value('nicknames', '[]')
@@ -219,6 +258,7 @@ class Store:
                 result.append(nickname)
         return result
 
+    @atomic
     def set_nicknames(self, nicknames: list[str]) -> list[str]:
         cleaned = []
         for item in nicknames:
@@ -229,6 +269,7 @@ class Store:
         self.add_event('nicknames_updated', {'nicknames': cleaned})
         return cleaned
 
+    @atomic
     def add_nickname(self, nickname: str) -> list[str]:
         nicknames = self.get_nicknames()
         nickname = nickname.strip()
@@ -236,6 +277,7 @@ class Store:
             nicknames.append(nickname)
         return self.set_nicknames(nicknames)
 
+    @atomic
     def remove_nickname(self, nickname: str) -> bool:
         nicknames = self.get_nicknames()
         updated = [item for item in nicknames if item != nickname.strip()]
@@ -244,6 +286,7 @@ class Store:
         self.set_nicknames(updated)
         return True
 
+    @atomic
     def begin_session(self) -> None:
         now = self.now()
         if not self.get_profile_value('first_seen'):
@@ -252,6 +295,7 @@ class Store:
         self.set_profile_value('session_count', str(self.int_profile_value('session_count') + 1))
         self.add_event('session_start', {'at': now})
 
+    @atomic
     def end_session(self) -> None:
         now = self.now()
         self.set_profile_value('last_seen', now)
@@ -263,6 +307,7 @@ class Store:
         except ValueError:
             return default
 
+    @atomic
     def increment_chat_turns(self) -> int:
         turns = self.int_profile_value('total_chat_turns') + 1
         self.set_profile_value('total_chat_turns', str(turns))
@@ -274,6 +319,7 @@ class Store:
         except ValueError:
             return 200.0
 
+    @atomic
     def set_affection(self, value: float, minimum: float = -100.0, maximum: float = 10_000.0) -> float:
         value = max(float(minimum), min(float(maximum), float(value)))
         self.set_profile_value('affection', f'{value:.2f}'.rstrip('0').rstrip('.'))
@@ -281,6 +327,7 @@ class Store:
         self.add_event('affection', {'value': value})
         return value
 
+    @atomic
     def add_memory(self, text: str, tags: str = '', importance: int = 1, language: str = '') -> int:
         now = self.now()
         language = target_language(language) if language else text_language(text)
@@ -288,18 +335,21 @@ class Store:
             'INSERT INTO memories(text, tags, importance, language, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
             (text.strip(), tags, int(importance), language, now, now),
         )
-        self.conn.commit()
+        self._commit()
         memory_id = int(cur.lastrowid)
         self.add_event('memory_added', {'memory_id': memory_id})
         self.mark_memory_vector_dirty('memory_added', memory_id)
         return memory_id
 
+    @atomic
     def mark_memory_vector_dirty(self, reason: str, memory_id: int = 0) -> None:
+        self.bump_revision(memory=True)
         self.set_profile_value('memory_vector_dirty', '1')
         self.set_profile_value('memory_vector_dirty_reason', reason)
         if memory_id:
             self.set_profile_value('memory_vector_dirty_id', str(memory_id))
 
+    @atomic
     def clear_memory_vector_dirty(self) -> None:
         self.set_profile_value('memory_vector_dirty', '0')
         self.set_profile_value('memory_vector_dirty_reason', '')
@@ -331,61 +381,67 @@ class Store:
     def all_memories(self) -> list[sqlite3.Row]:
         return self.conn.execute('SELECT * FROM memories ORDER BY id ASC').fetchall()
 
+    @atomic
     def delete_memory(self, memory_id: int) -> bool:
         cur = self.conn.execute('DELETE FROM memories WHERE id = ?', (memory_id,))
-        self.conn.commit()
+        self._commit()
         deleted = cur.rowcount > 0
         if deleted:
             self.add_event('memory_deleted', {'memory_id': memory_id})
             self.mark_memory_vector_dirty('memory_deleted', memory_id)
         return deleted
 
+    @atomic
     def update_memory_text(self, memory_id: int, text: str) -> bool:
         cur = self.conn.execute(
             'UPDATE memories SET text = ?, updated_at = ? WHERE id = ?',
             (text.strip(), self.now(), memory_id),
         )
-        self.conn.commit()
+        self._commit()
         updated = cur.rowcount > 0
         if updated:
             self.add_event('memory_edited', {'memory_id': memory_id})
             self.mark_memory_vector_dirty('memory_edited', memory_id)
         return updated
 
+    @atomic
     def update_memory_tags(self, memory_id: int, tags: str) -> bool:
         cur = self.conn.execute(
             'UPDATE memories SET tags = ?, updated_at = ? WHERE id = ?',
             (tags.strip(), self.now(), memory_id),
         )
-        self.conn.commit()
+        self._commit()
         updated = cur.rowcount > 0
         if updated:
             self.add_event('memory_tags_updated', {'memory_id': memory_id, 'tags': tags})
             self.mark_memory_vector_dirty('memory_tags_updated', memory_id)
         return updated
 
+    @atomic
     def update_memory_importance(self, memory_id: int, importance: int) -> bool:
         importance = max(1, min(5, int(importance)))
         cur = self.conn.execute(
             'UPDATE memories SET importance = ?, updated_at = ? WHERE id = ?',
             (importance, self.now(), memory_id),
         )
-        self.conn.commit()
+        self._commit()
         updated = cur.rowcount > 0
         if updated:
             self.add_event('memory_importance_updated', {'memory_id': memory_id, 'importance': importance})
             self.mark_memory_vector_dirty('memory_importance_updated', memory_id)
         return updated
 
+    @atomic
     def clear_memories(self) -> int:
         cur = self.conn.execute('DELETE FROM memories')
         self.conn.execute("DELETE FROM sqlite_sequence WHERE name = 'memories'")
-        self.conn.commit()
+        self._commit()
         deleted = cur.rowcount
         self.add_event('memories_cleared', {'count': deleted})
         self.mark_memory_vector_dirty('memories_cleared')
         return deleted
 
+    @atomic
     def add_fact(self, text: str, category: str = 'custom', source: str = 'user', importance: int = 2, language: str = '') -> int:
         now = self.now()
         language = target_language(language) if language else text_language(text)
@@ -393,7 +449,7 @@ class Store:
             'INSERT INTO facts(category, text, source, importance, language, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
             (category.strip() or 'custom', text.strip(), source.strip() or 'user', int(importance), language, now, now),
         )
-        self.conn.commit()
+        self._commit()
         fact_id = int(cur.lastrowid)
         self.add_event('fact_added', {'fact_id': fact_id, 'category': category})
         return fact_id
@@ -412,40 +468,44 @@ class Store:
             limit,
         )
 
+    @atomic
     def update_fact_text(self, fact_id: int, text: str) -> bool:
         cur = self.conn.execute(
             'UPDATE facts SET text = ?, updated_at = ? WHERE id = ?',
             (text.strip(), self.now(), fact_id),
         )
-        self.conn.commit()
+        self._commit()
         updated = cur.rowcount > 0
         if updated:
             self.add_event('fact_edited', {'fact_id': fact_id})
         return updated
 
+    @atomic
     def delete_fact(self, fact_id: int) -> bool:
         cur = self.conn.execute('DELETE FROM facts WHERE id = ?', (fact_id,))
-        self.conn.commit()
+        self._commit()
         deleted = cur.rowcount > 0
         if deleted:
             self.add_event('fact_deleted', {'fact_id': fact_id})
         return deleted
 
+    @atomic
     def clear_facts(self) -> int:
         cur = self.conn.execute('DELETE FROM facts')
         self.conn.execute("DELETE FROM sqlite_sequence WHERE name = 'facts'")
-        self.conn.commit()
+        self._commit()
         deleted = cur.rowcount
         self.add_event('facts_cleared', {'count': deleted})
         return deleted
 
+    @atomic
     def add_message(self, role: str, content: str, session_id: int = 1, language: str = '') -> None:
         language = target_language(language) if language else text_language(content)
         self.conn.execute(
             'INSERT INTO messages(session_id, role, content, language, created_at) VALUES (?, ?, ?, ?, ?)',
             (session_id, role, content, language, self.now()),
         )
-        self.conn.commit()
+        self._commit()
 
     def recent_messages(self, limit: int = 16, session_id: int = 1) -> list[dict[str, str]]:
         rows = self.conn.execute(
@@ -461,18 +521,21 @@ class Store:
         ).fetchall()
         return list(reversed(rows))
 
+    @atomic
     def clear_messages(self, session_id: int = 1) -> None:
         self.conn.execute('DELETE FROM messages WHERE session_id = ?', (session_id,))
-        self.conn.commit()
+        self._commit()
 
+    @atomic
     def clear_all_messages(self) -> int:
         cur = self.conn.execute('DELETE FROM messages')
         self.conn.execute("DELETE FROM sqlite_sequence WHERE name = 'messages'")
-        self.conn.commit()
+        self._commit()
         deleted = cur.rowcount
         self.add_event('messages_cleared', {'count': deleted})
         return deleted
 
+    @atomic
     def add_summary(self, text: str, kind: str = 'session', source_start_id: int = 0, source_end_id: int = 0, importance: int = 2, language: str = '') -> int:
         now = self.now()
         language = target_language(language) if language else text_language(text)
@@ -481,7 +544,7 @@ class Store:
             'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             (kind, text.strip(), int(source_start_id), int(source_end_id), int(importance), language, now, now),
         )
-        self.conn.commit()
+        self._commit()
         summary_id = int(cur.lastrowid)
         self.add_event('summary_added', {'summary_id': summary_id, 'kind': kind})
         return summary_id
@@ -493,7 +556,7 @@ class Store:
         ).fetchall()
 
     def last_summary_source_end_id(self) -> int:
-        row = self.conn.execute('SELECT MAX(source_end_id) AS value FROM summaries').fetchone()
+        row = self.conn.execute("SELECT MAX(source_end_id) AS value FROM summaries WHERE kind != 'imported'").fetchone()
         return int(row['value'] or 0)
 
     def get_translation(self, source_kind: str, source_id: int, source_text: str, language: str) -> str:
@@ -504,6 +567,7 @@ class Store:
         ).fetchone()
         return str(row['translated_text']) if row else ''
 
+    @atomic
     def set_translation(self, source_kind: str, source_id: int, source_text: str, language: str, translated_text: str) -> None:
         now = self.now()
         self.conn.execute(
@@ -513,19 +577,20 @@ class Store:
             'translated_text = excluded.translated_text, updated_at = excluded.updated_at',
             (source_kind, int(source_id), source_hash(source_text), target_language(language), translated_text.strip(), now, now),
         )
-        self.conn.commit()
+        self._commit()
 
     def translation_cache_count(self) -> int:
         row = self.conn.execute('SELECT COUNT(*) AS value FROM translation_cache').fetchone()
         return int(row['value'] or 0)
 
+    @atomic
     def add_token_usage(self, source: str, model: str = '', prompt_tokens: int = 0, completion_tokens: int = 0, total_tokens: int = 0, estimated_cost: float = 0.0) -> int:
         cur = self.conn.execute(
             'INSERT INTO token_usage(source, model, prompt_tokens, completion_tokens, total_tokens, estimated_cost, created_at) '
             'VALUES (?, ?, ?, ?, ?, ?, ?)',
             (source, model, int(prompt_tokens), int(completion_tokens), int(total_tokens), float(estimated_cost), self.now()),
         )
-        self.conn.commit()
+        self._commit()
         return int(cur.lastrowid)
 
     def token_usage_summary(self) -> dict[str, Any]:
@@ -541,21 +606,24 @@ class Store:
             'estimated_cost': float(row['estimated_cost'] or 0.0),
         }
 
+    @atomic
     def clear_events(self) -> int:
         cur = self.conn.execute('DELETE FROM events')
         self.conn.execute("DELETE FROM sqlite_sequence WHERE name = 'events'")
-        self.conn.commit()
+        self._commit()
         return cur.rowcount
 
+    @atomic
     def reset_profile(self) -> None:
         self.conn.execute('DELETE FROM profile')
         for key, value in PROFILE_DEFAULTS.items():
             self.conn.execute('INSERT INTO profile(key, value) VALUES (?, ?)', (key, value))
-        self.conn.commit()
+        self._commit()
         self.add_event('profile_reset', {'at': self.now()})
 
+    @atomic
     def reset_database(self) -> None:
-        self.conn.executescript(
+        self._execute_schema(
             """
             DELETE FROM memories;
             DELETE FROM messages;
@@ -570,15 +638,20 @@ class Store:
         )
         for key, value in PROFILE_DEFAULTS.items():
             self.conn.execute('INSERT INTO profile(key, value) VALUES (?, ?)', (key, value))
-        self.conn.commit()
+        self._commit()
+        self.conn.execute('DELETE FROM import_records')
+        self.conn.execute('DELETE FROM maintenance_state')
+        self.mark_memory_vector_dirty('database_reset')
+        self.bump_revision(invalidate=True)
         self.add_event('database_reset', {'at': self.now()})
 
+    @atomic
     def add_event(self, event_type: str, payload: dict[str, Any]) -> None:
         self.conn.execute(
             'INSERT INTO events(type, payload, created_at) VALUES (?, ?, ?)',
             (event_type, json.dumps(payload, ensure_ascii=False), self.now()),
         )
-        self.conn.commit()
+        self._commit()
 
     def recent_events(self, limit: int = 20) -> list[sqlite3.Row]:
         return self.conn.execute(

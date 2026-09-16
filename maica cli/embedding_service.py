@@ -69,7 +69,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             config = self.server.load_config()
-            store = Store(self.server.db_path)
+            store = Store(self.server.db_path, readonly=True)
             try:
                 memory_report = check_memory_vector_ready(store, config)
             finally:

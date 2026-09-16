@@ -30,6 +30,8 @@ from mfocus import status_summary  # noqa: E402
 from embedding_service_client import build_service_memory_index  # noqa: E402
 from config_io import save_json  # noqa: E402
 from data_portability import export_user_data, import_user_data, preview_user_data  # noqa: E402
+from store import Store, MigrationRequired
+import hmac
 from text_utils import config_secrets, is_secret_key, redact_data, redact_secret  # noqa: E402
 
 
@@ -74,6 +76,7 @@ _SECRET_WORDS = ('key', 'token', 'secret', 'password')
 
 
 class GuiEngineWorker(QObject):
+    migration_required = Signal(dict)
     ready = Signal(dict)
     config_ready = Signal(dict)
     status = Signal(str)
@@ -100,6 +103,7 @@ class GuiEngineWorker(QObject):
         self._active_thread: threading.Thread | None = None
         self._active_token: CancellationToken | None = None
         self._active_turn_id = ''
+        self._pending_imports: dict[str, dict] = {}
 
     def _safe_error_text(self, exc: Exception | str, with_traceback: bool = False) -> str:
         config = self.engine.config if self.engine is not None else {}
@@ -122,8 +126,20 @@ class GuiEngineWorker(QObject):
             self.config_ready.emit(dict(self.engine.config))
             self.ready.emit({'ok': True, 'error': ''})
             self._prewarm_embeddings_if_needed()
+        except MigrationRequired as exc:
+            self.migration_required.emit({'current': exc.current, 'target': exc.target, 'message': str(exc)})
         except Exception as exc:
             self.ready.emit({'ok': False, 'error': self._safe_error_text(exc, with_traceback=True)})
+
+    @Slot()
+    def approve_migration(self) -> None:
+        try:
+            store = Store(self.db_path or self.app_dir / 'maica_cli.db', allow_migration=True)
+            store.close()
+        except Exception as exc:
+            self.ready.emit({'ok': False, 'error': self._safe_error_text(exc)})
+            return
+        self.initialize()
 
     def _register_pet_body_tools(self) -> None:
         # Body tools live on the GUI's single engine; their run() (called in
@@ -331,9 +347,9 @@ class GuiEngineWorker(QObject):
     def export_user_data(self, path: str) -> None:
         self._run_data_action('export_user_data', path=path)
 
-    @Slot(str, bool)
-    def import_user_data(self, path: str, replace: bool) -> None:
-        self._run_data_action('import_user_data', path=path, replace=replace)
+    @Slot(str, dict)
+    def import_user_data(self, path: str, options: dict) -> None:
+        self._run_data_action('import_user_data', path=path, options=options)
 
     @Slot(str)
     def preview_import(self, path: str) -> None:
@@ -512,14 +528,30 @@ class GuiEngineWorker(QObject):
             elif action == 'preview_import':
                 target = Path(str(kwargs.get('path') or '')).expanduser()
                 if target:
-                    result = preview_user_data(target)
+                    result = preview_user_data(target, engine.store)
+                    self._pending_imports = {str(target): result}
                     extra['import_preview'] = result
                     extra['import_path'] = str(target)
                     notice = 'Import preview ready.'
             elif action == 'import_user_data':
                 target = Path(str(kwargs.get('path') or '')).expanduser()
                 if target:
-                    result = import_user_data(engine.store, target, bool(kwargs.get('replace', False)))
+                    options = kwargs.get('options') or {}
+                    preview = self._pending_imports.get(str(target))
+                    if not preview or options.get('fingerprint') != preview['fingerprint']:
+                        raise ValueError('A fresh import preview is required')
+                    replace = bool(options.get('replace'))
+                    if replace:
+                        expected = str(engine.config.get('database_reset_password') or '')
+                        supplied = str(options.get('password') or '')
+                        if not expected or not hmac.compare_digest(expected.encode('utf-8'), supplied.encode('utf-8')):
+                            raise PermissionError('Incorrect database reset password; no data changed')
+                    result = import_user_data(engine.store, target, replace,
+                                              expected_fingerprint=preview['fingerprint'],
+                                              expected_state=preview['database_state'],
+                                              overwrite_profile=bool(options.get('overwrite_profile')),
+                                              replacement_confirmed=bool(options.get('replacement_confirmed')))
+                    self._pending_imports.clear()
                     extra['import_result'] = result
                     notice = 'Imported user data: ' + json.dumps(result, ensure_ascii=False)
             elif action == 'summarize_memory':
@@ -534,7 +566,7 @@ class GuiEngineWorker(QObject):
                     self._sync_embedding_service()
                     notice = f'Saved config: {", ".join(applied)}'
 
-            vector_notice = self._auto_refresh_memory_vectors(engine)
+            vector_notice = self._auto_refresh_memory_vectors(engine) if action in {'add_memory', 'delete_memory'} else ''
             if vector_notice:
                 notice = f'{notice} | {vector_notice}' if notice else vector_notice
 

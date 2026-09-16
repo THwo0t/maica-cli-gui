@@ -1,0 +1,109 @@
+# -*- coding: utf-8 -*-
+"""Connection ownership and serialized, nestable SQLite transactions."""
+from contextlib import contextmanager
+from functools import wraps
+from pathlib import Path
+import sqlite3
+import threading
+
+_LOCKS: dict[str, threading.RLock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+class MigrationRequired(RuntimeError):
+    def __init__(self, current: int, target: int):
+        self.current, self.target = current, target
+        super().__init__(f'Database upgrade {current} -> {target} requires approval; a verified backup will be created first.')
+
+
+class FutureSchemaError(RuntimeError):
+    pass
+
+
+def atomic(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self.transaction():
+            return method(self, *args, **kwargs)
+    return wrapped
+
+
+class DatabaseRuntime:
+    def __init__(self, path: Path, readonly: bool = False):
+        self.path = Path(path).resolve()
+        self.readonly = readonly
+        if not readonly:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        with _LOCKS_GUARD:
+            self._write_lock = _LOCKS.setdefault(str(self.path), threading.RLock())
+        self._local = threading.local()
+        self._connections: list[sqlite3.Connection] = []
+        self._closed = False
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        with self._write_lock:
+            if self._closed:
+                raise RuntimeError('Database is closed')
+            connection = getattr(self._local, 'connection', None)
+            if connection is None:
+                uri = self.path.as_uri() + ('?mode=ro' if self.readonly else '?mode=rwc')
+                connection = sqlite3.connect(uri, uri=True, timeout=5, check_same_thread=False)
+                connection.row_factory = sqlite3.Row
+                connection.execute('PRAGMA busy_timeout=5000')
+                connection.execute('PRAGMA trusted_schema=OFF')
+                if self.readonly:
+                    connection.execute('PRAGMA query_only=ON')
+                self._local.connection = connection
+                self._local.depth = 0
+                self._connections.append(connection)
+            return connection
+
+    @contextmanager
+    def transaction(self, *, write: bool = True):
+        if write and self.readonly:
+            raise PermissionError('Read-only database')
+        with self._write_lock:
+            conn = self.conn
+            depth = self._local.depth
+            savepoint = f'maica_transaction_{depth}'
+            if depth == 0:
+                if conn.in_transaction:
+                    raise RuntimeError('An unmanaged transaction must be committed or rolled back first')
+                conn.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
+            else:
+                conn.execute(f'SAVEPOINT {savepoint}')
+            self._local.depth += 1
+            try:
+                yield conn
+                if depth:
+                    conn.execute(f'RELEASE SAVEPOINT {savepoint}')
+                else:
+                    conn.commit()
+            except BaseException:
+                if depth:
+                    conn.execute(f'ROLLBACK TO SAVEPOINT {savepoint}')
+                    conn.execute(f'RELEASE SAVEPOINT {savepoint}')
+                else:
+                    conn.rollback()
+                raise
+            finally:
+                self._local.depth = depth
+
+    def _commit(self):
+        if not getattr(self._local, 'depth', 0):
+            self.conn.commit()
+
+    def _execute_schema(self, script: str):
+        # Only constant, trigger-free schema scripts use this helper. Unlike
+        # executescript(), execute() does not implicitly commit the transaction.
+        for statement in script.split(';'):
+            if statement.strip():
+                self.conn.execute(statement)
+
+    def close(self):
+        with self._write_lock:
+            for connection in self._connections:
+                connection.close()
+            self._connections.clear()
+            self._closed = True

@@ -1,4 +1,25 @@
-# MAICA GUI v0.13.1
+# MAICA GUI v0.13.2
+
+## Database safety (v0.13.2)
+
+Existing databases need explicit approval to upgrade to schema 5. The GUI asks
+before upgrading; the CLI asks interactively or accepts `--migrate-db`. A verified
+SQLite backup is required before upgrading. Declining leaves the database unchanged.
+Do not run old application versions against an upgraded database; restore the
+verified pre-upgrade backup to a separate path when rolling back.
+
+Data import now opens a read-only preview first. Merge preserves existing profile
+values unless explicitly enabled. Replacement additionally requires the database
+reset password and a second confirmation, and clears chat history and summary
+progress. A changed package or database requires a fresh preview.
+
+Exports use a versioned manifest and table-specific UTF-8 JSONL files (512 MiB
+expanded total, 1 MiB per record). Legacy v1 JSON packages remain readable up to
+32 MiB; larger legacy packages require conversion before importing. Translation
+cache IDs are remapped and their source hashes checked. Unknown/orphaned cache
+entries are skipped, never attached to unrelated records. Internal maintenance
+flags and credentials are not exported. Models, audio and vector caches are not
+part of a user-data package.
 
 Independent PySide6 GUI frontend for MAICA.
 

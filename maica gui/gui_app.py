@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""MAICA GUI v0.13.1.
+"""MAICA GUI v0.13.2.
 
 The GUI calls the shared MaicaEngine through a persistent background worker.
 The CLI remains a debugger and is not started in the background.
@@ -51,7 +51,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 GUI_DIR = Path(__file__).resolve().parent
 ASSET_DIR = ROOT_DIR / 'maica gui assets' / 'runtime'
 MANIFEST_PATH = ASSET_DIR / 'manifest.json'
-APP_VERSION = '0.13.1'
+APP_VERSION = '0.13.2'
 
 if str(GUI_DIR) not in sys.path:
     sys.path.insert(0, str(GUI_DIR))
@@ -66,6 +66,7 @@ from avatar_mapping_dialog import AvatarMappingDialog  # noqa: E402
 from diagnostics import collect_report  # noqa: E402
 from dialogue_controller import DialogueEventController  # noqa: E402
 from engine_worker import GuiEngineWorker  # noqa: E402
+from import_preview_dialog import ImportPreviewDialog
 from live2d_model import Live2DModelError, import_live2d_zip, validate_live2d_model  # noqa: E402
 from runtime_settings import RuntimeSettingsController, merge_runtime_config  # noqa: E402
 from speech import SpeechController, available_audio_output_names  # noqa: E402
@@ -330,8 +331,7 @@ class DataManagerDialog(QDialog):
         path, _ = QFileDialog.getOpenFileName(self, 'Import user data', '', 'ZIP (*.zip)')
         if not path:
             return
-        if QMessageBox.question(self, 'Import user data', 'Import and append this user data? A backup will be created first.') == QMessageBox.StandardButton.Yes:
-            self.owner.user_data_import_requested.emit(path, False)
+        self.owner.user_data_preview_requested.emit(path)
 
 
 class SettingsDialog(QDialog):
@@ -1304,7 +1304,8 @@ class MainWindow(QMainWindow):
     debug_export_requested = Signal(str)
     user_data_export_requested = Signal(str)
     user_data_preview_requested = Signal(str)
-    user_data_import_requested = Signal(str, bool)
+    user_data_import_requested = Signal(str, dict)
+    migration_approved = Signal()
     summarize_memory_requested = Signal()
     config_save_requested = Signal(dict)
     stt_finished = Signal(dict)
@@ -1387,6 +1388,8 @@ class MainWindow(QMainWindow):
     def _connect_worker(self) -> None:
         self.thread.started.connect(self.worker.initialize)
         self.worker.ready.connect(self._handle_ready)
+        self.worker.migration_required.connect(self._confirm_migration)
+        self.migration_approved.connect(self.worker.approve_migration)
         self.worker.status.connect(self.add_system_message)
         self.worker.finished.connect(self._handle_result)
         self.worker.runtime_event.connect(self.dialogue.accept)
@@ -2012,22 +2015,30 @@ class MainWindow(QMainWindow):
             self.load_recent_messages_once(payload)
             self.maybe_show_startup_greeting(payload)
 
+    def _confirm_migration(self, payload: dict) -> None:
+        message = str(payload.get('message') or 'A database upgrade is required.')
+        answer = QMessageBox.question(self, 'Database upgrade approval', message + '\n\nUpgrade this database now?',
+                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                      QMessageBox.StandardButton.No)
+        if answer == QMessageBox.StandardButton.Yes:
+            self.migration_approved.emit()
+        else:
+            self._handle_ready({'ok': False, 'error': 'Database was not upgraded. Close the application or restart to approve.'})
+
     def confirm_import_preview(self, payload: dict[str, Any]) -> None:
         preview = payload.get('import_preview') if isinstance(payload.get('import_preview'), dict) else {}
         path = str(payload.get('import_path') or '').strip()
         if not preview or not path:
             return
-        tables = preview.get('tables') if isinstance(preview.get('tables'), dict) else {}
-        table_lines = [f'{name}: {count}' for name, count in sorted(tables.items())]
-        text = (
-            'Import this user data package? A database backup will be created first.\n\n'
-            f'Format: {preview.get("format", "unknown")}\n'
-            f'Exported: {preview.get("exported_at", "unknown")}\n'
-            + '\n'.join(table_lines)
-        )
-        answer = QMessageBox.question(self, 'Import preview', text)
-        if answer == QMessageBox.StandardButton.Yes:
-            self.user_data_import_requested.emit(path, False)
+        dialog = ImportPreviewDialog(preview, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            options = dialog.options()
+            if options['replace'] and QMessageBox.question(
+                self, 'Confirm replacement', 'Replace user data and remove existing chat history? A backup will be created first.',
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+            ) != QMessageBox.StandardButton.Yes:
+                return
+            self.user_data_import_requested.emit(path, options)
 
     def update_context_label(self, payload: dict[str, Any]) -> None:
         status = payload.get('status') if isinstance(payload.get('status'), dict) else {}

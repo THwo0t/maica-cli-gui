@@ -35,7 +35,7 @@ from persona import relationship_stage
 from response import limit_dialogue_sentences, parse_assistant_response
 from response_planner import build_response_plan
 from spire_topics import choose_spire_topic
-from store import Store
+from store import Store, MigrationRequired
 from style import StyleStore, import_default_style_sources, style_db_path
 from text_utils import config_secrets, is_secret_key, redact_data, redact_secret
 
@@ -934,7 +934,7 @@ def handle_command(
 def repl(config: dict[str, Any], store: Store) -> None:
     engine = MaicaEngine(config=config, store=store, app_dir=APP_DIR)
     client = engine.client
-    print("MAICA CLI Debugger v0.13.1")
+    print("MAICA CLI Debugger v0.13.2")
     print("Type /help for debug commands, /exit to quit. Use maica gui/gui_app.py for the GUI.")
     print()
 
@@ -984,13 +984,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="MAICA CLI minimal prototype")
     parser.add_argument("--config", default=str(CONFIG_PATH), help="Path to config.json")
     parser.add_argument("--db", default=str(DB_PATH), help="Path to SQLite database")
+    parser.add_argument('--migrate-db', action='store_true', help='Approve a required database upgrade after a verified backup')
     args = parser.parse_args()
 
     CONFIG_PATH = Path(args.config).resolve()
     DB_PATH = Path(args.db).resolve()
 
     config = ensure_config()
-    store = Store(DB_PATH)
+    try:
+        store = Store(DB_PATH, allow_migration=args.migrate_db)
+    except MigrationRequired as exc:
+        print(str(exc))
+        if not sys.stdin.isatty() or input('Upgrade now? Type yes to approve: ').strip().lower() != 'yes':
+            return 2
+        store = Store(DB_PATH, allow_migration=True)
     store.begin_session()
     try:
         repl(config, store)

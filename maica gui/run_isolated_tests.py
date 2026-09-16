@@ -30,7 +30,7 @@ def main() -> int:
         for package in ('maica cli', 'maica gui', 'monika desktop pet'):
             for path in (snapshot / package).rglob('*.py'):
                 compile(path.read_text(encoding='utf-8'), str(path), 'exec')
-        for test in ('test_security.py', 'smoke_tests.py'):
+        for test in ('test_security.py', 'test_data_integrity.py', 'smoke_tests.py'):
             result = subprocess.run([sys.executable, '-B', str(snapshot / 'maica gui' / test)],
                                     cwd=snapshot, env=environment, timeout=300)
             if result.returncode:
