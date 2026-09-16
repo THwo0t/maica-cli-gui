@@ -196,6 +196,7 @@ class MaicaEngine:
         self.config = normalize_runtime_config(config if config is not None else load_json(self.config_path, DEFAULT_CONFIG))
         self.store = store if store is not None else Store(self.db_path)
         self.owns_store = store is None
+        self._index_maintainer = None
         self.client = OpenAICompatibleClient(self.config)
         # Externally registered agent tools (pet body, future MCP, etc.).
         self._extra_tools: dict[str, dict[str, Any]] = {}
@@ -207,6 +208,9 @@ class MaicaEngine:
         self._apply_startup_affection_adjustments()
 
     def close(self) -> None:
+        if self._index_maintainer is not None:
+            self._index_maintainer.close()
+            self._index_maintainer = None
         if self.owns_store:
             self.store.close()
 
@@ -753,16 +757,17 @@ class MaicaEngine:
         if self.config.get('embedding_service_enabled', False):
             try:
                 result = build_service_memory_index(self.config)
-                return f'Memory vector index rebuilt by service ({result.get("count", 0)} memories).'
+                return 'Memory index maintenance queued in the authenticated service.'
             except Exception as exc:
                 return f'Memory vector rebuild pending; service failed: {self._safe_error(exc)}'
         if self.config.get('gui_disable_thread_embeddings', False):
             return 'Memory vector index marked dirty. Enable embedding service or rebuild from CLI.'
         try:
-            result = build_memory_vector_index(self.store, self.config)
-            self.store.clear_memory_vector_dirty()
-            self.store.add_event('memory_vector_rebuilt', {'count': result.get('count'), 'mode': 'engine'})
-            return f'Memory vector index rebuilt ({result.get("count", 0)} memories).'
+            from memory_index import MemoryIndexMaintainer
+            if self._index_maintainer is None:
+                self._index_maintainer = MemoryIndexMaintainer(self.store.path, self.config)
+            self._index_maintainer.request()
+            return 'Memory index maintenance queued in the background.'
         except Exception as exc:
             return f'Memory vector rebuild pending: {self._safe_error(exc)}'
 

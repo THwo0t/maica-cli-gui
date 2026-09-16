@@ -1,150 +1,169 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Out-of-process FAISS retrieval service for MAICA GUI.
-
-This process owns sentence-transformers/torch imports. The GUI talks to it over
-localhost HTTP, so Qt can stay alive even if vector dependencies misbehave.
-"""
-
+"""Owned loopback retrieval service; bootstrap credentials arrive on stdin only."""
 from __future__ import annotations
 
 import argparse
-import json
+from contextlib import closing
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import math
 from pathlib import Path
-from typing import Any
+import sys
+import threading
 
-from config_defaults import DEFAULT_CONFIG
-from config_io import load_json
-from embedding_index import (
-    build_memory_vector_index,
-    check_memory_vector_ready,
-    check_vector_ready,
-    search_memory_vectors,
-    search_vector_examples,
-)
+from embedding_index import _encode_texts, search_vector_examples
+from memory_index import MemoryIndexMaintainer, candidates, identity
 from store import Store
-from text_utils import redact_secret
 
-
-APP_DIR = Path(__file__).resolve().parent
-
-
-def read_body(handler: BaseHTTPRequestHandler) -> dict[str, Any]:
-    length = int(handler.headers.get("Content-Length") or 0)
-    raw = handler.rfile.read(length).decode("utf-8", errors="replace") if length else "{}"
-    data = json.loads(raw or "{}")
-    if not isinstance(data, dict):
-        raise ValueError("request JSON must be an object")
-    return data
+MAX_BODY = 65536
 
 
 class EmbeddingService(ThreadingHTTPServer):
-    def __init__(self, server_address: tuple[str, int], config_path: Path, db_path: Path) -> None:
-        super().__init__(server_address, Handler)
-        self.config_path = config_path
-        self.db_path = db_path
+    daemon_threads = True
+    block_on_close = False
 
-    def load_config(self) -> dict[str, Any]:
-        return load_json(self.config_path, DEFAULT_CONFIG)
+    def __init__(self, bootstrap):
+        token = bootstrap.get('token')
+        if not isinstance(token, str) or len(token) < 32:
+            raise ValueError('A per-instance credential is required')
+        self.token = token
+        self.config = dict(bootstrap['config'])
+        self.db_path = Path(bootstrap['db_path']).resolve()
+        with closing(Store(self.db_path, readonly=True)) as store:
+            self.identity = identity(store, self.config)
+        if self.identity != bootstrap.get('identity'):
+            raise ValueError('Embedding bootstrap identity mismatch')
+        self.model_lock = threading.Lock()
+        self.request_slots = threading.BoundedSemaphore(4)
+        self.maintenance_lock = threading.Lock()
+        self.maintainer = None
+        super().__init__(('127.0.0.1', 0), Handler)
+
+    def schedule(self):
+        with self.maintenance_lock:
+            if self.maintainer is None:
+                self.maintainer = MemoryIndexMaintainer(self.db_path, self.config, self.model_lock)
+            self.maintainer.request()
+
+    def server_close(self):
+        if self.maintainer is not None:
+            self.maintainer.close()
+        super().server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
     server: EmbeddingService
 
-    def log_message(self, format: str, *args: Any) -> None:
-        return
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(3)
 
-    def send_json(self, payload: dict[str, Any], status: int = 200) -> None:
-        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    def log_message(self, *args):
+        pass
+
+    def send_json(self, payload, status=200):
+        raw = json.dumps(dict(payload, identity=self.server.identity), ensure_ascii=False, allow_nan=False).encode('utf-8')
+        if len(raw) > 4 * 1024 * 1024:
+            raw = json.dumps({'ok': False, 'error': 'Result limit exceeded', 'identity': self.server.identity}).encode('utf-8')
+            status = 413
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
 
-    def do_GET(self) -> None:
-        if self.path != "/health":
-            self.send_json({"ok": False, "error": "not found"}, 404)
+    def authorized(self):
+        supplied = self.headers.get('X-Maica-Token', '')
+        if not hmac.compare_digest(supplied.encode('utf-8'), self.server.token.encode('utf-8')):
+            self.send_json({'ok': False, 'error': 'Unauthorized'}, 401)
+            return False
+        return True
+
+    def do_GET(self):
+        if not self.authorized():
+            return
+        if self.path != '/health':
+            self.send_json({'ok': False, 'error': 'Unknown endpoint'}, 404)
+            return
+        # Cached identity only: no weights, database connection, or memory scan.
+        self.send_json({'ok': True, 'service': 'maica_embedding_service', 'protocol': 2})
+
+    def do_POST(self):
+        if not self.authorized():
+            return
+        if not self.server.request_slots.acquire(blocking=False):
+            self.send_json({'ok': False, 'error': 'Busy'}, 503)
             return
         try:
-            config = self.server.load_config()
-            store = Store(self.server.db_path, readonly=True)
+            if self.headers.get('Transfer-Encoding'):
+                raise ValueError('Chunked requests are not supported')
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 <= length <= MAX_BODY:
+                raise ValueError('Request limit exceeded')
+            payload = json.loads(self.rfile.read(length).decode('utf-8')) if length else {}
+            if not isinstance(payload, dict):
+                raise ValueError('Expected an object')
+            if self.path == '/build_memories':
+                if payload:
+                    raise ValueError('Unexpected build parameters')
+                self.server.schedule()
+                self.send_json({'ok': True, 'result': {'queued': True}})
+                return
+            if self.path not in {'/search_memories', '/search_examples'}:
+                self.send_json({'ok': False, 'error': 'Unknown endpoint'}, 404)
+                return
+            if set(payload) - {'query', 'limit', 'min_score'}:
+                raise ValueError('Unknown parameters')
+            query = payload.get('query', '')
+            limit, threshold = payload.get('limit', 8), payload.get('min_score', 0.55)
+            if not isinstance(query, str) or len(query) > 8192 or type(limit) is not int or not 0 <= limit <= 100:
+                raise ValueError('Invalid query or limit')
+            if type(threshold) not in (int, float) or not math.isfinite(threshold) or not -1 <= threshold <= 1:
+                raise ValueError('Invalid score')
+            # An ongoing build must never make a chat wait behind model loading.
+            if not self.server.model_lock.acquire(blocking=False):
+                self.send_json({'ok': False, 'error': 'Retrieval is busy'}, 503)
+                return
             try:
-                memory_report = check_memory_vector_ready(store, config)
+                if self.path == '/search_examples':
+                    rows = search_vector_examples(query, self.server.config, limit, threshold) if limit else []
+                else:
+                    with closing(Store(self.server.db_path, readonly=True)) as store:
+                        if store.database_state()['db_id'] != self.server.identity['db_id']:
+                            raise ValueError('Database changed')
+                        rows = candidates(store, query, self.server.config, _encode_texts, limit, threshold)
+                self.send_json({'ok': True, 'results': rows})
             finally:
-                store.close()
-            self.send_json(
-                {
-                    "ok": True,
-                    "service": "maica_embedding_service",
-                    "vector": check_vector_ready(config),
-                    "memory_vector": memory_report,
-                }
-            )
-        except Exception as exc:
-            self.send_json({"ok": False, "error": redact_secret(str(exc))}, 500)
-
-    def do_POST(self) -> None:
-        try:
-            if self.path == "/search_examples":
-                self.handle_search_examples()
-            elif self.path == "/search_memories":
-                self.handle_search_memories()
-            elif self.path == "/build_memories":
-                self.handle_build_memories()
-            else:
-                self.send_json({"ok": False, "error": "not found"}, 404)
-        except Exception as exc:
-            self.send_json({"ok": False, "error": redact_secret(str(exc))}, 500)
-
-    def handle_search_examples(self) -> None:
-        payload = read_body(self)
-        config = self.server.load_config()
-        query = str(payload.get("query") or "")
-        limit = int(payload.get("limit") or config.get("embedding_top_k") or 30)
-        min_score = float(payload.get("min_score") if payload.get("min_score") is not None else config.get("embedding_min_score", 0.55))
-        results = search_vector_examples(query, config, limit=limit, min_score=min_score)
-        self.send_json({"ok": True, "results": results})
-
-    def handle_search_memories(self) -> None:
-        payload = read_body(self)
-        config = self.server.load_config()
-        query = str(payload.get("query") or "")
-        limit = int(payload.get("limit") or config.get("memory_embedding_top_k") or 8)
-        min_score = float(payload.get("min_score") if payload.get("min_score") is not None else config.get("memory_embedding_min_score", 0.55))
-        results = search_memory_vectors(query, config, limit=limit, min_score=min_score)
-        self.send_json({"ok": True, "results": results})
-
-    def handle_build_memories(self) -> None:
-        read_body(self)
-        config = self.server.load_config()
-        store = Store(self.server.db_path)
-        try:
-            result = build_memory_vector_index(store, config)
-            store.clear_memory_vector_dirty()
-            store.add_event('memory_vector_rebuilt', {'count': result.get('count'), 'mode': 'service'})
+                self.server.model_lock.release()
+        except (ValueError, TypeError, json.JSONDecodeError):
+            self.send_json({'ok': False, 'error': 'Invalid request'}, 400)
+        except Exception:
+            self.send_json({'ok': False, 'error': 'Retrieval unavailable'}, 503)
         finally:
-            store.close()
-        self.send_json({"ok": True, "result": result})
+            self.server.request_slots.release()
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="MAICA embedding retrieval service")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument("--config", default=str(APP_DIR / "config.json"))
-    parser.add_argument("--db", default=str(APP_DIR / "maica_cli.db"))
+def main():
+    parser = argparse.ArgumentParser(description='MAICA authenticated embedding retrieval service')
+    parser.add_argument('--bootstrap-stdin', action='store_true', help='Receive the private bootstrap over a parent-owned pipe')
     args = parser.parse_args()
-
-    server = EmbeddingService(
-        (args.host, args.port),
-        Path(args.config).resolve(),
-        Path(args.db).resolve(),
-    )
-    print(f"[embedding-service] listening on http://{args.host}:{args.port}", flush=True)
+    if not args.bootstrap_stdin:
+        parser.error('Start through MAICA, not a shared unauthenticated port')
     try:
-        server.serve_forever()
+        raw = sys.stdin.buffer.readline(MAX_BODY + 1)
+        if len(raw) > MAX_BODY:
+            raise ValueError('Bootstrap too large')
+        server = EmbeddingService(json.loads(raw.decode('utf-8')))
+    except Exception:
+        print('Embedding bootstrap rejected.', file=sys.stderr)
+        return 2
+    print(json.dumps({'port': server.server_port, 'identity': server.identity}), flush=True)
+    if server.config.get('memory_embedding_enabled') and server.config.get('memory_vector_auto_rebuild', True):
+        server.schedule()
+    try:
+        server.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
         pass
     finally:
@@ -152,5 +171,5 @@ def main() -> int:
     return 0
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     raise SystemExit(main())

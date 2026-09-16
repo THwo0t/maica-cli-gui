@@ -830,6 +830,7 @@ def handle_command(
                         config,
                         limit=int(config.get("memory_embedding_top_k", 8)),
                         min_score=float(config.get("memory_embedding_min_score", 0.55)),
+                        store=store,
                     )
                 except Exception as exc:
                     print(f"[memory] vector search failed: {redact_secret(str(exc), *config_secrets(config))}")
@@ -934,7 +935,7 @@ def handle_command(
 def repl(config: dict[str, Any], store: Store) -> None:
     engine = MaicaEngine(config=config, store=store, app_dir=APP_DIR)
     client = engine.client
-    print("MAICA CLI Debugger v0.13.2")
+    print("MAICA CLI Debugger v0.13.3")
     print("Type /help for debug commands, /exit to quit. Use maica gui/gui_app.py for the GUI.")
     print()
 

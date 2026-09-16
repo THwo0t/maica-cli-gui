@@ -24,6 +24,8 @@ maica cli/__pycache__/
 maica cli/**/__pycache__/
 maica cli/data/*.faiss
 maica cli/data/*_meta.jsonl
+maica cli/data/*.manifest.json
+**/*.faiss.generations/
 maica cli/eval/results/
 
 # GUI source

@@ -55,6 +55,8 @@ def is_blocked_path(path: Path, root: Path) -> str:
         return 'blocked vector metadata'
     if path.name.endswith(('-wal', '-shm')):
         return 'blocked SQLite sidecar'
+    if any(part.endswith('.faiss.generations') for part in rel_parts):
+        return 'blocked derived memory index generation'
     return ''
 
 

@@ -1,82 +1,95 @@
 # -*- coding: utf-8 -*-
-"""HTTP client for the optional out-of-process embedding service."""
-
+"""Authenticated client for an owned, loopback-only embedding process."""
 from __future__ import annotations
 
 import json
 import urllib.error
 import urllib.request
-from typing import Any
+import uuid
 
-from text_utils import redact_secret
-
-
-def service_base_url(config: dict[str, Any]) -> str:
-    host = str(config.get("embedding_service_host") or "127.0.0.1").strip() or "127.0.0.1"
-    port = int(config.get("embedding_service_port") or 8766)
-    return f"http://{host}:{port}"
+_RUNTIME_SESSIONS = {}
+MAX_RESPONSE = 4 * 1024 * 1024
 
 
-def service_timeout(config: dict[str, Any]) -> float:
+def register_session(config, port, token, identity):
+    handle = uuid.uuid4().hex
+    _RUNTIME_SESSIONS[handle] = {'url': f'http://127.0.0.1:{int(port)}', 'token': token, 'identity': identity}
+    config['_runtime_embedding_handle'] = handle
+    return handle
+
+
+def forget_session(config, handle=None):
+    selected = handle if handle is not None else config.get('_runtime_embedding_handle', '')
+    _RUNTIME_SESSIONS.pop(selected, None)
+    if config.get('_runtime_embedding_handle') == selected:
+        config.pop('_runtime_embedding_handle', None)
+
+
+def _session(config):
+    session = _RUNTIME_SESSIONS.get(config.get('_runtime_embedding_handle'))
+    if session is None:
+        raise RuntimeError('No authenticated embedding instance; using database retrieval.')
+    return session
+
+
+def service_base_url(config):
+    return _session(config)['url']
+
+
+def service_timeout(config):
+    return max(0.1, min(30.0, float(config.get('embedding_service_timeout', 8))))
+
+
+def request_json(config, path, payload=None):
+    session = _session(config)
+    data = None if payload is None else json.dumps(payload, ensure_ascii=False, allow_nan=False).encode('utf-8')
+    if data is not None and len(data) > 65536:
+        raise ValueError('Embedding request is too large')
+    request = urllib.request.Request(session['url'] + path, data=data,
+        headers={'Content-Type': 'application/json; charset=utf-8', 'X-Maica-Token': session['token']},
+        method='GET' if data is None else 'POST')
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            raise RuntimeError('Embedding service redirects are forbidden')
+
     try:
-        return float(config.get("embedding_service_timeout") or 8)
-    except (TypeError, ValueError):
-        return 8.0
-
-
-def post_json(config: dict[str, Any], path: str, payload: dict[str, Any]) -> dict[str, Any]:
-    url = service_base_url(config) + path
-    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(
-        url,
-        data=data,
-        headers={"Content-Type": "application/json; charset=utf-8"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=service_timeout(config)) as response:
-            body = response.read().decode("utf-8", errors="replace")
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"embedding service request failed: {redact_secret(str(exc))}") from exc
-    result = json.loads(body)
-    if not isinstance(result, dict):
-        raise RuntimeError("embedding service returned a non-object response")
-    if not result.get("ok", False):
-        raise RuntimeError(str(result.get("error") or "embedding service returned ok=false"))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        with opener.open(request, timeout=service_timeout(config)) as response:
+            raw = response.read(MAX_RESPONSE + 1)
+        if len(raw) > MAX_RESPONSE:
+            raise ValueError('Embedding response exceeds limit')
+        result = json.loads(raw.decode('utf-8'))
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        raise RuntimeError('Embedding service unavailable; using database retrieval.') from None
+    except Exception:
+        # Never expose request headers, credentials, private queries or server traces.
+        raise RuntimeError('Embedding service unavailable; using database retrieval.') from None
+    if not isinstance(result, dict) or result.get('identity') != session['identity']:
+        raise RuntimeError('Embedding instance identity mismatch')
+    if not result.get('ok'):
+        raise RuntimeError('Embedding request failed; using database retrieval.')
     return result
 
 
-def search_service_examples(
-    query_text: str,
-    config: dict[str, Any],
-    limit: int,
-    min_score: float,
-) -> list[dict[str, Any]]:
-    result = post_json(
-        config,
-        "/search_examples",
-        {"query": query_text, "limit": int(limit), "min_score": float(min_score)},
-    )
-    rows = result.get("results") or []
-    return rows if isinstance(rows, list) else []
+def post_json(config, path, payload):
+    return request_json(config, path, payload)
 
 
-def search_service_memories(
-    query_text: str,
-    config: dict[str, Any],
-    limit: int,
-    min_score: float,
-) -> list[dict[str, Any]]:
-    result = post_json(
-        config,
-        "/search_memories",
-        {"query": query_text, "limit": int(limit), "min_score": float(min_score)},
-    )
-    rows = result.get("results") or []
-    return rows if isinstance(rows, list) else []
+def health(config):
+    return request_json(config, '/health')
 
 
-def build_service_memory_index(config: dict[str, Any]) -> dict[str, Any]:
-    result = post_json(config, "/build_memories", {})
-    payload = result.get("result")
-    return payload if isinstance(payload, dict) else result
+def search_service_examples(query_text, config, limit, min_score):
+    result = post_json(config, '/search_examples', {'query': query_text, 'limit': limit, 'min_score': min_score})
+    return result.get('results', [])
+
+
+def search_service_memories(query_text, config, limit, min_score):
+    result = post_json(config, '/search_memories', {'query': query_text, 'limit': limit, 'min_score': min_score})
+    return result.get('results', [])
+
+
+def build_service_memory_index(config):
+    return post_json(config, '/build_memories', {}).get('result', {})

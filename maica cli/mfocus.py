@@ -11,6 +11,7 @@ from typing import Any
 from context_translation import translate_context_items
 from embedding_index import search_memory_vectors
 from embedding_service_client import search_service_memories
+from memory_index import hydrate
 from monika_lens import build_monika_lens_context
 from persona import base_system_prompt, relationship_stage
 from response import response_format_instruction
@@ -170,10 +171,10 @@ def retrieve_memories_for_mfocus(store: Store, config: dict[str, Any], query: st
             vector_limit = int(config.get('memory_embedding_inject_limit', limit))
             vector_score = float(config.get('memory_embedding_min_score', 0.55))
             if config.get('embedding_service_enabled', False):
-                rows = search_service_memories(query, config, vector_limit, vector_score)
+                rows = hydrate(store, search_service_memories(query, config, vector_limit, vector_score))
                 mode = 'service_vector'
             else:
-                rows = search_memory_vectors(query, config, vector_limit, vector_score)
+                rows = search_memory_vectors(query, config, vector_limit, vector_score, store=store)
                 mode = 'vector'
             if rows:
                 return rows, {'mode': mode, 'count': len(rows), 'fallback': False, 'scores': [row.get('_vector_score') for row in rows]}

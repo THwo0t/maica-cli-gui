@@ -97,8 +97,10 @@ def _load_embedding_model(config: dict[str, Any]) -> Any:
 
     model_path, _index_path, _meta_path = _config_paths(config)
     device = str(config.get("embedding_device") or "cpu")
-    cache_key = (str(model_path), device)
+    from memory_index import model_fingerprint
+    cache_key = (model_fingerprint(config), device)
     if cache_key not in _MODEL_CACHE:
+        _MODEL_CACHE.clear()
         _MODEL_CACHE[cache_key] = SentenceTransformer(str(model_path), device=device)
     return _MODEL_CACHE[cache_key]
 
@@ -142,7 +144,7 @@ def _example_paths(config: dict[str, Any]) -> list[Path]:
 
 
 def _load_examples_for_index(config: dict[str, Any]) -> list[dict[str, Any]]:
-    from example_bank import build_retrieval_text
+    from example_bank import build_retrieval_text, _example_matches_target_language
 
     min_quality = _safe_int(config.get("example_bank_min_quality", 4), 4)
     max_length = max(1, _safe_int(config.get("example_bank_max_assistant_length", 220), 220))
@@ -165,6 +167,8 @@ def _load_examples_for_index(config: dict[str, Any]) -> list[dict[str, Any]]:
                 user = str(item.get("user") or "").strip()
                 assistant = str(item.get("assistant") or "").strip()
                 if not user or not assistant:
+                    continue
+                if not _example_matches_target_language(user, assistant, target_language(config)):
                     continue
                 if _safe_int(item.get("quality"), 0) < min_quality:
                     continue
@@ -279,6 +283,11 @@ def build_vector_index(config: dict[str, Any]) -> dict[str, Any]:
     with meta_path.open("w", encoding="utf-8") as handle:
         for item in examples:
             handle.write(json.dumps(item, ensure_ascii=False) + "\n")
+    from memory_index import model_fingerprint, _hash, _json_write
+    _json_write(index_path.with_suffix('.manifest.json'), {
+        'model': model_fingerprint(config), 'language': target_language(config),
+        'index_hash': _hash(index_path), 'meta_hash': _hash(meta_path),
+    })
     stale_keys = [key for key in _INDEX_CACHE if key[0] == str(index_path) and key[1] == str(meta_path)]
     for key in stale_keys:
         _INDEX_CACHE.pop(key, None)
@@ -296,6 +305,10 @@ def _load_index(config: dict[str, Any]) -> tuple[Any, list[dict[str, Any]]]:
     import faiss
 
     _model_path, index_path, meta_path = _config_paths(config)
+    from memory_index import model_fingerprint, _hash
+    manifest = json.loads(index_path.with_suffix('.manifest.json').read_text(encoding='utf-8'))
+    if manifest['model'] != model_fingerprint(config) or manifest['language'] != target_language(config):
+        raise ValueError('Example index model/language mismatch; rebuild explicitly')
     if not index_path.exists() or not meta_path.exists():
         raise FileNotFoundError("Vector index not found. Run /vector build first.")
     cache_key = (
@@ -305,6 +318,8 @@ def _load_index(config: dict[str, Any]) -> tuple[Any, list[dict[str, Any]]]:
         meta_path.stat().st_mtime,
     )
     if cache_key not in _INDEX_CACHE:
+        if _hash(index_path) != manifest['index_hash'] or _hash(meta_path) != manifest['meta_hash']:
+            raise ValueError('Example index checksum mismatch')
         index = faiss.read_index(str(index_path))
         rows: list[dict[str, Any]] = []
         with meta_path.open("r", encoding="utf-8-sig") as handle:
@@ -408,69 +423,36 @@ def _memory_row_to_dict(row: Any) -> dict[str, Any]:
 
 
 def build_memory_retrieval_text(memory: dict[str, Any]) -> str:
-    parts = [
-        f"memory_id: {memory.get('id')}",
-        f"memory_text: {memory.get('text', '')}",
-        f"tags: {memory.get('tags', '')}",
-        f"importance: {memory.get('importance', 1)}",
-    ]
-    return "; ".join(part for part in parts if str(part).strip())
+    return str(memory.get('text', ''))
 
 
 def check_memory_vector_ready(store: Any, config: dict[str, Any]) -> dict[str, Any]:
     report = check_vector_ready(config)
     _model_path, index_path, meta_path = _memory_paths(config)
     try:
-        memory_count = len(store.all_memories())
+        memory_count = store.conn.execute('SELECT COUNT(*) FROM memories').fetchone()[0]
     except Exception:
         memory_count = 0
+    from memory_index import index_root
+    root = index_root(store, config)
     return {
-        "ready_for_memory_vector_build": bool(report["ready_for_vector_build"] and memory_count > 0),
+        "ready_for_memory_vector_build": bool(report["ready_for_vector_build"] or memory_count == 0),
         "memory_embedding_enabled": bool(config.get("memory_embedding_enabled", False)),
         "missing_packages": report["missing_packages"],
         "model_path": report["model_path"],
         "memory_count": memory_count,
         "index_path": str(index_path),
-        "index_exists": index_path.exists(),
+        "index_exists": (root / 'CURRENT').exists(),
+        "generation_path": str(root),
         "meta_path": str(meta_path),
-        "meta_exists": meta_path.exists(),
+        "meta_exists": (root / 'CURRENT').exists(),
         "next_step": "Run /memory vector build, then /memory vector search <text>.",
     }
 
 
 def build_memory_vector_index(store: Any, config: dict[str, Any]) -> dict[str, Any]:
-    report = check_memory_vector_ready(store, config)
-    if not report["ready_for_memory_vector_build"]:
-        raise RuntimeError(json.dumps(report, ensure_ascii=False, indent=2))
-
-    import faiss
-
-    _model_path, index_path, meta_path = _memory_paths(config)
-    memories = [_memory_row_to_dict(row) for row in store.all_memories()]
-    texts = [build_memory_retrieval_text(item) for item in memories]
-    embeddings = _encode_texts(texts, config, show_progress=True).astype("float32")
-    dimension = int(embeddings.shape[1])
-    index = faiss.IndexFlatIP(dimension)
-    index.add(embeddings)
-
-    index_path.parent.mkdir(parents=True, exist_ok=True)
-    meta_path.parent.mkdir(parents=True, exist_ok=True)
-    faiss.write_index(index, str(index_path))
-    with meta_path.open("w", encoding="utf-8") as handle:
-        for item in memories:
-            item = dict(item)
-            item["retrieval_text"] = build_memory_retrieval_text(item)
-            handle.write(json.dumps(item, ensure_ascii=False) + "\n")
-    stale_keys = [key for key in _INDEX_CACHE if key[0] == str(index_path) and key[1] == str(meta_path)]
-    for key in stale_keys:
-        _INDEX_CACHE.pop(key, None)
-    return {
-        "built": True,
-        "count": len(memories),
-        "dimension": dimension,
-        "index_path": str(index_path),
-        "meta_path": str(meta_path),
-    }
+    from memory_index import build
+    return build(store, config, _encode_texts)
 
 
 def search_memory_vectors(
@@ -478,30 +460,13 @@ def search_memory_vectors(
     config: dict[str, Any],
     limit: int | None = None,
     min_score: float | None = None,
+    *,
+    store: Any = None,
 ) -> list[dict[str, Any]]:
-    if not str(query_text or "").strip():
-        return []
-    _model_path, index_path, meta_path = _memory_paths(config)
-    index, rows = _load_index_from_paths(index_path, meta_path)
-    if not rows:
-        return []
-    top_k = limit if limit is not None else _safe_int(config.get("memory_embedding_top_k", 8), 8)
-    top_k = max(1, min(int(top_k), len(rows)))
-    threshold = _safe_float(
-        config.get("memory_embedding_min_score", 0.55) if min_score is None else min_score,
-        0.55,
-    )
-    query_embedding = _encode_texts([query_text], config, show_progress=False).astype("float32")
-    scores, indices = index.search(query_embedding, top_k)
-    results: list[dict[str, Any]] = []
-    for score, raw_index in zip(scores[0].tolist(), indices[0].tolist()):
-        if raw_index < 0 or raw_index >= len(rows):
-            continue
-        score = float(score)
-        if score < threshold:
-            continue
-        item = dict(rows[raw_index])
-        item["_vector_score"] = round(score, 6)
-        item["_vector_rank"] = len(results) + 1
-        results.append(item)
-    return results
+    from memory_index import candidates, hydrate
+    if store is None:
+        raise ValueError('Memory retrieval requires an authoritative database')
+    rows = candidates(store, query_text, config, _encode_texts,
+                      limit=_safe_int(config.get('memory_embedding_top_k', 8), 8) if limit is None else limit,
+                      min_score=_safe_float(config.get('memory_embedding_min_score', 0.55), 0.55) if min_score is None else min_score)
+    return hydrate(store, rows)

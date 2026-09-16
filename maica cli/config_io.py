@@ -33,5 +33,6 @@ def load_json(path: Path, default: dict[str, Any] | None = None) -> dict[str, An
 def save_json(path: Path, data: dict[str, Any]) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     with tmp.open("w", encoding="utf-8") as handle:
-        json.dump(data, handle, ensure_ascii=False, indent=2)
+        json.dump({key: value for key, value in data.items() if not key.startswith('_runtime_')},
+                  handle, ensure_ascii=False, indent=2)
     tmp.replace(path)

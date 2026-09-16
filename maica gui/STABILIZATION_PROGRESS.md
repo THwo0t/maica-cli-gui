@@ -6,8 +6,8 @@ Every milestone is tested, committed, pushed and released before the next starts
 | Milestone | Scope | State |
 | --- | --- | --- |
 | 0.13.1 | OS file isolation, safe output, SQLite snapshots, capture privacy | Released |
-| 0.13.2 | Transactions, ordered migrations, import preview and portable data | Implemented; release validation |
-| 0.13.3 | Authoritative memory hydration, incremental indexes, authenticated service | Not started |
+| 0.13.2 | Transactions, ordered migrations, import preview and portable data | Released |
+| 0.13.3 | Authoritative memory hydration, incremental indexes, authenticated service | Implemented; release validation |
 | 0.13.4 | Turn commit/cancel boundaries, stream completeness, summaries and affection | Not started |
 | 0.13.5 | Streaming speech filter, session ownership, Qt callbacks and Live2D | Not started |
 | 0.13.6 | Bilingual context batching, effective settings, style tools, offline pet | Not started |

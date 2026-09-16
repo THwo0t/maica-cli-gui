@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""MAICA GUI v0.13.2.
+"""MAICA GUI v0.13.3.
 
 The GUI calls the shared MaicaEngine through a persistent background worker.
 The CLI remains a debugger and is not started in the background.
@@ -51,7 +51,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 GUI_DIR = Path(__file__).resolve().parent
 ASSET_DIR = ROOT_DIR / 'maica gui assets' / 'runtime'
 MANIFEST_PATH = ASSET_DIR / 'manifest.json'
-APP_VERSION = '0.13.2'
+APP_VERSION = '0.13.3'
 
 if str(GUI_DIR) not in sys.path:
     sys.path.insert(0, str(GUI_DIR))
@@ -425,11 +425,9 @@ class SettingsDialog(QDialog):
         self.show_debug = QCheckBox('Show debug in CLI/engine logs')
         self.embedding_enabled = QCheckBox('Enable Example Bank vector retrieval')
         self.memory_embedding_enabled = QCheckBox('Enable memory vector retrieval')
-        self.embedding_service_enabled = QCheckBox('Use external embedding service')
+        self.embedding_service_enabled = QCheckBox('Use isolated embedding process')
         self.embedding_service_autostart = QCheckBox('Auto-start embedding service in GUI')
         self.gui_disable_thread_embeddings = QCheckBox('Disable GUI thread embeddings')
-        self.embedding_service_port = QSpinBox()
-        self.embedding_service_port.setRange(1024, 65535)
         self.gui_background_mode = QComboBox()
         self.gui_background_mode.addItems(BACKGROUND_MODES)
         self.avatar_backend = QComboBox()
@@ -557,7 +555,7 @@ class SettingsDialog(QDialog):
         memory_form.addRow('', self.memory_embedding_enabled)
         memory_form.addRow('', self.embedding_service_enabled)
         memory_form.addRow('', self.embedding_service_autostart)
-        memory_form.addRow('Embedding service port', self.embedding_service_port)
+        memory_form.addRow('Service connection', QLabel('Private instance; automatic loopback port'))
         memory_form.addRow('', self.gui_disable_thread_embeddings)
 
         # --- Presence & GUI ---
@@ -698,7 +696,6 @@ class SettingsDialog(QDialog):
         self.memory_embedding_enabled.setChecked(bool(config.get('memory_embedding_enabled', False)))
         self.embedding_service_enabled.setChecked(bool(config.get('embedding_service_enabled', False)))
         self.embedding_service_autostart.setChecked(bool(config.get('embedding_service_autostart', True)))
-        self.embedding_service_port.setValue(int(config.get('embedding_service_port') or 8766))
         self.gui_disable_thread_embeddings.setChecked(bool(config.get('gui_disable_thread_embeddings', True)))
         self._set_combo(self.gui_background_mode, str(config.get('gui_background_mode') or 'auto'))
         self._set_combo(self.avatar_backend, str(config.get('avatar_backend') or 'png'))
@@ -916,7 +913,6 @@ class SettingsDialog(QDialog):
             'memory_embedding_enabled': self.memory_embedding_enabled.isChecked(),
             'embedding_service_enabled': self.embedding_service_enabled.isChecked(),
             'embedding_service_autostart': self.embedding_service_autostart.isChecked(),
-            'embedding_service_port': self.embedding_service_port.value(),
             'gui_disable_thread_embeddings': self.gui_disable_thread_embeddings.isChecked(),
             'gui_background_mode': self.gui_background_mode.currentText(),
             'avatar_backend': self.avatar_backend.currentText(),

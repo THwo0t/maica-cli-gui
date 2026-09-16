@@ -28,6 +28,8 @@ from engine import MaicaEngine  # noqa: E402
 from runtime_events import CancellationToken  # noqa: E402
 from mfocus import status_summary  # noqa: E402
 from embedding_service_client import build_service_memory_index  # noqa: E402
+from embedding_service_client import health, service_base_url
+from embedding_service_runtime import EmbeddingProcess
 from config_io import save_json  # noqa: E402
 from data_portability import export_user_data, import_user_data, preview_user_data  # noqa: E402
 from store import Store, MigrationRequired
@@ -96,6 +98,7 @@ class GuiEngineWorker(QObject):
         super().__init__()
         self.engine: MaicaEngine | None = None
         self.embedding_service_process: subprocess.Popen[Any] | None = None
+        self.embedding_instance: EmbeddingProcess | None = None
         self.config_path = Path(config_path).resolve() if config_path else None
         self.db_path = Path(db_path).resolve() if db_path else None
         self.app_dir = Path(app_dir).resolve() if app_dir else CLI_DIR
@@ -169,8 +172,7 @@ class GuiEngineWorker(QObject):
         if self.engine is None:
             return
         config = self.engine.config
-        if not config.get('gui_disable_thread_embeddings', True):
-            return
+        config['gui_disable_thread_embeddings'] = True
         config['gui_prewarm_embeddings'] = False
         if config.get('embedding_service_enabled', False):
             self.status.emit('Embedding service mode is enabled; GUI will not load vectors in-process.')
@@ -186,17 +188,11 @@ class GuiEngineWorker(QObject):
             )
 
     def _embedding_service_url(self) -> str:
-        config = self.engine.config if self.engine is not None else {}
-        host = str(config.get('embedding_service_host') or '127.0.0.1').strip() or '127.0.0.1'
-        port = int(config.get('embedding_service_port') or 8766)
-        return f'http://{host}:{port}'
+        return service_base_url(self.engine.config)
 
     def _embedding_service_health(self, timeout: float = 0.6) -> bool:
         try:
-            request = urllib.request.Request(self._embedding_service_url() + '/health', method='GET')
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                data = json.loads(response.read().decode('utf-8', errors='replace'))
-            return bool(data.get('ok'))
+            return bool(health(self.engine.config).get('ok'))
         except Exception:
             return False
 
@@ -204,49 +200,24 @@ class GuiEngineWorker(QObject):
         if self.engine is None:
             return
         config = self.engine.config
-        wants_service = bool(config.get('embedding_service_enabled', False))
-        wants_vectors = bool(config.get('embedding_enabled') or config.get('memory_embedding_enabled'))
-        autostart = bool(config.get('embedding_service_autostart', True))
-        if not wants_service or not wants_vectors:
+        if not config.get('embedding_service_enabled') or not (
+            config.get('embedding_enabled') or config.get('memory_embedding_enabled')
+        ):
             self._stop_embedding_service()
             return
-        if self._embedding_service_health():
-            self.status.emit(f'Embedding service ready at {self._embedding_service_url()}')
-            return
-        if not autostart:
-            self.status.emit('Embedding service is enabled but autostart is off.')
-            return
-        args = [
-            *self._embedding_service_command(),
-            '--host',
-            str(config.get('embedding_service_host') or '127.0.0.1'),
-            '--port',
-            str(int(config.get('embedding_service_port') or 8766)),
-            '--config',
-            str(self.engine.config_path),
-            '--db',
-            str(self.engine.db_path),
-        ]
-        flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-        try:
-            self.embedding_service_process = subprocess.Popen(
-                args,
-                cwd=str(CLI_DIR),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=flags,
-            )
-        except Exception as exc:
-            self.status.emit(f'Embedding service failed to start: {self._safe_error_text(exc)}')
-            return
-        deadline = time.time() + 3.0
-        while time.time() < deadline:
-            if self._embedding_service_health(timeout=0.4):
-                self.status.emit(f'Embedding service started at {self._embedding_service_url()}')
+        if self.embedding_instance is not None and self.embedding_instance.matches(self.engine.store, config):
+            if self._embedding_service_health():
                 return
-            time.sleep(0.2)
-        self.status.emit('Embedding service was started, but health check is not ready yet.')
+        self._stop_embedding_service()
+        if not config.get('embedding_service_autostart', True):
+            self.status.emit('Embedding autostart is off; no unverified service will be reused.')
+            return
+        try:
+            self.embedding_instance = EmbeddingProcess(self._embedding_service_command(), self.engine.store, config)
+            self.embedding_service_process = self.embedding_instance.process
+            self.status.emit('Authenticated embedding service is ready.')
+        except Exception as exc:
+            self.status.emit(self._safe_error_text(exc))
 
     def _embedding_service_command(self) -> list[str]:
         if getattr(sys, 'frozen', False):
@@ -256,6 +227,11 @@ class GuiEngineWorker(QObject):
         return [sys.executable, str(CLI_DIR / 'embedding_service.py')]
 
     def _stop_embedding_service(self) -> None:
+        if self.embedding_instance is not None:
+            self.embedding_instance.close()
+            self.embedding_instance = None
+            self.embedding_service_process = None
+            return
         process = self.embedding_service_process
         self.embedding_service_process = None
         if process is None or process.poll() is not None:
@@ -398,6 +374,7 @@ class GuiEngineWorker(QObject):
         try:
             if self.engine is None:
                 self._ensure_engine()
+            self._sync_embedding_service()
             stream_started = False
 
             def on_runtime_event(event: dict[str, Any]) -> None:
@@ -595,7 +572,7 @@ class GuiEngineWorker(QObject):
         if config.get('embedding_service_enabled', False):
             try:
                 result = build_service_memory_index(config)
-                return f'Memory vector index rebuilt by service ({result.get("count", 0)} memories).'
+                return 'Memory index maintenance queued in the authenticated service.'
             except Exception as exc:
                 return f'Memory vector rebuild pending; service failed: {self._safe_error_text(exc)}'
         if config.get('gui_disable_thread_embeddings', True):

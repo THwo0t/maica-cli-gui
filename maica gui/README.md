@@ -1,4 +1,27 @@
-# MAICA GUI v0.13.2
+# MAICA GUI v0.13.3
+
+## Retrieval safety (v0.13.3)
+
+GUI vector retrieval uses an owned, authenticated subprocess. Enable "Use isolated
+embedding process" and autostart in Memory settings. Each instance binds a free
+127.0.0.1 port; legacy configured hosts/ports are no longer used to discover or
+trust an existing service. Credentials travel over a private startup pipe and are
+never persisted. Apply restarts the instance when model, language or retrieval
+settings change. Failure falls back to database retrieval without loading weights
+inside the GUI process.
+
+Memory indexes are namespaced by database identity and language, and published as
+validated generations. Only added or changed text is embedded; metadata edits and
+deletions reuse existing vectors. SQLite revalidates IDs and text hashes before
+injection, including while an index is stale. Empty indexes are valid. Background
+maintenance does not block chat on a whole-library rebuild. Assembly/writing of a
+new FAISS generation remains linear in index size, even with incremental embedding.
+
+Legacy vector files without identity manifests are not trusted. Explicitly rebuild
+public examples with `/vector build` using the CLI debugger. Memory maintenance
+creates the new derived format when enabled, without rewriting memory text. No
+personal index was rebuilt during development. Indexes and manifests are excluded
+from Git and portable user-data exports.
 
 ## Database safety (v0.13.2)
 
