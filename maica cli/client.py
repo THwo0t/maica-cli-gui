@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -13,10 +14,28 @@ from typing import Any, Iterator
 from text_utils import redact_secret
 
 
+class IncompleteResponse(RuntimeError):
+    """A draft must not be committed or retried as a completed dialogue."""
+
+
+def _abort_response(response):
+    # Closing a buffered reader can wait behind its in-flight read. Interrupt
+    # the underlying socket first, then release the response resources.
+    raw = getattr(getattr(response, 'fp', None), 'raw', None)
+    connection = getattr(raw, '_sock', None)
+    if connection is not None:
+        try:
+            connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+    response.close()
+
+
 class OpenAICompatibleClient:
     def __init__(self, config: dict[str, Any]):
         self.config = config
         self.cancel_token: Any | None = None
+        self.last_stream_status: dict[str, Any] = {}
 
     def set_cancel_token(self, token: Any | None) -> None:
         self.cancel_token = token
@@ -70,7 +89,7 @@ class OpenAICompatibleClient:
             try:
                 self._check_cancelled()
                 with urllib.request.urlopen(request, timeout=timeout) as response:
-                    close_response = response.close
+                    close_response = lambda: _abort_response(response)
                     if self.cancel_token is not None:
                         self.cancel_token.add_cancel_callback(close_response)
                     try:
@@ -83,6 +102,7 @@ class OpenAICompatibleClient:
             except urllib.error.HTTPError as exc:
                 # A real API response (4xx/5xx); do not retry — surface it.
                 detail = exc.read().decode("utf-8", "replace")
+                exc.close()
                 raise RuntimeError(f"HTTP {exc.code}: {redact_secret(detail, api_key)}") from exc
             except Exception as exc:
                 # Transient: SSL EOF, IncompleteRead, timeout, connection reset.
@@ -95,11 +115,16 @@ class OpenAICompatibleClient:
     def chat_with_usage(self, messages: list[dict[str, str]], overrides: dict[str, Any] | None = None) -> dict[str, Any]:
         body = self._body(messages, overrides)
         payload = self._request(body)
+        choice = (payload.get('choices') or [{}])[0]
+        if choice.get('finish_reason') != 'stop':
+            raise IncompleteResponse('Model reply is incomplete: ' + str(choice.get('finish_reason', 'missing completion status')))
         return {
-            "content": str(payload["choices"][0]["message"]["content"]).strip(),
+            "content": str(payload["choices"][0]["message"].get("content") or '').strip(),
             "usage": payload.get("usage") if isinstance(payload.get("usage"), dict) else {},
             "model": str(payload.get("model") or body.get("model") or ""),
             "raw": payload,
+            'complete': True,
+            'finish_reason': choice['finish_reason'],
         }
 
     def complete_with_tools(
@@ -118,16 +143,22 @@ class OpenAICompatibleClient:
             body["tools"] = tools
         payload = self._request(body)
         choice = (payload.get("choices") or [{}])[0]
+        if choice.get('finish_reason') not in {'stop', 'tool_calls'}:
+            raise IncompleteResponse('Tool response is incomplete')
         return {
             "message": choice.get("message") if isinstance(choice.get("message"), dict) else {},
             "usage": payload.get("usage") if isinstance(payload.get("usage"), dict) else {},
             "model": str(payload.get("model") or body.get("model") or ""),
+            'complete': True,
+            'finish_reason': choice['finish_reason'],
         }
 
     def chat(self, messages: list[dict[str, str]], overrides: dict[str, Any] | None = None) -> str:
         return str(self.chat_with_usage(messages, overrides).get("content") or "")
 
     def chat_stream(self, messages: list[dict[str, str]], overrides: dict[str, Any] | None = None) -> Iterator[str]:
+        self.last_stream_status = {'complete': False, 'finish_reason': None, 'usage': {}}
+        saw_done = False
         body = self._body(messages, overrides)
         body["stream"] = True
         request = urllib.request.Request(
@@ -139,34 +170,48 @@ class OpenAICompatibleClient:
         try:
             self._check_cancelled()
             with urllib.request.urlopen(request, timeout=int(self.config.get("request_timeout", 120))) as response:
-                close_response = response.close
+                close_response = lambda: _abort_response(response)
                 if self.cancel_token is not None:
                     self.cancel_token.add_cancel_callback(close_response)
                 try:
                     for raw_line in response:
                         self._check_cancelled()
-                        line = raw_line.decode("utf-8", "replace").strip()
+                        line = raw_line.decode('utf-8').strip()
                         if not line or not line.startswith("data:"):
                             continue
                         data = line[5:].strip()
                         if data == "[DONE]":
+                            saw_done = True
                             break
                         try:
                             payload = json.loads(data)
                         except json.JSONDecodeError:
-                            continue
+                            raise IncompleteResponse('Malformed stream data') from None
+                        if payload.get('error'):
+                            raise IncompleteResponse('Provider reported a streaming error')
+                        if isinstance(payload.get('usage'), dict):
+                            self.last_stream_status['usage'] = payload['usage']
                         choices = payload.get("choices") or []
                         if not choices:
                             continue
+                        if choices[0].get('finish_reason') is not None:
+                            self.last_stream_status['finish_reason'] = choices[0]['finish_reason']
                         delta = choices[0].get("delta") or {}
                         content = delta.get("content")
                         if content:
                             yield str(content)
                     self._check_cancelled()
+                    if not saw_done or self.last_stream_status['finish_reason'] != 'stop':
+                        raise IncompleteResponse('Stream interrupted or truncated; the draft was not saved')
+                    self.last_stream_status['complete'] = True
                 finally:
                     if self.cancel_token is not None:
                         self.cancel_token.remove_cancel_callback(close_response)
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")
+            exc.close()
             api_key = os.environ.get("MAICA_CLI_API_KEY") or str(self.config.get("api_key") or "")
             raise RuntimeError(f"HTTP {exc.code}: {redact_secret(detail, api_key)}") from exc
+        except Exception:
+            self._check_cancelled()
+            raise

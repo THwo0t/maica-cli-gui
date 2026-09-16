@@ -264,6 +264,7 @@ def test_gui_controllers() -> None:
     stale: list[dict[str, Any]] = []
     controller.event.connect(accepted.append)
     controller.stale_event.connect(stale.append)
+    controller.expect('turn-a')
     controller.accept({'turn_id': 'turn-a', 'sequence': 1, 'kind': 'turn.started', 'payload': {}})
     controller.accept({'turn_id': 'turn-a', 'sequence': 2, 'kind': 'text.delta', 'payload': {'text': 'A'}})
     controller.accept({'turn_id': 'turn-a', 'sequence': 2, 'kind': 'text.delta', 'payload': {'text': 'duplicate'}})

@@ -934,8 +934,15 @@ def handle_command(
 
 def repl(config: dict[str, Any], store: Store) -> None:
     engine = MaicaEngine(config=config, store=store, app_dir=APP_DIR)
+    try:
+        _repl_loop(config, store, engine)
+    finally:
+        engine.close()
+
+
+def _repl_loop(config: dict[str, Any], store: Store, engine: MaicaEngine) -> None:
     client = engine.client
-    print("MAICA CLI Debugger v0.13.3")
+    print("MAICA CLI Debugger v0.13.4")
     print("Type /help for debug commands, /exit to quit. Use maica gui/gui_app.py for the GUI.")
     print()
 
@@ -999,11 +1006,9 @@ def main() -> int:
         if not sys.stdin.isatty() or input('Upgrade now? Type yes to approve: ').strip().lower() != 'yes':
             return 2
         store = Store(DB_PATH, allow_migration=True)
-    store.begin_session()
     try:
         repl(config, store)
     finally:
-        store.end_session()
         store.close()
     return 0
 

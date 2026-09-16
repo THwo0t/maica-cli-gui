@@ -80,7 +80,7 @@ def special_events_for_today(profile: dict[str, str], config: dict[str, Any] | N
     birthday = parse_profile_date(profile.get('birthday', ''))
     if birthday and (today.month, today.day) == (birthday.month, birthday.day):
         birthday_desc = 'A birthday should feel noticed and personally cared for.' if english else '生日应该被认真记得，并带着个人化的关心。'
-        events.append({'name': "[player]'s birthday", 'description': birthday_desc})
+        events.append({'id': 'player-birthday', 'name': "[player]'s birthday", 'description': birthday_desc})
     configured = config.get('special_events', DEFAULT_SPECIAL_EVENTS)
     if not isinstance(configured, list):
         configured = DEFAULT_SPECIAL_EVENTS
@@ -91,6 +91,7 @@ def special_events_for_today(profile: dict[str, str], config: dict[str, Any] | N
             if _event_matches(str(event.get('date', '')), today):
                 events.append(
                     {
+                        'id': str(event.get('id') or event.get('name') or event.get('date') or 'special-day'),
                         'name': str(event.get('name') or event.get('date') or 'special day'),
                         'description': str((event.get('description') if english else event.get('description_zh')) or event.get('description') or 'A special day.'),
                     }

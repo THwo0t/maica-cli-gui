@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import threading
 import uuid
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from typing import Any, Callable
 
@@ -33,7 +34,7 @@ class CancellationToken:
     def __init__(self) -> None:
         self._event = threading.Event()
         self._reason = 'cancelled'
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._callbacks: list[Callable[[], None]] = []
 
     def cancel(self, reason: str = 'cancelled') -> None:
@@ -93,14 +94,27 @@ class TurnRuntime:
         self.callback = callback
         self.token = token or CancellationToken()
         self._sequence = 0
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._terminal = False
+        self.committed = False
 
     def check(self) -> None:
-        self.token.check()
+        if not self.committed:
+            self.token.check()
+
+    @contextmanager
+    def commit_barrier(self):
+        # Cancel and commit have one linearization point. After commit, Stop
+        # can halt playback but cannot retroactively remove a saved dialogue.
+        with self.token._lock:
+            self.check()
+            yield
+            self.committed = True
 
     def emit(self, kind: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         with self._lock:
+            if self._terminal:
+                return {}
             self._sequence += 1
             event = RuntimeEvent(
                 turn_id=self.turn_id,
@@ -109,21 +123,22 @@ class TurnRuntime:
                 payload=dict(payload or {}),
                 created_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec='milliseconds'),
             ).to_dict()
-        if self.callback is not None:
-            try:
-                self.callback(event)
-            except Exception:
-                # Observers must never break the conversation runtime.
-                pass
+            if kind in {'turn.finished', 'turn.failed', 'turn.cancelled'}:
+                self._terminal = True
+            if self.callback is not None:
+                try:
+                    self.callback(event)
+                except Exception:
+                    # Observers must never break the conversation runtime.
+                    pass
         return event
 
     def finish(self, kind: str, payload: dict[str, Any] | None = None) -> None:
-        with self._lock:
-            if self._terminal:
-                return
-            self._terminal = True
+        if kind not in {'turn.finished', 'turn.failed', 'turn.cancelled'}:
+            raise ValueError('Invalid terminal event')
         self.emit(kind, payload)
 
     def cancel(self, reason: str = 'cancelled') -> None:
         self.token.cancel(reason)
-        self.finish('turn.cancelled', {'reason': self.token.reason})
+        if not self.committed:
+            self.finish('turn.cancelled', {'reason': self.token.reason})

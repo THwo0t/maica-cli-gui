@@ -30,6 +30,16 @@ class DialogueEventController(QObject):
         self._generation = 0
         self._terminal_kind = ''
         self._closed = False
+        self._started = False
+        self.cancel_requested = False
+
+    def expect(self, turn_id: str) -> int:
+        if self._closed or not turn_id:
+            raise RuntimeError('Cannot begin a closed or unidentified dialogue')
+        self.reset()
+        self._turn_id = str(turn_id)
+        self._generation += 1
+        return self._generation
 
     @property
     def active_turn_id(self) -> str:
@@ -55,9 +65,8 @@ class DialogueEventController(QObject):
         except (TypeError, ValueError):
             sequence = 0
         if kind == 'turn.started' and turn_id:
-            if turn_id != self._turn_id:
-                self._generation += 1
-                self._turn_id = turn_id
+            if turn_id == self._turn_id and not self._started and sequence > 0 and not self._terminal_kind:
+                self._started = True
                 self._sequence = sequence
                 self._terminal_kind = ''
                 self.turn_started.emit(turn_id, self._generation)
@@ -70,6 +79,7 @@ class DialogueEventController(QObject):
             or turn_id != self._turn_id
             or sequence <= self._sequence
             or self._terminal_kind
+            or (self.cancel_requested and kind == 'text.delta')
         ):
             self.stale_event.emit(event)
             return
@@ -94,12 +104,14 @@ class DialogueEventController(QObject):
 
     def mark_cancel_requested(self) -> None:
         if self._turn_id and not self._terminal_kind:
-            self._terminal_kind = 'cancel.requested'
+            self.cancel_requested = True
 
     def reset(self) -> None:
         self._turn_id = ''
         self._sequence = 0
         self._terminal_kind = ''
+        self._started = False
+        self.cancel_requested = False
 
     def close(self) -> None:
         self._closed = True

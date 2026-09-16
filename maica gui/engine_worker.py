@@ -264,13 +264,13 @@ class GuiEngineWorker(QObject):
         else:
             self.status.emit(f'Embedding model prewarm failed: {report.get("error")}')
 
-    @Slot(str)
-    def chat(self, text: str) -> None:
-        self._start_request('chat', text)
+    @Slot(str, str)
+    def chat(self, text: str, turn_id: str = '') -> None:
+        self._start_request('chat', text, turn_id)
 
-    @Slot(str)
-    def spire(self, hint: str) -> None:
-        self._start_request('spire', hint)
+    @Slot(str, str)
+    def spire(self, hint: str, turn_id: str = '') -> None:
+        self._start_request('spire', hint, turn_id)
 
     @Slot()
     def cancel_active(self) -> None:
@@ -339,12 +339,13 @@ class GuiEngineWorker(QObject):
     def save_config(self, updates: dict) -> None:
         self._run_data_action('save_config', updates=updates)
 
-    def _start_request(self, mode: str, text: str) -> None:
+    def _start_request(self, mode: str, text: str, turn_id: str = '') -> None:
         with self._request_lock:
             if self._active_thread is not None and self._active_thread.is_alive():
                 self.finished.emit({
                     'ok': False,
                     'source': mode,
+                    'turn_id': turn_id,
                     'text': '',
                     'emotion': 'concerned',
                     'action': {},
@@ -354,7 +355,7 @@ class GuiEngineWorker(QObject):
                 })
                 return
             token = CancellationToken()
-            turn_id = str(uuid.uuid4())
+            turn_id = turn_id or str(uuid.uuid4())
             request_thread = threading.Thread(
                 target=self._run_request,
                 args=(mode, text, token, turn_id),

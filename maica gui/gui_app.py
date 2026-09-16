@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""MAICA GUI v0.13.3.
+"""MAICA GUI v0.13.4.
 
 The GUI calls the shared MaicaEngine through a persistent background worker.
 The CLI remains a debugger and is not started in the background.
@@ -13,6 +13,7 @@ import os
 import sys
 import datetime as dt
 import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -51,7 +52,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 GUI_DIR = Path(__file__).resolve().parent
 ASSET_DIR = ROOT_DIR / 'maica gui assets' / 'runtime'
 MANIFEST_PATH = ASSET_DIR / 'manifest.json'
-APP_VERSION = '0.13.3'
+APP_VERSION = '0.13.4'
 
 if str(GUI_DIR) not in sys.path:
     sys.path.insert(0, str(GUI_DIR))
@@ -1287,8 +1288,8 @@ class ChatLog(QScrollArea):
 
 
 class MainWindow(QMainWindow):
-    chat_requested = Signal(str)
-    spire_requested = Signal(str)
+    chat_requested = Signal(str, str)
+    spire_requested = Signal(str, str)
     cancel_requested = Signal()
     shutdown_requested = Signal()
     data_snapshot_requested = Signal()
@@ -1601,15 +1602,15 @@ class MainWindow(QMainWindow):
         kind = str(event.get('kind') or '')
         payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
         if kind == 'turn.started':
-            if self.tts_enabled:
+            if self.tts_enabled and not self.dialogue.cancel_requested:
                 self.speech.begin(turn_id)
             return
         if kind == 'text.delta':
             delta = str(payload.get('text') or '')
             self._handle_stream_chunk(delta)
-            if self.tts_enabled:
+            if self.tts_enabled and not self.dialogue.cancel_requested:
                 self.speech.append_text(turn_id, delta)
-        elif kind == 'dialogue.final' and self.tts_enabled:
+        elif kind == 'dialogue.final' and self.tts_enabled and not self.dialogue.cancel_requested:
             self.speech.finish(turn_id, str(payload.get('text') or ''))
         elif kind == 'emotion.changed':
             self.set_emotion(str(payload.get('emotion') or 'neutral'))
@@ -1621,6 +1622,9 @@ class MainWindow(QMainWindow):
             self.speech.cancel('turn cancelled')
             self.send_button.setEnabled(False)
             self.send_button.setText('Stopping...')
+        elif kind == 'turn.failed':
+            self.speech.cancel('turn failed')
+            self._stop_avatar_speaking()
 
     def _handle_speech_event(self, event: dict[str, Any]) -> None:
         kind = str(event.get('kind') or '')
@@ -1794,7 +1798,15 @@ class MainWindow(QMainWindow):
         self.input_box.clear()
         self.add_user_message(text)
         self.set_busy(True)
-        self.chat_requested.emit(text)
+        self._request_turn('chat', text)
+
+    def _request_turn(self, source: str, text: str) -> None:
+        turn_id = str(uuid.uuid4())
+        self.dialogue.expect(turn_id)
+        if source == 'spire':
+            self.spire_requested.emit(text, turn_id)
+        else:
+            self.chat_requested.emit(text, turn_id)
 
     def send_or_cancel(self) -> None:
         if not self.input_box.isEnabled():
@@ -1807,6 +1819,7 @@ class MainWindow(QMainWindow):
             return
         self.send_button.setEnabled(False)
         self.send_button.setText('Stopping...')
+        self.dialogue.mark_cancel_requested()
         self.stop_tts()
         self.cancel_requested.emit()
 
@@ -1817,7 +1830,7 @@ class MainWindow(QMainWindow):
         self.input_box.clear()
         self.add_system_message('/spire is generating a proactive topic...')
         self.set_busy(True)
-        self.spire_requested.emit(hint)
+        self._request_turn('spire', hint)
 
     def _handle_ready(self, result: dict[str, Any]) -> None:
         if result.get('ok'):
@@ -1933,7 +1946,7 @@ class MainWindow(QMainWindow):
             return
         self.last_user_activity = dt.datetime.now()
         self.set_busy(True)
-        self.spire_requested.emit('')
+        self._request_turn('spire', '')
 
     def request_data_snapshot(self) -> None:
         self.data_snapshot_requested.emit()
@@ -2071,7 +2084,7 @@ class MainWindow(QMainWindow):
         if not result.get('ok'):
             self.set_emotion('concerned')
             if self.streaming_active:
-                self._finish_streaming_message('concerned')
+                self._finish_streaming_message('concerned', final_text='[Interrupted draft; not saved]\n' + self.streaming_text)
             self.add_system_message(f'Request failed: {result.get("error", "unknown error")}')
             return
 
@@ -2159,7 +2172,7 @@ class MainWindow(QMainWindow):
             self.idle_spire_sent = True
             self.add_system_message('Idle proactive talk is starting...')
             self.set_busy(True)
-            self.spire_requested.emit('')
+            self._request_turn('spire', '')
 
 # --- Design tokens: rose-pink x soft-light theme ----------------------------
 # Centralized so re-skinning is a single-place edit.

@@ -6,13 +6,14 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
 
 log = logging.getLogger("maica.engine")
 
-from client import OpenAICompatibleClient
+from client import OpenAICompatibleClient, IncompleteResponse
 from config_defaults import DEFAULT_CONFIG
 from config_io import load_json
 from example_bank import replace_player_placeholder, replace_player_word
@@ -28,6 +29,9 @@ from spire_topics import choose_spire_topic
 from store import Store
 from language_runtime import rewrite_prompt, target_language
 from text_utils import cjk_ratio, config_secrets, redact_data, redact_secret
+from turn_lifecycle import isolated_turn
+from memory_summary import SummaryCoordinator, summarize_batch
+from session_state import SessionHeartbeat, settle_affection
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -197,6 +201,9 @@ class MaicaEngine:
         self.store = store if store is not None else Store(self.db_path)
         self.owns_store = store is None
         self._index_maintainer = None
+        self._summary_job = None
+        self._turn_lock = threading.RLock()
+        self._closing = threading.Event()
         self.client = OpenAICompatibleClient(self.config)
         # Externally registered agent tools (pet body, future MCP, etc.).
         self._extra_tools: dict[str, dict[str, Any]] = {}
@@ -206,8 +213,15 @@ class MaicaEngine:
             except Exception:
                 pass
         self._apply_startup_affection_adjustments()
+        self._session = SessionHeartbeat(self.store)
 
     def close(self) -> None:
+        if self._closing.is_set():
+            return
+        self._closing.set()
+        if self._summary_job is not None:
+            self._summary_job.close()
+        self._session.close()
         if self._index_maintainer is not None:
             self._index_maintainer.close()
             self._index_maintainer = None
@@ -215,41 +229,7 @@ class MaicaEngine:
             self.store.close()
 
     def _apply_startup_affection_adjustments(self) -> None:
-        profile = self.store.get_profile()
-        now = dt.datetime.now()
-        last_seen = profile.get("last_seen", "")
-        if self.config.get("affection_absence_decay_enabled", True) and last_seen:
-            try:
-                seen = dt.datetime.fromisoformat(last_seen)
-                away_days = max(0, (now.date() - seen.date()).days)
-            except ValueError:
-                away_days = 0
-            grace = int(self.config.get("affection_absence_grace_days", 7))
-            if away_days > grace:
-                daily = float(self.config.get("affection_absence_daily_decay", 0.25))
-                maximum = float(self.config.get("affection_absence_max_decay", 25.0))
-                delta = -min(maximum, (away_days - grace) * daily)
-                key = f"absence_decay:{now.date().isoformat()}"
-                if self.store.get_profile_value(key, "") != "done":
-                    self.store.set_affection(
-                        self.store.affection() + delta,
-                        float(self.config.get("affection_min", -100.0)),
-                        float(self.config.get("affection_max", 10_000.0)),
-                    )
-                    self.store.add_event("affection_absence_decay", {"days": away_days, "delta": delta})
-                    self.store.set_profile_value(key, "done")
-        events = special_events_for_today(profile, self.config, now.date())
-        if events:
-            key = f"event_bonus:{now.date().isoformat()}"
-            if self.store.get_profile_value(key, "") != "done":
-                bonus = float(self.config.get("affection_event_bonus", 2.0))
-                self.store.set_affection(
-                    self.store.affection() + bonus,
-                    float(self.config.get("affection_min", -100.0)),
-                    float(self.config.get("affection_max", 10_000.0)),
-                )
-                self.store.add_event("affection_event_bonus", {"events": [event["name"] for event in events], "delta": bonus})
-                self.store.set_profile_value(key, "done")
+        settle_affection(self.store, self.config, special_events_for_today)
 
     def _safe_error(self, exc: Exception | str) -> str:
         return redact_secret(str(exc), *config_secrets(self.config))
@@ -415,6 +395,8 @@ class MaicaEngine:
             if runtime is not None:
                 runtime.check()
             result = client.complete_with_tools(convo, tools, overrides)
+            if result.get('complete') is False:
+                raise IncompleteResponse('Tool response was incomplete')
             if runtime is not None:
                 runtime.check()
             self._accumulate_usage(usage_total, result.get("usage"))
@@ -442,7 +424,11 @@ class MaicaEngine:
                     try:
                         from tool_validation import validate_arguments
                         validate_arguments(entry['schema']['function'].get('parameters', {}), args)
+                        if runtime is not None:
+                            runtime.check()
                         output = entry["run"](args)
+                    except TurnCancelled:
+                        raise
                     except Exception as exc:  # surface tool errors to the model, do not crash
                         output = {"error": self._safe_error(exc)}
                 if runtime is not None:
@@ -465,6 +451,8 @@ class MaicaEngine:
         if runtime is not None:
             runtime.check()
         final = client.complete_with_tools(convo, None, overrides)
+        if final.get('complete') is False:
+            raise IncompleteResponse('Final tool response was incomplete')
         if runtime is not None:
             runtime.check()
         self._accumulate_usage(usage_total, final.get("usage"))
@@ -479,6 +467,7 @@ class MaicaEngine:
             if isinstance(value, (int, float)):
                 total[key] = total.get(key, 0) + value
 
+    @isolated_turn
     def chat(
         self,
         user_input: str,
@@ -489,6 +478,7 @@ class MaicaEngine:
     ) -> dict[str, Any]:
         started = time.time()
         runtime = TurnRuntime(event_callback, cancel_token, turn_id)
+        self._runtime = runtime
         self._bind_cancel_token(self.client, runtime.token)
         runtime.emit('turn.started', {'source': 'chat'})
         try:
@@ -499,6 +489,7 @@ class MaicaEngine:
                 raw_reply, usage, agent_trace = self._run_agent_loop(messages, runtime)
                 streamed = False
                 mfocus_plan["agent_trace"] = agent_trace
+                self._record_usage('chat_agent', {'usage': usage})
             else:
                 raw_reply, usage, streamed = self._call_chat(messages, "chat", stream_callback, runtime)
             runtime.check()
@@ -513,28 +504,9 @@ class MaicaEngine:
                 mfocus_plan["language_rewrite"] = rewrite_info
 
             runtime.check()
-            self.store.add_message("user", user_input)
-            self.store.add_message("assistant", reply, language=target_language(self.config))
-            self.store.increment_chat_turns()
-            summary_notice = self._auto_summarize_if_needed()
-            self.store.add_event(
-                "assistant_meta",
-                {
-                    "source": "chat",
-                    "emotion": parsed["emotion"],
-                    "action": parsed["action"],
-                    "raw": parsed["raw"],
-                    "removed_markers": parsed["removed_markers"],
-                },
-            )
-            mtrigger_notices = apply_mtrigger(self.store, self.config, self.client, user_input, reply)
-            vector_notice = self._auto_refresh_memory_vectors()
-            if vector_notice:
-                mtrigger_notices.append(vector_notice)
-            if summary_notice:
-                mtrigger_notices.append(summary_notice)
+            mtrigger_notices = self._commit_reply(runtime, 'chat', user_input, reply, parsed)
             response_time = round(time.time() - started, 3)
-            write_jsonl_log(
+            self._safe_log(
                 self.config,
                 {
                     "source": "chat",
@@ -569,10 +541,8 @@ class MaicaEngine:
                 "error": "",
             }
             result['turn_id'] = runtime.turn_id
-            runtime.emit('dialogue.final', {'source': 'chat', 'text': reply})
-            runtime.emit('emotion.changed', {'emotion': parsed['emotion']})
-            runtime.emit('action.requested', {'action': parsed['action']})
             runtime.finish('turn.finished', {'source': 'chat', 'response_time': response_time})
+            self._after_commit()
             self._bind_cancel_token(self.client, None)
             return result
         except TurnCancelled as exc:
@@ -607,6 +577,7 @@ class MaicaEngine:
                 "error": error,
             }
 
+    @isolated_turn
     def spire(
         self,
         hint: str = "",
@@ -617,6 +588,7 @@ class MaicaEngine:
     ) -> dict[str, Any]:
         started = time.time()
         runtime = TurnRuntime(event_callback, cancel_token, turn_id)
+        self._runtime = runtime
         self._bind_cancel_token(self.client, runtime.token)
         runtime.emit('turn.started', {'source': 'spire'})
         try:
@@ -636,6 +608,7 @@ class MaicaEngine:
                 raw_reply, usage, agent_trace = self._run_agent_loop(messages, runtime)
                 streamed = False
                 mfocus_plan["agent_trace"] = agent_trace
+                self._record_usage('spire_agent', {'usage': usage})
             else:
                 raw_reply, usage, streamed = self._call_chat(messages, "spire", stream_callback, runtime)
             runtime.check()
@@ -650,30 +623,9 @@ class MaicaEngine:
                 mfocus_plan["language_rewrite"] = rewrite_info
 
             runtime.check()
-            self.store.add_message("assistant", reply, language=target_language(self.config))
-            self.store.increment_chat_turns()
-            self.store.add_event(
-                "assistant_meta",
-                {
-                    "source": "spire",
-                    "emotion": parsed["emotion"],
-                    "action": parsed["action"],
-                    "raw": parsed["raw"],
-                    "removed_markers": parsed["removed_markers"],
-                },
-            )
-            self.store.add_event(
-                "spire",
-                {
-                    "hint": hint,
-                    "selected_hint": spire_topic["hint"],
-                    "mode": spire_topic["mode"],
-                    "topic_id": spire_topic["topic_id"],
-                    "reply": reply,
-                },
-            )
+            self._commit_reply(runtime, 'spire', hint, reply, parsed, spire_topic)
             response_time = round(time.time() - started, 3)
-            write_jsonl_log(
+            self._safe_log(
                 self.config,
                 {
                     "source": "spire",
@@ -709,10 +661,8 @@ class MaicaEngine:
                 "error": "",
             }
             result['turn_id'] = runtime.turn_id
-            runtime.emit('dialogue.final', {'source': 'spire', 'text': reply})
-            runtime.emit('emotion.changed', {'emotion': parsed['emotion']})
-            runtime.emit('action.requested', {'action': parsed['action']})
             runtime.finish('turn.finished', {'source': 'spire', 'response_time': response_time})
+            self._after_commit()
             self._bind_cancel_token(self.client, None)
             return result
         except TurnCancelled as exc:
@@ -771,71 +721,54 @@ class MaicaEngine:
         except Exception as exc:
             return f'Memory vector rebuild pending: {self._safe_error(exc)}'
 
-    def _call_chat(
-        self,
-        messages: list[dict[str, str]],
-        source: str,
-        stream_callback: Callable[[str], None] | None = None,
-        runtime: TurnRuntime | None = None,
-    ) -> tuple[str, dict[str, Any], bool]:
-        usage: dict[str, Any] = {}
-        if self.config.get("streaming_enabled", False):
-            chunks: list[str] = []
-            try:
-                for chunk in self.client.chat_stream(messages):
-                    if runtime is not None:
-                        runtime.check()
-                    if not chunk:
-                        continue
-                    chunks.append(chunk)
-                    if stream_callback is not None:
-                        stream_callback(chunk)
-                    if runtime is not None:
-                        runtime.emit('text.delta', {'source': source, 'text': chunk})
-                if chunks:
-                    return "".join(chunks).strip(), usage, True
-            except TurnCancelled:
-                raise
-            except Exception:
-                if chunks:
-                    return "".join(chunks).strip(), usage, True
+    def _record_usage(self, source, result):
+        usage = result.get('usage') if isinstance(result.get('usage'), dict) else {}
+        usage = {key: max(0, value) if type(value) is int else 0 for key, value in usage.items()}
+        if self.config.get('token_stats_enabled', True) and hasattr(self, '_pending_usage'):
+            self._pending_usage.append((source, str(result.get('model') or self.config.get('model') or ''), usage))
+        return usage
+
+    def _call_chat(self, messages, source, stream_callback=None, runtime=None):
+        if self.config.get('streaming_enabled', False):
+            chunks = []
+            for chunk in self.client.chat_stream(messages):
+                if runtime is not None:
+                    runtime.check()
+                if not chunk:
+                    continue
+                chunks.append(chunk)
+                if stream_callback is not None:
+                    stream_callback(chunk)
+                if runtime is not None:
+                    runtime.emit('text.delta', {'source': source, 'text': chunk})
+            if runtime is not None:
+                runtime.check()
+            status = getattr(self.client, 'last_stream_status', {'complete': True, 'usage': {}})
+            if not chunks or not status.get('complete'):
+                raise IncompleteResponse('Stream did not complete; the temporary draft was not saved')
+            usage = self._record_usage(source, status)
+            return ''.join(chunks).strip(), usage, True
         if runtime is not None:
             runtime.check()
         result = self.client.chat_with_usage(messages)
         if runtime is not None:
             runtime.check()
-        usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
-        if self.config.get("token_stats_enabled", True):
-            try:
-                self.store.add_token_usage(
-                    source,
-                    str(result.get("model") or self.config.get("model") or ""),
-                    int(usage.get("prompt_tokens") or 0),
-                    int(usage.get("completion_tokens") or 0),
-                    int(usage.get("total_tokens") or 0),
-                    0.0,
-                )
-            except Exception:
-                pass
-        return str(result.get("content") or ""), usage, False
+        if result.get('complete') is False:
+            raise IncompleteResponse('Model reply was incomplete')
+        usage = self._record_usage(source, result)
+        return str(result.get('content') or ''), usage, False
 
-    def _call_aux(self, messages: list[dict[str, str]], source: str, overrides: dict[str, Any] | None = None) -> str:
-        """Auxiliary model call (metadata, rewrite) with token accounting."""
+    def _call_aux(self, messages, source, overrides=None):
+        runtime = getattr(self, '_runtime', None)
+        if runtime:
+            runtime.check()
         result = self.client.chat_with_usage(messages, overrides)
-        usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
-        if self.config.get("token_stats_enabled", True):
-            try:
-                self.store.add_token_usage(
-                    source,
-                    str(result.get("model") or self.config.get("model") or ""),
-                    int(usage.get("prompt_tokens") or 0),
-                    int(usage.get("completion_tokens") or 0),
-                    int(usage.get("total_tokens") or 0),
-                    0.0,
-                )
-            except Exception:
-                pass
-        return str(result.get("content") or "")
+        if runtime:
+            runtime.check()
+        if result.get('complete') is False:
+            raise IncompleteResponse('Auxiliary response was incomplete')
+        self._record_usage(source, result)
+        return str(result.get('content') or '')
 
     def _extract_metadata_if_needed(self, parsed: dict[str, Any]) -> dict[str, Any]:
         if not self.config.get("metadata_extract_enabled", True):
@@ -901,53 +834,77 @@ class MaicaEngine:
         return reply, info
 
     def _auto_summarize_if_needed(self) -> str:
-        if not self.config.get("auto_memory_summary_enabled", False):
-            return ""
-        turns = self.store.int_profile_value("total_chat_turns")
-        every = max(1, int(self.config.get("auto_memory_summary_turns", 24)))
-        if turns <= 0 or turns % every:
-            return ""
-        summary = self.summarize_recent_memory()
-        if summary.get("ok") and summary.get("summary_id"):
-            return f"Memory summary saved #{summary['summary_id']}"
-        return ""
+        owner = getattr(self, '_owner', self)
+        if owner._closing.is_set() or not self.config.get('auto_memory_summary_enabled', False):
+            return ''
+        turns = self.store.int_profile_value('total_chat_turns')
+        completed = self.store.int_profile_value('summary_completed_turn')
+        every = max(1, int(self.config.get('auto_memory_summary_turns', 24)))
+        if turns - completed < every:
+            return ''
+        if owner._summary_job is not None and owner._summary_job.thread.is_alive():
+            return ''
+        owner._summary_job = SummaryCoordinator(self.store.path, self.config)
+        owner._summary_job.start()
+        return 'Memory summary queued.'
 
     def summarize_recent_memory(self) -> dict[str, Any]:
-        max_messages = int(self.config.get("auto_memory_summary_max_messages", 40))
-        min_messages = int(self.config.get("auto_memory_summary_min_messages", 8))
-        rows = self.store.recent_message_rows(max_messages)
-        last_end = self.store.last_summary_source_end_id()
-        rows = [row for row in rows if int(row["id"]) > last_end]
-        if len(rows) < min_messages:
-            return {"ok": False, "summary_id": 0, "error": "not enough new messages"}
-        start_id = int(rows[0]["id"])
-        end_id = int(rows[-1]["id"])
-        transcript = "\n".join(f"{row['role']}: {row['content']}" for row in rows)
-        language = target_language(self.config)
-        if language == "en":
-            prompt = (
-                "Summarize this casual companion chat for future memory. "
-                "Only keep stable facts, current plans, open threads, recurring preferences, and emotionally important context. "
-                "Do not invent a plot. Do not overinterpret. Return 3-8 concise bullet points in English."
-            )
-        else:
-            prompt = (
-                "请为未来记忆总结这段闲聊式伴侣对话。"
-                "只保留稳定事实、当前计划、未完成话题、反复出现的偏好和情绪上重要的上下文。"
-                "不要编造主线，不要过度解读。用简体中文返回 3-8 条简洁要点。"
-            )
         try:
-            summary = self.client.chat(
-                [
-                    {"role": "system", "content": prompt},
-                    {"role": "user", "content": transcript},
-                ],
-                overrides={"temperature": 0.1, "max_tokens": 500},
-            )
+            return summarize_batch(self.store, dict(self.config), self.client)
         except Exception as exc:
-            return {"ok": False, "summary_id": 0, "error": self._safe_error(exc)}
-        summary = summary.strip()
-        if not summary:
-            return {"ok": False, "summary_id": 0, "error": "empty summary"}
-        summary_id = self.store.add_summary(summary, "auto", start_id, end_id, 3, language=language)
-        return {"ok": True, "summary_id": summary_id, "start_id": start_id, "end_id": end_id}
+            return {'ok': False, 'summary_id': 0, 'error': self._safe_error(exc)}
+
+    def _commit_reply(self, runtime, source, user_input, reply, parsed, spire_topic=None):
+        if not reply.strip():
+            raise IncompleteResponse('Empty dialogue was not saved')
+        with runtime.commit_barrier(), self.store.transaction():
+            current = self.store.database_state()
+            if any(current[key] != self._data_identity[key] for key in ('db_id', 'epoch', 'memory_revision')):
+                raise TurnCancelled('User data changed while the reply was being prepared')
+            if source == 'chat':
+                self.store.add_message('user', user_input)
+            self.store.add_message('assistant', reply, language=target_language(self.config))
+            notices = apply_mtrigger(self.store, self.config, self.client, user_input, reply) if source == 'chat' else []
+            self.store.increment_chat_turns()
+            self.store.add_event('assistant_meta', {'source': source, 'emotion': parsed['emotion'],
+                                 'action': parsed['action'], 'removed_markers': parsed['removed_markers']})
+            if spire_topic is not None:
+                self.store.add_event('spire', {'hint': user_input, 'selected_hint': spire_topic['hint'],
+                                     'mode': spire_topic['mode'], 'topic_id': spire_topic['topic_id'], 'reply': reply})
+            for usage_source, model, usage in self._pending_usage:
+                self.store.add_token_usage(usage_source, model, int(usage.get('prompt_tokens', 0)),
+                                           int(usage.get('completion_tokens', 0)), int(usage.get('total_tokens', 0)))
+            runtime.check()
+        runtime.emit('dialogue.final', {'source': source, 'text': reply})
+        runtime.emit('emotion.changed', {'emotion': parsed['emotion']})
+        runtime.emit('action.requested', {'action': parsed['action']})
+        return notices
+
+    def _safe_log(self, *args):
+        try:
+            write_jsonl_log(*args)
+        except Exception:
+            log.warning('Dialogue committed, but the optional local log could not be written.')
+
+    def _after_commit(self):
+        # Final events are already delivered. Neither job performs model work here.
+        try:
+            self._auto_summarize_if_needed()
+            owner = getattr(self, '_owner', self)
+            if owner._closing.is_set() or not self.config.get('memory_embedding_enabled') or not self.config.get('memory_vector_auto_rebuild', True):
+                return
+            if self.config.get('embedding_service_enabled'):
+                config = dict(self.config)
+                def request():
+                    try:
+                        build_service_memory_index(config)
+                    except Exception:
+                        pass
+                threading.Thread(target=request, daemon=True, name='memory-index-request').start()
+            elif not self.config.get('gui_disable_thread_embeddings', False):
+                from memory_index import MemoryIndexMaintainer
+                if owner._index_maintainer is None:
+                    owner._index_maintainer = MemoryIndexMaintainer(self.store.path, self.config)
+                owner._index_maintainer.request()
+        except Exception:
+            log.warning('Post-dialogue maintenance is pending.')

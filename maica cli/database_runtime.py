@@ -60,10 +60,22 @@ class DatabaseRuntime:
             return connection
 
     @contextmanager
+    def mutation_guard(self, check):
+        previous = getattr(self._local, 'mutation_check', None)
+        self._local.mutation_check = check
+        try:
+            yield
+        finally:
+            self._local.mutation_check = previous
+
+    @contextmanager
     def transaction(self, *, write: bool = True):
         if write and self.readonly:
             raise PermissionError('Read-only database')
         with self._write_lock:
+            check = getattr(self._local, 'mutation_check', None) if write else None
+            if check:
+                check()
             conn = self.conn
             depth = self._local.depth
             savepoint = f'maica_transaction_{depth}'
@@ -76,6 +88,8 @@ class DatabaseRuntime:
             self._local.depth += 1
             try:
                 yield conn
+                if check:
+                    check()
                 if depth:
                     conn.execute(f'RELEASE SAVEPOINT {savepoint}')
                 else:

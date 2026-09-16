@@ -1,4 +1,28 @@
-# MAICA GUI v0.13.3
+# MAICA GUI v0.13.4
+
+## Dialogue lifecycle (v0.13.4)
+
+Each request uses a fixed configuration snapshot and a registered GUI turn ID.
+Only a complete parsed reply is committed, together with its user message,
+MTrigger changes, usage and turn count, in one SQLite transaction. Cancel before
+commit rolls back those changes. Stop after commit stops playback but does not
+delete the completed conversation. Completed file-tool effects remain in the
+host audit and cannot be undone by cancelling their parent dialogue.
+
+Streaming providers must provide a successful `finish_reason` and `[DONE]`.
+Unexpected EOF, truncation or malformed stream data leaves an explicitly marked
+unsaved draft. There is no automatic retry that might repeat a tool action.
+
+Automatic summaries run after the configured number of completed turns, outside
+the reply path. Batches start at the first unsummarized message, not a trailing
+window. Failed or invalidated batches do not advance progress. Exit cancels a
+running summary and never starts one. Engine owns session start, minute-level
+activity heartbeats and session end for both frontends.
+
+Positive and negative daily affection allowances are counted separately across
+MTrigger sources. Absence settlement is once per date, backward clock changes do
+not create additional absence, and holiday rewards are keyed by date/event ID.
+Affection logs report the actual clamped change rather than the requested change.
 
 ## Retrieval safety (v0.13.3)
 

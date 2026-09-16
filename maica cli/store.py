@@ -298,8 +298,19 @@ class Store(DatabaseRuntime):
     @atomic
     def end_session(self) -> None:
         now = self.now()
-        self.set_profile_value('last_seen', now)
+        self.record_activity()
         self.add_event('session_end', {'at': now})
+
+    @atomic
+    def record_activity(self) -> None:
+        now = self.now()
+        previous = self.get_profile_value('last_seen')
+        try:
+            if previous and dt.datetime.fromisoformat(previous) > dt.datetime.fromisoformat(now):
+                return
+        except (TypeError, ValueError):
+            pass
+        self.set_profile_value('last_seen', now)
 
     def int_profile_value(self, key: str, default: int = 0) -> int:
         try:
@@ -523,11 +534,17 @@ class Store(DatabaseRuntime):
 
     @atomic
     def clear_messages(self, session_id: int = 1) -> None:
+        self.bump_revision(invalidate=True)
+        self.conn.execute("UPDATE summaries SET kind='archived', source_start_id=0, source_end_id=0")
+        self.set_profile_value('summary_completed_turn', '0')
         self.conn.execute('DELETE FROM messages WHERE session_id = ?', (session_id,))
         self._commit()
 
     @atomic
     def clear_all_messages(self) -> int:
+        self.bump_revision(invalidate=True)
+        self.conn.execute("UPDATE summaries SET kind='archived', source_start_id=0, source_end_id=0")
+        self.set_profile_value('summary_completed_turn', '0')
         cur = self.conn.execute('DELETE FROM messages')
         self.conn.execute("DELETE FROM sqlite_sequence WHERE name = 'messages'")
         self._commit()
@@ -615,6 +632,7 @@ class Store(DatabaseRuntime):
 
     @atomic
     def reset_profile(self) -> None:
+        self.bump_revision(invalidate=True)
         self.conn.execute('DELETE FROM profile')
         for key, value in PROFILE_DEFAULTS.items():
             self.conn.execute('INSERT INTO profile(key, value) VALUES (?, ?)', (key, value))
