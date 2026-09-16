@@ -94,6 +94,8 @@ def terminal_language_directive(language: str) -> str:
 
 
 def rewrite_prompt(language: str) -> str:
+    if target_language(language) == 'zh':
+        return '将对话正文改写为自然简体中文。保留原意、亲密感、分句和莫妮卡的语气。不要新增解释、元数据、括号、JSON或动作描写。只返回改写后的正文。'
     target = 'natural English' if target_language(language) == 'en' else 'natural Simplified Chinese'
     return (
         f"Rewrite the dialogue body into {target}. "
@@ -104,6 +106,8 @@ def rewrite_prompt(language: str) -> str:
 
 
 def translation_prompt(language: str) -> str:
+    if target_language(language) == 'zh':
+        return '把记忆与上下文片段译成自然简体中文。保留人名、标识、术语、日期和关系含义，不总结、不润色、不新增事实。只返回此结构的JSON：{"items":[{"id":"原标识","text":"译文"}]}'
     if target_language(language) == 'en':
         target = 'natural English'
     else:

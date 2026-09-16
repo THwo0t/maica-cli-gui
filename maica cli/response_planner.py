@@ -273,7 +273,7 @@ def format_response_plan_context(plan: dict[str, Any], language: str = 'zh') -> 
     if not plan:
         return ''
     english = str(language or '').lower().startswith('en')
-    examples = format_examples_for_prompt(plan.get('examples', []), language)
+    examples = format_examples_for_prompt(plan.get('examples', []), language, float(plan.get('example_bank', {}).get('weight') or 0))
     planner_mode = str(plan.get('planner_mode') or 'lite')
     if english:
         lines = [

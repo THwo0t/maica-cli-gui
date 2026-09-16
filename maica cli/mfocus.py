@@ -162,6 +162,8 @@ def build_context_tasks(user_input: str, plan: dict[str, Any], events: list[dict
 
 
 def retrieve_memories_for_mfocus(store: Store, config: dict[str, Any], query: str, limit: int, use_memory: bool) -> tuple[list[Any], dict[str, Any]]:
+    if limit <= 0:
+        return [], {'mode': 'disabled', 'count': 0, 'fallback': False, 'scores': []}
     if not use_memory:
         rows = store.search_memories('', min(3, limit))
         return rows, {'mode': 'recent', 'count': len(rows), 'fallback': False, 'scores': []}
@@ -197,6 +199,8 @@ def _memory_text(row: Any) -> str:
 
 
 def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, client: Any | None = None) -> tuple[str, dict[str, Any]]:
+    if not config.get('mfocus_enabled', True) or config.get('mfocus_mode') == 'off':
+        return '', {'enabled': False, 'context_tasks': []}
     profile = store.get_profile()
     player_name = profile.get('player_name') or 'player'
     affection = store.affection()
@@ -214,6 +218,7 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
     plan['context_tasks'] = build_context_tasks(user_input, plan, events)
 
     facts: list[str] = []
+    context_items: list[dict[str, Any]] = []
     translation_debug: dict[str, Any] = {
         'target_language': target_language(language),
         'cache_hits': 0,
@@ -227,11 +232,7 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
             {'source_kind': 'sfe_fact', 'source_id': 0, 'text': fact}
             for fact in build_sfe_facts(store, config, user_input)
         ]
-        translated_facts, meta = translate_context_items(store, client, config, sfe_items, language)
-        translation_debug['cache_hits'] += int(meta.get('cache_hits') or 0)
-        translation_debug['translated'] += int(meta.get('translated') or 0)
-        translation_debug['skipped'] += int(meta.get('skipped') or 0)
-        facts.extend(str(item.get('target_text') or '') for item in translated_facts if item.get('target_text'))
+        context_items.extend(sfe_items)
     elif plan.get('use_profile', True):
         if english:
             facts.extend(
@@ -276,20 +277,13 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
             {'source_kind': 'summary', 'source_id': int(row['id']), 'text': str(row['text'] or '')}
             for row in summaries
         ]
-        translated_summaries, meta = translate_context_items(store, client, config, summary_items, language)
-        translation_debug['cache_hits'] += int(meta.get('cache_hits') or 0)
-        translation_debug['translated'] += int(meta.get('translated') or 0)
-        translation_debug['skipped'] += int(meta.get('skipped') or 0)
-        if translated_summaries:
-            facts.append('Recent distilled memories:' if english else '近期提炼记忆:')
-            for item in translated_summaries:
-                label = 'Translated memory' if english and item.get('translated') else 'Memory' if english else '已翻译记忆' if item.get('translated') else '记忆'
-                facts.append(f'- {label}: {item["target_text"]}')
+        context_items.extend(summary_items)
 
     if plan.get('use_events', False) and events:
         facts.append('Today has relevant special events:' if english else '今天有相关特殊事件:')
         for event in events:
-            facts.append(f'- {event["name"]}: {event["description"]}')
+            context_items.append({'source_kind': 'event_context', 'source_id': 0,
+                                  'text': f'{event["name"]}: {event["description"]}'})
 
     memory_limit = int(config.get('memory_limit', 8))
     memories, memory_meta = retrieve_memories_for_mfocus(store, config, user_input, memory_limit, bool(plan.get('use_memory', False)))
@@ -300,19 +294,15 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
             for row in memories
             if _memory_text(row)
         ]
-        translated_memories, meta = translate_context_items(store, client, config, memory_items, language)
-        translation_debug['cache_hits'] += int(meta.get('cache_hits') or 0)
-        translation_debug['translated'] += int(meta.get('translated') or 0)
-        translation_debug['skipped'] += int(meta.get('skipped') or 0)
-        if translated_memories:
-            facts.append(
-                f'Potentially relevant long-term memories ({memory_meta.get("mode")}):'
-                if english
-                else f'可能相关的长期记忆 ({memory_meta.get("mode")}):'
-            )
-            for item in translated_memories:
-                label = 'Translated memory' if english and item.get('translated') else 'Memory' if english else '已翻译记忆' if item.get('translated') else '记忆'
-                facts.append(f'- {label}: {item["target_text"]}')
+        context_items = memory_items + context_items
+
+    # One budgeted translation batch for all retrieved sources, memories first.
+    context_items.extend({'source_kind': 'context', 'source_id': 0, 'text': text} for text in facts)
+    translated, translation_debug = translate_context_items(store, client, config, context_items, language)
+    facts = []
+    for item in translated:
+        label = ('Translated memory: ' if english else '已翻译记忆: ') if item.get('translated') else ''
+        facts.append(label + item['target_text'])
 
     plan['context_translation'] = translation_debug
 

@@ -9,8 +9,8 @@ Every milestone is tested, committed, pushed and released before the next starts
 | 0.13.2 | Transactions, ordered migrations, import preview and portable data | Released |
 | 0.13.3 | Authoritative memory hydration, incremental indexes, authenticated service | Released |
 | 0.13.4 | Turn commit/cancel boundaries, stream completeness, summaries and affection | Released |
-| 0.13.5 | Streaming speech filter, session ownership, Qt callbacks and Live2D | Implemented; release validation |
-| 0.13.6 | Bilingual context batching, effective settings, style tools, offline pet | Not started |
+| 0.13.5 | Streaming speech filter, session ownership, Qt callbacks and Live2D | Released as preview; live hardware acceptance pending |
+| 0.13.6 | Bilingual context batching, effective settings, style tools, offline pet | Implemented; release validation |
 | 0.13.7 | Controller cleanup, canonical packaging, CI and full regression | Not started |
 
 ## Required invariants

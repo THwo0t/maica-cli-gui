@@ -18,7 +18,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import threading
 
 from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QIcon, QImage, QPainter, QPainterPath, QPixmap
@@ -46,22 +45,14 @@ RUNTIME_DIR = BASE_DIR / 'assets' / 'runtime'
 MANIFEST_PATH = RUNTIME_DIR / 'manifest.json'
 CONFIG_PATH = BASE_DIR / 'pet_config.json'
 
-# Shared MAICA engine lives next to the pet ("maica cli"). When importable and
-# configured, the pet borrows the real Monika brain (memory, persona, affection)
-# instead of canned lines. It degrades gracefully to canned lines otherwise.
-CLI_DIR = BASE_DIR.parent / 'maica cli'
-if CLI_DIR.exists() and str(CLI_DIR) not in sys.path:
-    sys.path.insert(0, str(CLI_DIR))
-try:
-    from engine import MaicaEngine  # type: ignore
-except Exception:
-    MaicaEngine = None  # type: ignore
+GUI_DIR = BASE_DIR.parent / 'maica gui'
 STATE_PATH = BASE_DIR / 'pet_state.json'
 
 DEFAULT_CONFIG: dict[str, Any] = {
     'scale': 0.42,
     'opacity': 0.96,
     'always_on_top': True,
+    'kwin_rule_enabled': False,
     'drag_enabled': True,
     'idle_seconds': 48,
     'reminders_enabled': True,
@@ -156,14 +147,16 @@ def save_json(path: Path, data: dict[str, Any]) -> None:
 def alpha_bounding_rect(image: QImage, padding: int = 12) -> QRect:
     if image.isNull():
         return QRect()
-    image = image.convertToFormat(QImage.Format.Format_ARGB32)
+    image = image.convertToFormat(QImage.Format.Format_RGBA8888)
+    pixels = memoryview(image.constBits())
+    stride = image.bytesPerLine()
     min_x = image.width()
     min_y = image.height()
     max_x = -1
     max_y = -1
     for y in range(image.height()):
         for x in range(image.width()):
-            if QColor.fromRgba(image.pixel(x, y)).alpha() > 4:
+            if pixels[y * stride + x * 4 + 3] > 4:
                 min_x = min(min_x, x)
                 min_y = min(min_y, y)
                 max_x = max(max_x, x)
@@ -304,7 +297,7 @@ class SettingsDialog(QDialog):
         self.accept()
 
 
-def install_kwin_keep_above_rule(window_title: str) -> tuple[bool, str]:
+def install_kwin_keep_above_rule(window_title: str, enabled: bool = True) -> tuple[bool, str]:
     """Add/refresh a KWin 'keep above (force)' window rule for the pet.
 
     Wayland forbids an app from self-asserting always-on-top, so on KDE the
@@ -327,7 +320,7 @@ def install_kwin_keep_above_rule(window_title: str) -> tuple[bool, str]:
         try:
             parser.read(rc_path, encoding='utf-8')
         except Exception:
-            pass
+            return False, 'KWin rules could not be read; no changes made.'
 
     rules = [r for r in (parser['General'].get('rules', '') if parser.has_section('General') else '').split(',') if r]
     already = (
@@ -336,18 +329,26 @@ def install_kwin_keep_above_rule(window_title: str) -> tuple[bool, str]:
         and parser[group].get('above') == 'true'
         and parser[group].get('title') == window_title
     )
-    if already:
+    if already and enabled:
         return True, 'Already pinned above other windows.'
 
     if not parser.has_section('General'):
         parser.add_section('General')
-    if group not in rules:
+    if group not in rules and enabled:
         rules.append(group)
+    if not enabled:
+        if not parser.has_section(group):
+            return True, 'No MAICA rule to remove.'
+        if parser[group].get('Description') != 'Monika desktop pet - keep above':
+            return False, 'The existing rule is not owned by MAICA.'
+        rules = [item for item in rules if item != group]
+        parser.remove_section(group)
     parser['General']['rules'] = ','.join(rules)
     parser['General']['count'] = str(len(rules))
-    if not parser.has_section(group):
+    if enabled and not parser.has_section(group):
         parser.add_section(group)
-    parser[group].update({
+    if enabled:
+        parser[group].update({
         'Description': 'Monika desktop pet - keep above',
         'title': window_title,
         'titlematch': '2',   # substring match
@@ -356,8 +357,10 @@ def install_kwin_keep_above_rule(window_title: str) -> tuple[bool, str]:
     })
 
     rc_path.parent.mkdir(parents=True, exist_ok=True)
-    with rc_path.open('w', encoding='utf-8') as handle:
+    temporary = rc_path.with_name('kwinrulesrc.maica.tmp')
+    with temporary.open('w', encoding='utf-8') as handle:
         parser.write(handle, space_around_delimiters=False)
+    temporary.replace(rc_path)
 
     for cmd in (
         ['qdbus6', 'org.kde.KWin', '/KWin', 'reconfigure'],
@@ -370,99 +373,6 @@ def install_kwin_keep_above_rule(window_title: str) -> tuple[bool, str]:
         except Exception:
             continue
     return True, 'Rule saved; it applies after the next KWin reload or login.'
-
-
-class PetBrain(QObject):
-    """Bridge the pet to the real MaicaEngine on a background thread.
-
-    Engine calls run off the UI thread; replies and body actions come back as
-    signals (auto-queued onto the UI thread). Body tools are registered on the
-    engine so that, when agent tools are enabled, Monika can drive her own
-    on-screen body during a turn.
-    """
-
-    said = Signal(str, str)        # text, emotion
-    want_expression = Signal(str)
-    want_gesture = Signal(str)
-    want_pop = Signal()
-    want_nudge = Signal()
-    failed = Signal(str)
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.engine: Any = None
-        self._busy = False
-        if MaicaEngine is None:
-            return
-        try:
-            self.engine = MaicaEngine(
-                config_path=str(CLI_DIR / 'config.json'),
-                db_path=str(CLI_DIR / 'maica_cli.db'),
-                app_dir=str(CLI_DIR),
-            )
-            self.engine.config['auto_backup_enabled'] = False  # secondary surface
-            self._register_body_tools()
-        except Exception as exc:
-            self.engine = None
-            self.failed.emit(str(exc)[:200])
-
-    @property
-    def available(self) -> bool:
-        return self.engine is not None
-
-    def _register_body_tools(self) -> None:
-        empty = {'type': 'object', 'properties': {}}
-
-        def reg(name: str, desc: str, params: dict[str, Any], emit: Any) -> None:
-            self.engine.register_tool(
-                name,
-                {'type': 'function', 'function': {'name': name, 'description': desc, 'parameters': params}},
-                emit,
-            )
-
-        reg('set_expression',
-            'Change your facial expression on screen to show how you feel.',
-            {'type': 'object', 'properties': {'expression': {'type': 'string', 'enum': list(EXPRESSIONS)}}, 'required': ['expression']},
-            lambda a: (self.want_expression.emit(expression_for_emotion(a.get('expression'))), {'ok': True})[1])
-        reg('do_gesture',
-            'Play a small body gesture on screen.',
-            {'type': 'object', 'properties': {'gesture': {'type': 'string', 'enum': ['wave', 'jump', 'pout', 'nod', 'bounce', 'wiggle']}}, 'required': ['gesture']},
-            lambda a: (self.want_gesture.emit(str(a.get('gesture') or 'wave')), {'ok': True})[1])
-        reg('pop_to_front',
-            "Bring your window to the front to get the user's attention.",
-            empty,
-            lambda a: (self.want_pop.emit(), {'ok': True})[1])
-        reg('nudge',
-            'Give a small playful bounce to gently get attention.',
-            empty,
-            lambda a: (self.want_nudge.emit(), {'ok': True})[1])
-
-    def speak_idle(self, hint: str = '') -> None:
-        if not self.engine or self._busy:
-            return
-        self._busy = True
-
-        def work() -> None:
-            try:
-                result = self.engine.spire(hint)
-                text = str(result.get('text') or '').strip()
-                if result.get('ok') and text:
-                    self.said.emit(text, str(result.get('emotion') or 'smile'))
-                elif not result.get('ok'):
-                    self.failed.emit(str(result.get('error') or 'engine error')[:200])
-            except Exception as exc:
-                self.failed.emit(str(exc)[:200])
-            finally:
-                self._busy = False
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def close(self) -> None:
-        if self.engine is not None:
-            try:
-                self.engine.close()
-            except Exception:
-                pass
 
 
 class PetWindow(QWidget):
@@ -510,29 +420,38 @@ class PetWindow(QWidget):
         self.logic_timer.timeout.connect(self.logic_tick)
         self.logic_timer.start()
 
-        # Standalone: own a real brain (shared db), fall back to canned lines.
-        # GUI-hosted: no own brain — the GUI drives us with its single engine.
-        self.brain: PetBrain | None = None
+        self.brain = None
         self.brain_ok = False
-        if self.host_engine:
-            self.brain = PetBrain()
-            self.brain_ok = self.brain.available
-            self.brain.said.connect(self._on_brain_said)
-            self.brain.want_expression.connect(self.apply_expression)
-            self.brain.want_gesture.connect(self.do_gesture)
-            self.brain.want_pop.connect(self.show_normal)
-            self.brain.want_nudge.connect(self.do_nudge)
-            self.brain.failed.connect(self._on_brain_failed)
+        self.link = None
 
         self.restore_or_default_position()
         self.startup_greeting()
         self.show()
         self._maybe_autopin_kde()
+        QTimer.singleShot(150, self._prewarm_next_expression)
+
+    def _prewarm_next_expression(self):
+        remaining = [name for name in EXPRESSIONS if name not in self.assets._avatars]
+        if remaining:
+            self.assets.compose(remaining[0])
+            QTimer.singleShot(30, self._prewarm_next_expression)
+
+    def toggle_main_link(self, enabled):
+        if self.link is None and enabled:
+            if str(GUI_DIR) not in sys.path:
+                sys.path.insert(0, str(GUI_DIR))
+            from pet_link import PetLinkClient
+            self.link = PetLinkClient(self)
+            self.link.said.connect(self.show_line)
+            self.link.status.connect(lambda text: self.say(text, 'thinking'))
+        if self.link is not None:
+            self.link.set_enabled(enabled)
+        self.brain_ok = bool(enabled)
 
     def _maybe_autopin_kde(self) -> None:
         # On KDE Wayland the window flag can't force stay-on-top; install a KWin
         # rule once (idempotent). X11/Windows/macOS rely on the window flag.
-        if not self.config.get('always_on_top', True):
+        if not self.config.get('kwin_rule_enabled', False) or not self.config.get('always_on_top', True):
             return
         app = QApplication.instance()
         if not (app and app.platformName().lower().startswith('wayland')):
@@ -545,6 +464,8 @@ class PetWindow(QWidget):
             pass
 
     def pin_above_kde(self) -> None:
+        self.config['kwin_rule_enabled'] = True
+        save_json(CONFIG_PATH, self.config)
         ok, message = install_kwin_keep_above_rule(self.windowTitle())
         self.say(message, 'smile' if ok else 'concerned', seconds=6)
 
@@ -596,7 +517,7 @@ class PetWindow(QWidget):
         menu.addAction('Say something', self.say_idle_line)
         menu.addAction('Start focus timer', self.start_focus)
         menu.addSeparator()
-        menu.addAction('Quit', QApplication.instance().quit)
+        menu.addAction('Quit', self.quit_pet)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(lambda reason: self.show_normal() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
@@ -717,11 +638,12 @@ class PetWindow(QWidget):
             painter.drawText(rect.adjusted(16, 15 + index * line_height, -16, 0), Qt.AlignmentFlag.AlignLeft, line)
 
     def wrap_text(self, text: str, width: int) -> list[str]:
-        words = str(text).split()
+        import re
+        words = re.findall(r'[\u3400-\u9fff]|[^\s\u3400-\u9fff]+|\s+', str(text))
         lines: list[str] = []
         current = ''
         for word in words:
-            candidate = word if not current else current + ' ' + word
+            candidate = current + word
             if len(candidate) <= width:
                 current = candidate
             else:
@@ -747,8 +669,8 @@ class PetWindow(QWidget):
         if not self.host_engine:
             self.interaction_requested.emit('idle')
             return
-        if self.brain_ok and self.brain is not None:
-            self.brain.speak_idle()
+        if self.link is not None and self.link.enabled:
+            self.link.request()
             return
         emotion, line = random.choice(IDLE_LINES)
         self.say(line, emotion)
@@ -759,8 +681,8 @@ class PetWindow(QWidget):
         if not self.host_engine:
             self.interaction_requested.emit('click')
             return
-        if self.brain_ok and self.brain is not None:
-            self.brain.speak_idle()
+        if self.link is not None and self.link.enabled:
+            self.link.request()
             return
         emotion, line = random.choice(CLICK_LINES)
         self.say(line, emotion)
@@ -937,10 +859,15 @@ class PetWindow(QWidget):
         menu.addAction('Settings...', self.open_settings)
         menu.addAction('Hide bubble', self.hide_bubble)
         menu.addAction('Pin above other windows (KDE)', self.pin_above_kde)
+        link = menu.addAction('Link to running MAICA GUI')
+        link.setCheckable(True)
+        link.setChecked(bool(self.link and self.link.enabled))
+        link.setEnabled(self.host_engine)
+        link.toggled.connect(self.toggle_main_link)
         menu.addAction('Reset position', self.move_to_default_position)
         menu.addSeparator()
         menu.addAction('About', self.show_about)
-        menu.addAction('Quit', QApplication.instance().quit)
+        menu.addAction('Quit', self.quit_pet)
         menu.exec(pos or QCursor.pos())
 
     def toggle_dragging(self, checked: bool) -> None:
@@ -956,6 +883,12 @@ class PetWindow(QWidget):
 
     def toggle_always_on_top(self, checked: bool) -> None:
         self.config['always_on_top'] = bool(checked)
+        if not checked and self.config.get('kwin_rule_enabled', False):
+            ok, message = install_kwin_keep_above_rule(self.windowTitle(), enabled=False)
+            if ok:
+                self.config['kwin_rule_enabled'] = False
+            else:
+                self.say(message, 'concerned')
         self.apply_config()
         self.apply_window_flags()
         self.show()
@@ -980,7 +913,7 @@ class PetWindow(QWidget):
         brain_line = (
             'Connected to the MAICA engine: she shares your real memory, persona, and affection.'
             if self.brain_ok
-            else 'Running standalone with canned lines (MAICA engine not available).'
+            else 'Offline pet: local interactions only; the main memory database is not opened.'
         )
         QMessageBox.information(
             self,
@@ -989,6 +922,10 @@ class PetWindow(QWidget):
         )
 
     def closeEvent(self, event: Any) -> None:
+        if self.link is not None:
+            self.link.close()
+        self.frame_timer.stop()
+        self.logic_timer.stop()
         save_json(CONFIG_PATH, self.config)
         save_json(STATE_PATH, self.state)
         if getattr(self, 'brain', None) is not None:
@@ -996,12 +933,17 @@ class PetWindow(QWidget):
         super().closeEvent(event)
 
 
+    def quit_pet(self):
+        self.close()
+        if self.host_engine:
+            QApplication.instance().quit()
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName('Monika Desktop Pet')
     window = PetWindow()
-    app.aboutToQuit.connect(window.brain.close)
     window.show()
     return app.exec()
 

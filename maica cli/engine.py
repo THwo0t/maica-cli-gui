@@ -118,6 +118,10 @@ def compact_debug_plan(plan: dict[str, Any]) -> dict[str, Any]:
 
 def normalize_runtime_config(config: dict[str, Any]) -> dict[str, Any]:
     """Apply in-memory compatibility fixes without rewriting private config."""
+    import warnings
+    for key in ('response_planner_examples_enabled', 'response_planner_example_limit'):
+        if key in config:
+            warnings.warn(f'{key} is deprecated; use example_bank_enabled/example_bank_limit.', FutureWarning, stacklevel=2)
     for key in ('mfocus_mode', 'mtrigger_mode'):
         if str(config.get(key, 'rule')).lower() == 'hybrid':
             config[key] = 'rule'

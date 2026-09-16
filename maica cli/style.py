@@ -164,6 +164,10 @@ class StyleStore:
             CREATE INDEX IF NOT EXISTS idx_style_emotion ON style_examples(emotion);
             """
         )
+        columns = {row[1] for row in self.conn.execute('PRAGMA table_info(style_examples)')}
+        for name, declaration in (('raw_assistant', "TEXT NOT NULL DEFAULT ''"), ('length', 'INTEGER DEFAULT 0')):
+            if name not in columns:
+                self.conn.execute(f'ALTER TABLE style_examples ADD COLUMN {name} {declaration}')
         self.conn.commit()
 
     def import_jsonl_file(self, path: str | Path, language: str = 'zh', max_assistant_length: int = 300) -> dict[str, int]:
@@ -186,6 +190,7 @@ class StyleStore:
                     counts['bad'] += 1
                     continue
                 user_text, assistant_text = _extract_pair(item)
+                raw_assistant = assistant_text
                 assistant_text, emotion, markers = extract_dataset_reply(assistant_text)
                 user_text = str(user_text or '').strip()
                 if not assistant_text or len(assistant_text) > max_assistant_length:
@@ -193,16 +198,33 @@ class StyleStore:
                     continue
                 category = categorize_user_input(user_text)
                 source_id = str(item.get('id') or item.get('source_id') or line_number)
+                inferred = 'zh' if cjk_ratio(assistant_text) > .08 else 'en' if re.search(r'[A-Za-z]{2}', assistant_text) and not contains_cjk(assistant_text) else ''
+                if not user_text or not inferred or self.conn.execute(
+                    'SELECT 1 FROM style_examples WHERE user_text=? AND assistant_text=? AND language=?',
+                    (user_text, assistant_text, inferred),
+                ).fetchone():
+                    counts['skipped'] += 1
+                    continue
                 self.conn.execute(
-                    'INSERT INTO style_examples(source_file, source_id, language, category, emotion, user_text, assistant_text, tags) '
-                    'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                    (str(source_path), source_id, language, category, emotion, user_text, assistant_text, ','.join(markers)),
+                    'INSERT INTO style_examples(source_file, source_id, language, category, emotion, user_text, assistant_text, raw_assistant, length, tags, created_at) '
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+                    (str(source_path), source_id, inferred, category, emotion, user_text, assistant_text,
+                     raw_assistant, len(assistant_text), ','.join(markers + ['classification=heuristic', 'quality=unreviewed'])),
                 )
                 counts['imported'] += 1
         self.conn.commit()
         return counts
 
-    def search(self, query: str, category: str = '', limit: int = 3, language: str = '') -> list[sqlite3.Row]:
+    def stats(self) -> dict:
+        return {
+            'total': self.conn.execute('SELECT COUNT(*) FROM style_examples').fetchone()[0],
+            'categories': dict(self.conn.execute('SELECT category, COUNT(*) FROM style_examples GROUP BY category')),
+            'languages': dict(self.conn.execute('SELECT language, COUNT(*) FROM style_examples GROUP BY language')),
+        }
+
+    def search(self, query: str, category: str = '', limit: int = 3, language: str = '', max_length: int = 0) -> list[sqlite3.Row]:
+        if limit <= 0:
+            return []
         query_norm = str(query or '').strip().lower()
         wanted_category = category or categorize_user_input(query)
         tokens = split_query_tokens(query_norm)
@@ -219,6 +241,8 @@ class StyleStore:
             ).fetchall()
         scored = []
         for row in rows:
+            if max_length > 0 and len(row['assistant_text']) > max_length:
+                continue
             user_text = str(row['user_text'] or '').lower()
             assistant_text = str(row['assistant_text'] or '').lower()
             score = 1.0
@@ -239,17 +263,18 @@ class StyleStore:
 
 
 def _extract_pair(item: dict[str, Any]) -> tuple[str, str]:
-    if isinstance(item.get('messages'), list):
+    messages = item.get('messages', item.get('conversations'))
+    if isinstance(messages, list):
         user = ''
         assistant = ''
-        for message in item['messages']:
+        for message in messages:
             if not isinstance(message, dict):
                 continue
-            role = str(message.get('role') or '')
-            content = str(message.get('content') or '')
-            if role == 'user':
+            role = str(message.get('role') or message.get('from') or '')
+            content = str(message.get('content') or message.get('value') or '')
+            if role in {'user', 'human'}:
                 user = content
-            elif role == 'assistant':
+            elif role in {'assistant', 'gpt'}:
                 assistant = content
         return user, assistant
     return str(item.get('user') or item.get('input') or ''), str(item.get('assistant') or item.get('output') or item.get('reply') or '')
@@ -303,7 +328,8 @@ def build_style_context(config: dict[str, Any], user_input: str) -> tuple[str, d
         ]
     try:
         db = StyleStore(style_db_path(config))
-        examples = db.search(user_input, category, int(config.get('style_example_limit', 3)), 'en' if english else 'zh')
+        enabled = config.get('example_bank_weight', 0.65) != 0 and config.get('example_limit', config.get('example_bank_limit', 3)) != 0
+        examples = db.search(user_input, category, int(config.get('style_example_limit', 3)) if enabled else 0, 'en' if english else 'zh')
         db.close()
     except Exception:
         examples = []
@@ -325,7 +351,7 @@ def build_style_context(config: dict[str, Any], user_input: str) -> tuple[str, d
         lines.append('- Dataset rhythm examples, for pacing only:' if english else '- 数据集节奏样例，仅参考节奏:')
         for row in examples:
             meta['example_ids'].append(int(row['id']))
-            lines.append(f'  User: {row["user_text"]}')
-            lines.append(f'  Monika: {row["assistant_text"]}')
+            lines.append(f'  User: {row["user_text"]}' if english else f'  用户: {row["user_text"]}')
+            lines.append(f'  Monika: {row["assistant_text"]}' if english else f'  莫妮卡: {row["assistant_text"]}')
         meta['example_count'] = len(examples)
     return '\n'.join(lines), meta

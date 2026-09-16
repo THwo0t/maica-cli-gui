@@ -145,10 +145,10 @@ def _safe_float(value: Any, default: float = 0.0) -> float:
 def _example_matches_target_language(user: str, assistant: str, language: str) -> bool:
     combined = f'{user}\n{assistant}'
     if str(language or '').lower().startswith('en'):
-        return not contains_cjk(combined)
+        return not contains_cjk(combined) and bool(re.search(r'[A-Za-z]{2}', assistant))
     # Chinese mode should use Chinese examples. English terms, names, and
     # acronyms inside otherwise-Chinese examples are fine.
-    return cjk_ratio(combined) > 0.08
+    return cjk_ratio(assistant) > 0.08
 
 
 def load_dialogue_examples(paths: list[str | Path]) -> list[dict[str, Any]]:
@@ -427,10 +427,13 @@ def select_examples(user_input: str, response_plan: dict[str, Any], store: Any, 
         _LAST_SELECTION_DEBUG = {'enabled': False}
         return []
 
-    limit = max(0, min(5, _safe_int(config.get('example_bank_limit'), 3)))
+    limit = max(0, min(3, _safe_int(config.get('example_limit', config.get('example_bank_limit')), 3)))
     min_quality = _safe_int(config.get('example_bank_min_quality'), 4)
     min_score = _safe_float(config.get('example_bank_min_score'), 150.0)
     weight = max(0.0, min(2.0, _safe_float(config.get('example_bank_weight'), 0.65)))
+    if not limit or not weight:
+        _LAST_SELECTION_DEBUG = {'enabled': False, 'reason': 'zero limit or reference strength', 'weight': weight}
+        return []
     max_len = _safe_int(config.get('example_bank_max_assistant_length'), 220)
     query_text = build_query_retrieval_text(user_input, response_plan)
     vector_limit = max(limit * 4, _safe_int(config.get('embedding_top_k'), 30))
@@ -467,7 +470,7 @@ def select_examples(user_input: str, response_plan: dict[str, Any], store: Any, 
         item = dict(item)
         item['retrieval_text'] = str(item.get('retrieval_text') or '').strip() or build_retrieval_text(item)
         raw_score, debug = score_example(item, user_input, response_plan)
-        score = raw_score * weight
+        score = raw_score
         debug['raw_score'] = raw_score
         debug['weight'] = weight
         vector_score = item.get('_vector_score')
@@ -518,22 +521,22 @@ def last_selection_debug() -> dict[str, Any]:
     return dict(_LAST_SELECTION_DEBUG)
 
 
-def format_examples_for_prompt(examples: list[dict[str, Any]], language: str = 'zh') -> str:
-    if not examples:
+def format_examples_for_prompt(examples: list[dict[str, Any]], language: str = 'zh', weight: float = 0.65) -> str:
+    if not examples or weight <= 0:
         return ''
     english = str(language or '').lower().startswith('en')
     lines = (
-        ["Low-weight rhythm references. Keep the reply natural and in Monika's own voice."]
+        [f'{"Weak" if weight < 0.75 else "Normal" if weight <= 1.25 else "Stronger"} rhythm references. Adopt zero to three relevant examples as useful for this turn.']
         if english
-        else ['低权重节奏参考。保持回复自然，用莫妮卡自己的语气。']
+        else [f'{"弱" if weight < 0.75 else "普通" if weight <= 1.25 else "较强"}节奏参考。本轮可选用零到三条相关样例。']
     )
-    for index, item in enumerate(examples[:5], start=1):
+    for index, item in enumerate(examples[:3], start=1):
         user = str(item.get('user') or '').strip()
         assistant = str(item.get('assistant') or '').strip()
         notes = str(item.get('notes') or '').strip()
         lines.append(f'Example {index}:' if english else f'样例 {index}:')
         lines.append(f'User: {user}' if english else f'用户: {user}')
         lines.append(f'Monika: {assistant}' if english else f'莫妮卡: {assistant}')
-        if notes:
+        if notes and _example_matches_target_language('', notes, language):
             lines.append(f'Notes: {notes}' if english else f'说明: {notes}')
     return '\n'.join(lines)

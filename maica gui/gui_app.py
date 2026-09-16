@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""MAICA GUI v0.13.5.
+"""MAICA GUI v0.13.6.
 
 The GUI calls the shared MaicaEngine through a persistent background worker.
 The CLI remains a debugger and is not started in the background.
@@ -52,7 +52,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 GUI_DIR = Path(__file__).resolve().parent
 ASSET_DIR = ROOT_DIR / 'maica gui assets' / 'runtime'
 MANIFEST_PATH = ASSET_DIR / 'manifest.json'
-APP_VERSION = '0.13.5'
+APP_VERSION = '0.13.6'
 
 if str(GUI_DIR) not in sys.path:
     sys.path.insert(0, str(GUI_DIR))
@@ -412,13 +412,14 @@ class SettingsDialog(QDialog):
         self.response_planner_mode = QComboBox()
         self.response_planner_mode.addItems(PLANNER_MODES)
         self.example_bank_limit = QSpinBox()
-        self.example_bank_limit.setRange(0, 5)
+        self.example_bank_limit.setRange(0, 3)
         self.example_bank_min_score = QDoubleSpinBox()
         self.example_bank_min_score.setRange(0, 500)
         self.example_bank_min_score.setSingleStep(5)
         self.example_bank_weight = QDoubleSpinBox()
         self.example_bank_weight.setRange(0.0, 2.0)
         self.example_bank_weight.setSingleStep(0.05)
+        self.example_bank_weight.setToolTip('Reference strength only, not similarity. Zero disables examples. Changes affect the next turn.')
         self.mfocus_mode = QComboBox()
         self.mfocus_mode.addItems(MODE_OPTIONS)
         self.mtrigger_mode = QComboBox()
@@ -677,19 +678,19 @@ class SettingsDialog(QDialog):
         allow = config.get('sandbox_readonly_allowlist') or []
         self.sandbox_allowlist.setPlainText('\n'.join(str(x) for x in allow) if isinstance(allow, list) else str(allow))
         self._set_combo(self.language, str(config.get('language') or 'en'))
-        self.temperature.setValue(float(config.get('temperature') or 0.22))
-        self.top_p.setValue(float(config.get('top_p') or 0.7))
-        self.max_tokens.setValue(int(config.get('max_tokens') or 900))
-        self.frequency_penalty.setValue(float(config.get('frequency_penalty') or 0.0))
-        self.presence_penalty.setValue(float(config.get('presence_penalty') or 0.0))
+        self.temperature.setValue(float(config.get('temperature', 0.22)))
+        self.top_p.setValue(float(config.get('top_p', 0.7)))
+        self.max_tokens.setValue(int(config.get('max_tokens', 900)))
+        self.frequency_penalty.setValue(float(config.get('frequency_penalty', 0.0)))
+        self.presence_penalty.setValue(float(config.get('presence_penalty', 0.0)))
         self.streaming_enabled.setChecked(bool(config.get('streaming_enabled', False)))
         self._set_combo(self.response_output_mode, str(config.get('response_output_mode') or 'dual'))
         self.metadata_extract_enabled.setChecked(bool(config.get('metadata_extract_enabled', True)))
         self.context_translation_enabled.setChecked(bool(config.get('context_translation_enabled', True)))
         self._set_combo(self.response_planner_mode, str(config.get('response_planner_mode') or 'lite'))
-        self.example_bank_limit.setValue(int(config.get('example_bank_limit') or 3))
-        self.example_bank_min_score.setValue(float(config.get('example_bank_min_score') or 150))
-        self.example_bank_weight.setValue(float(config.get('example_bank_weight') or 0.65))
+        self.example_bank_limit.setValue(int(config.get('example_bank_limit', 3)))
+        self.example_bank_min_score.setValue(float(config.get('example_bank_min_score', 150)))
+        self.example_bank_weight.setValue(float(config.get('example_bank_weight', 0.65)))
         self._set_combo(self.mfocus_mode, str(config.get('mfocus_mode') or 'rule'))
         self._set_combo(self.mtrigger_mode, str(config.get('mtrigger_mode') or 'rule'))
         self.show_debug.setChecked(bool(config.get('show_debug', True)))
@@ -706,18 +707,18 @@ class SettingsDialog(QDialog):
         self.vts_parameter_prefix.setText(str(config.get('vts_parameter_prefix') or 'Maica'))
         self.live2d_model_path.setText(str(config.get('live2d_model_path') or ''))
         self.live2d_core_path.setText(str(config.get('live2d_core_path') or ''))
-        self.live2d_render_fps.setValue(int(config.get('live2d_render_fps') or 60))
+        self.live2d_render_fps.setValue(int(config.get('live2d_render_fps', 60)))
         self.live2d_eye_tracking.setChecked(bool(config.get('live2d_eye_tracking', True)))
         self.live2d_transparent_background.setChecked(bool(config.get('live2d_transparent_background', True)))
         self.live2d_expression_map_path.setText(str(config.get('live2d_expression_map_path') or ''))
         avatar_status = getattr(self.owner, 'avatar_status_text', lambda: 'png')
         self.avatar_status.setText(f'avatar: {avatar_status()}')
         self.gui_idle_spire_enabled.setChecked(bool(config.get('gui_idle_spire_enabled', False)))
-        self.gui_idle_spire_minutes.setValue(int(config.get('gui_idle_spire_minutes') or 12))
+        self.gui_idle_spire_minutes.setValue(int(config.get('gui_idle_spire_minutes', 12)))
         self.idle_self_actions_enabled.setChecked(bool(config.get('idle_self_actions_enabled', False)))
         self.gui_startup_greeting_enabled.setChecked(bool(config.get('gui_startup_greeting_enabled', True)))
         self.auto_memory_summary_enabled.setChecked(bool(config.get('auto_memory_summary_enabled', False)))
-        self.auto_memory_summary_turns.setValue(int(config.get('auto_memory_summary_turns') or 24))
+        self.auto_memory_summary_turns.setValue(int(config.get('auto_memory_summary_turns', 24)))
         self.tts_enabled.setChecked(bool(config.get('tts_enabled', False)))
         self._set_combo(self.tts_provider, str(config.get('tts_provider') or 'auto'))
         self.tts_model.setText(str(config.get('tts_bailian_model') or ''))
@@ -727,12 +728,12 @@ class SettingsDialog(QDialog):
         self.tts_instruction.setText(str(config.get('tts_bailian_instruction') or ''))
         self.speech_streaming_enabled.setChecked(bool(config.get('speech_streaming_enabled', True)))
         self._set_combo(self.speech_queue_behavior, str(config.get('speech_queue_behavior') or 'replace'))
-        self.speech_max_concurrency.setValue(int(config.get('speech_max_concurrency') or 2))
-        self.lip_sync_sensitivity.setValue(float(config.get('lip_sync_sensitivity') or 1.0))
+        self.speech_max_concurrency.setValue(int(config.get('speech_max_concurrency', 2)))
+        self.lip_sync_sensitivity.setValue(float(config.get('lip_sync_sensitivity', 1.0)))
         self._render_audio_outputs([], str(config.get('audio_output_device') or ''))
         self._set_combo(self.stt_provider, str(config.get('stt_provider') or 'auto'))
         self._set_combo(self.stt_language, str(config.get('stt_language') or config.get('language') or 'en'))
-        self.stt_timeout.setValue(int(config.get('stt_timeout') or 8))
+        self.stt_timeout.setValue(int(config.get('stt_timeout', 8)))
         self._render_privacy_status(config)
 
     def _test_avatar_connection(self) -> None:
@@ -1335,6 +1336,10 @@ class MainWindow(QMainWindow):
         self.settings_dialog: SettingsDialog | None = None
         self.eval_dialog: EvalDialog | None = None
         self.pet_window: Any = None
+        from pet_link import PetLinkServer
+        self.pet_link_server = None if self.safe_test_mode else PetLinkServer(self)
+        if self.pet_link_server:
+            self.pet_link_server.requested.connect(self._on_remote_pet_request)
         self.avatar_controller: AvatarController | None = None
         self.last_user_activity = dt.datetime.now()
         self.idle_spire_sent = False
@@ -1545,6 +1550,8 @@ class MainWindow(QMainWindow):
         self.set_emotion(self.status_label.property('emotion') or 'smile')
 
     def closeEvent(self, event: Any) -> None:
+        if self.pet_link_server:
+            self.pet_link_server.close()
         self.dialogue.close()
         self.speech.close()
         self.idle_timer.stop()
@@ -1948,6 +1955,13 @@ class MainWindow(QMainWindow):
         self.set_busy(True)
         self._request_turn('spire', '')
 
+    def _on_remote_pet_request(self):
+        if not self.input_box.isEnabled():
+            self.pet_link_server.complete({'ok': False})
+            return
+        self._on_pet_interaction('click')
+        self.pet_link_server.expected_turn = self.dialogue.active_turn_id
+
     def request_data_snapshot(self) -> None:
         self.data_snapshot_requested.emit()
 
@@ -2070,6 +2084,8 @@ class MainWindow(QMainWindow):
         )
 
     def _handle_result(self, result: dict[str, Any]) -> None:
+        if self.pet_link_server:
+            self.pet_link_server.complete(result)
         result_turn_id = str(result.get('turn_id') or '')
         if not self.dialogue.accept_result(result):
             return

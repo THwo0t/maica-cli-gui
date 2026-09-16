@@ -722,7 +722,7 @@ def test_engine_language_rewrite() -> None:
     class ChineseRewriteFakeClient:
         def chat(self, messages: list[dict[str, str]], overrides: dict[str, Any] | None = None) -> str:
             system = messages[0].get('content', '') if messages else ''
-            if 'Rewrite the dialogue body into natural Simplified Chinese' in system:
+            if '将对话正文改写为自然简体中文' in system:
                 return '我也想你，亲爱的。'
             return '[smile] I missed you too, darling.'
 

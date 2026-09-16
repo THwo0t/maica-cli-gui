@@ -1,4 +1,21 @@
-# MAICA GUI v0.13.5
+# MAICA GUI v0.13.6
+
+## Language, settings and pet (v0.13.6)
+Retrieved memory, facts, summaries and event text share one translation batch.
+`context_translation_max_items=24` and `context_translation_max_chars=6000`
+bound uncached translation work; failures skip untranslated context, not chat.
+`example_bank_weight` means weak/normal/stronger prompt reference strength only,
+not vector similarity. Zero weight or zero example limit disables examples.
+Model/language/retrieval settings affect the next turn; an active turn retains its
+snapshot. Avatar/audio device settings rebuild their controller immediately.
+`mfocus_enabled=false` or `mfocus_mode=off` really disables MFocus context.
+
+The standalone pet is offline by default, with no Engine or main DB access.
+Use its context menu's **Link to running MAICA GUI** to opt in for this session;
+the GUI must already be running. This uses a same-user local socket, not HTTP or
+a second engine. Closing a GUI-hosted pet does not close the main window.
+KDE keep-above rules are written only after the explicit menu action; disabling
+Always on top removes only the project's own rule.
 
 ## Speech and avatar ownership (v0.13.5)
 Speech filters metadata before segmentation, tracks chunk-spanning delimiters,

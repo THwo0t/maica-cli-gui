@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from language_runtime import conforms_to_language, target_language, translation_prompt
+from runtime_events import TurnCancelled
 
 
 def _row_id(row: Any) -> int:
@@ -39,18 +40,9 @@ def _call_translation_model(
     }
     if hasattr(client, 'chat_with_usage'):
         result = client.chat_with_usage(messages, overrides)
-        usage = result.get('usage') if isinstance(result.get('usage'), dict) else {}
-        try:
-            store.add_token_usage(
-                'context_translation',
-                str(result.get('model') or config.get('model') or ''),
-                int(usage.get('prompt_tokens') or 0),
-                int(usage.get('completion_tokens') or 0),
-                int(usage.get('total_tokens') or 0),
-                0.0,
-            )
-        except Exception:
-            pass
+        callback = getattr(client, '_usage_callback', None)
+        if callback:
+            callback(result)
         raw = str(result.get('content') or '')
     else:
         raw = str(client.chat(messages, overrides))
@@ -125,8 +117,22 @@ def translate_context_items(
         missing.append(item)
 
     translated_map: dict[str, str] = {}
+    budget_items = max(0, int(config.get('context_translation_max_items', 24)))
+    budget_chars = max(0, int(config.get('context_translation_max_chars', 6000)))
+    request_items = []
+    for item in missing:
+        size = len(item['text'])
+        if len(request_items) < budget_items and size <= budget_chars:
+            request_items.append(item)
+            budget_chars -= size
+    error = ''
     if missing and config.get('context_translation_enabled', True):
-        translated_map = _call_translation_model(store, client, config, language, missing)
+        try:
+            translated_map = _call_translation_model(store, client, config, language, request_items)
+        except TurnCancelled:
+            raise
+        except Exception:
+            error = 'Translation unavailable; cross-language snippets were skipped'
 
     translated_count = 0
     for item in missing:
@@ -150,4 +156,7 @@ def translate_context_items(
         'cache_hits': cache_hits,
         'translated': translated_count,
         'skipped': skipped,
+        'budget_skipped': len(missing) - len(request_items),
+        'api_calls': int(bool(client and request_items and config.get('context_translation_enabled', True))),
+        'error': error,
     }

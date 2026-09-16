@@ -20,6 +20,7 @@ def isolated_turn(method):
             turn._data_identity = self.store.database_state()
             if isinstance(self.client, OpenAICompatibleClient):
                 turn.client = OpenAICompatibleClient(turn.config)
+                turn.client._usage_callback = lambda result: turn._record_usage('context_translation', result)
             def check():
                 if self._closing.is_set():
                     raise TurnCancelled('Engine is closing')
