@@ -31,6 +31,7 @@ class EmbeddingProcess:
         env = {key: value for key, value in os.environ.items()
                if key in {'PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'VIRTUAL_ENV'}}
         env.update(PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1',
+                   MAICA_STATE_DIR=str(store.path.parent),
                    HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', TOKENIZERS_PARALLELISM='false')
         self.process = subprocess.Popen([*command, '--bootstrap-stdin'], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
@@ -44,19 +45,24 @@ class EmbeddingProcess:
                 pass
         self.reader = threading.Thread(target=read_ready, daemon=True)
         self.reader.start()
+        stage = 'bootstrap'
         try:
             payload = {'token': token, 'identity': self.identity, 'config': self.vector_config,
                        'db_path': str(store.path)}
             self.process.stdin.write(json.dumps(payload, ensure_ascii=False) + '\n')
             self.process.stdin.close()
+            stage = 'ready-message'
             ready = json.loads(replies.get(timeout=8))
+            stage = 'identity'
             if ready.get('identity') != self.identity or not 1 <= ready.get('port', 0) <= 65535:
                 raise RuntimeError('Invalid embedding bootstrap')
             self.handle = register_session(config, ready['port'], token, self.identity)
+            stage = 'health'
             health(config)
         except Exception:
             self.close()
-            raise RuntimeError('Embedding process failed to initialize; database fallback remains available.') from None
+            raise RuntimeError('Embedding process failed at ' + stage
+                               + '; database fallback remains available.') from None
 
     def matches(self, store, config):
         return (self.process.poll() is None and self.identity == identity(store, config)

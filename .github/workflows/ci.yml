@@ -46,5 +46,9 @@ jobs:
           python -m pip install pyinstaller
           python -m pip install -r 'maica gui/requirements.txt'
           python -m pip install -r 'maica cli/requirements.txt'
+      - name: Check service isolation and packaged state paths
+        run: |
+          python -B 'maica gui/test_packaging_structure.py' PackagingTests.test_frozen_service_with_no_home_uses_explicit_state_directory PackagingTests.test_configured_state_base_does_not_eagerly_resolve_home
+          python -B 'maica gui/test_vector_integrity.py' VectorTests.test_real_subprocess_bootstrap_is_ephemeral_and_apply_restarts_instance
       - name: Build, audit and boot the native package
         run: python 'maica gui/build_package.py'

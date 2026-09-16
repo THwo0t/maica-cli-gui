@@ -1,7 +1,7 @@
 {
   "format": 2,
   "files": {
-    "maica cli/app_paths.py": "d8680b3783ce319a73294a09373a2fbcfe45418a4848c8dc36958bb8480a2509",
+    "maica cli/app_paths.py": "6c814e975f582baddcdd40da950c4f76e0be6a511c06797e74c284d24a7d5883",
     "maica cli/client.py": "730ffe014d37a2ffce49638ef87dbbb116c6a1b1308b727406a39a3df1c16bb7",
     "maica cli/config_defaults.py": "f8be73a43f62a097f2608007bef0033e9cfd4f0c30b5e12b5b8caff4243f2c8b",
     "maica cli/config_io.py": "9823b3cb241c9a3a16468bfe6ef48157e526c4ed28d463d2092363c1a6ccb4fa",
@@ -18,7 +18,7 @@
     "maica cli/embedding_index.py": "fa0b3ba16479d788d765e3a5c13c0ba04844732ec57afd21a447ce236339df2a",
     "maica cli/embedding_service.py": "f51e835d15d20ae01b0b0399a78ced0349fb178a3d6c07317f585fd0f41f6054",
     "maica cli/embedding_service_client.py": "99a6702b90d599c3d5a3c38526c4461f0db717ff5f3bc309a5822ad50f2ac684",
-    "maica cli/embedding_service_runtime.py": "bbba34f891203bac9d672467645814e61161e6e393b3534593795f25d96eacb4",
+    "maica cli/embedding_service_runtime.py": "75ccf4a9f7dfb8186e3846d4def1a2b67c8985c02528879e25430d3dc7c9dda4",
     "maica cli/engine.py": "9b447222347fae8aa1606c0b8528e12b8aca725cb9da7c4cbd37153b48437991",
     "maica cli/eval/judge.py": "e0f1f9c7b12157e63a168b1aa8f651ab7eb26b8ba8f6060422706417900328f6",
     "maica cli/eval/run_eval.py": "0dace60308750c14175abc172fa83c9496afd39802f866547af020d3df4b73e2",

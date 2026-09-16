@@ -11,9 +11,14 @@
   UTF-8 rejection and byte-exact binary validation.
 - The isolated test runner now offers `--committed`; CI uses it to test HEAD
   content rather than a potentially different local working copy.
+- The Windows native check also exposed eager home-directory resolution inside
+  the credential-stripped embedding child. Owned services now receive an explicit
+  state directory without inheriting HOME or provider credentials. Configured state
+  locations no longer evaluate an unused home-directory fallback. Startup errors
+  report only a fixed stage name, never a raw child exception or bootstrap payload.
 
 ## Validation and compatibility
-- 99 deterministic regressions and the existing offscreen smoke suite run with
+- 101 deterministic regressions and the existing offscreen smoke suite run with
   synthetic temporary state. No personal configuration/database is used.
 - No schema, conversation, voice, sandbox or user-data format changes.
 - This supplements v0.13.7 rather than replacing its tag or commit history.

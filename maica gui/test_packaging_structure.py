@@ -154,6 +154,23 @@ class PackagingTests(unittest.TestCase):
         self.assertIs(gui_app.DataManagerDialog, DataManagerDialog)
         self.assertEqual(gui_app.APP_VERSION, VERSION)
 
+    def test_frozen_service_with_no_home_uses_explicit_state_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(sys, 'frozen', True, create=True), patch.object(sys, '_MEIPASS', temporary, create=True):
+                with patch.dict(os.environ, {'MAICA_STATE_DIR': temporary + '/service-state'}, clear=True), \
+                     patch.object(Path, 'home', side_effect=RuntimeError('No home in isolated Windows child')):
+                    paths = runpy.run_path(str(ROOT / 'maica cli/app_paths.py'))
+                    self.assertEqual(paths['STATE_DIR'], Path(temporary) / 'service-state')
+                    self.assertFalse(paths['STATE_DIR'].exists())
+
+    def test_configured_state_base_does_not_eagerly_resolve_home(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(sys, 'frozen', True, create=True), patch.object(sys, '_MEIPASS', temporary, create=True):
+                with patch.dict(os.environ, {'LOCALAPPDATA': temporary, 'XDG_DATA_HOME': temporary}, clear=True), \
+                     patch.object(Path, 'home', side_effect=RuntimeError('Home must not be read')):
+                    paths = runpy.run_path(str(ROOT / 'maica cli/app_paths.py'))
+                    self.assertEqual(paths['STATE_DIR'], Path(temporary) / 'maica-cli-gui')
+
     def test_shutdown_waits_cooperatively_and_suppresses_late_events(self):
         from PySide6.QtWidgets import QApplication
         from PySide6.QtTest import QTest
