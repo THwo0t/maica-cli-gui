@@ -10,12 +10,13 @@ from typing import Any, Callable
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor
 from PySide6.QtWebChannel import QWebChannel
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QLabel, QStackedWidget
 
 from avatar_mapping import AvatarMappingError, load_avatar_mapping
 from live2d_model import validate_cubism_core, validate_live2d_model
+from live2d_access import Live2DResourcePolicy, Live2DRequestInterceptor
 
 
 GUI_DIR = Path(__file__).resolve().parent
@@ -30,16 +31,9 @@ class RestrictedLive2DPage(QWebEnginePage):
 
     def acceptNavigationRequest(self, url: QUrl, nav_type: Any, is_main_frame: bool) -> bool:
         if not is_main_frame:
-            return True
-        if url.scheme() in {'about', 'qrc'}:
-            return True
-        if url.isLocalFile():
-            try:
-                Path(url.toLocalFile()).resolve(strict=False).relative_to(WEB_ROOT.resolve(strict=False))
-                return True
-            except ValueError:
-                return False
-        return False
+            return False
+        return url.toString() == 'about:blank' or (
+            url.isLocalFile() and Path(url.toLocalFile()).resolve() == WEB_ENTRY.resolve())
 
     def createWindow(self, _window_type: Any) -> QWebEnginePage | None:
         return None
@@ -105,7 +99,11 @@ class EmbeddedLive2DDriver:
         self.view.setObjectName('live2dView')
         self.view.setStyleSheet('background: transparent;')
         self.view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.page = RestrictedLive2DPage(self.view)
+        self.profile = QWebEngineProfile()
+        self.view.destroyed.connect(self.profile.deleteLater)
+        self.profile.downloadRequested.connect(lambda request: request.cancel())
+        self.page = RestrictedLive2DPage(self.profile, self.view)
+        self.interceptor = None
         self.page.setBackgroundColor(QColor(0, 0, 0, 0))
         self.page.renderProcessTerminated.connect(self._render_process_terminated)
         self.view.setPage(self.page)
@@ -150,6 +148,9 @@ class EmbeddedLive2DDriver:
         self.bridge = None
         self._set_status('loading')
         self.stack.setCurrentWidget(self.png_widget)
+        policy = Live2DResourcePolicy(WEB_ROOT, self._entry_point, self.config['live2d_core_path'])
+        self.interceptor = Live2DRequestInterceptor(policy, self.profile)
+        self.profile.setUrlRequestInterceptor(self.interceptor)
         settings = self.page.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
@@ -236,12 +237,16 @@ class EmbeddedLive2DDriver:
         self.bridge.command.emit(json.dumps(command, ensure_ascii=False))
 
     def _renderer_status(self, status: str) -> None:
+        if not self._running or self._disposed:
+            return
         normalized = status.strip() or 'ready'
         self._set_status(normalized)
         if normalized == 'model.loaded':
             self.stack.setCurrentWidget(self.view)
 
     def _renderer_error(self, error: str) -> None:
+        if not self._running or self._disposed:
+            return
         text = ' '.join(error.split())
         if len(text) > 120:
             text = text[:117] + '...'
@@ -269,7 +274,7 @@ class EmbeddedLive2DDriver:
         self._load_renderer()
 
     def _hit_area(self, area: str) -> None:
-        if self.on_hit and area:
+        if self._running and not self._disposed and self.on_hit and area in {'Head', 'Body', 'head', 'body'}:
             self.on_hit(area[:80])
 
     def _set_status(self, status: str) -> None:

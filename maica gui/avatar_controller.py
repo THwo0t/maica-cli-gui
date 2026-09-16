@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from PySide6.QtCore import QObject, Qt, Signal, Slot
 from PySide6.QtWidgets import QLabel, QStackedWidget
 
 from assets import AssetManager, normalize_emotion
@@ -22,7 +23,9 @@ TokenCallback = Callable[[str], None]
 HitCallback = Callable[[str], None]
 
 
-class AvatarController:
+class AvatarController(QObject):
+    _driver_event = Signal(int, str, str)
+
     def __init__(
         self,
         assets: AssetManager,
@@ -33,6 +36,9 @@ class AvatarController:
         on_token: TokenCallback | None = None,
         on_hit: HitCallback | None = None,
     ) -> None:
+        super().__init__(label)
+        self._generation = 0
+        self._driver_event.connect(self._dispatch_driver_event, Qt.ConnectionType.QueuedConnection)
         self.assets = assets
         self.label = label
         self.stack = stack
@@ -93,6 +99,7 @@ class AvatarController:
             self.vts = None
 
     def _stop_dynamic_drivers(self) -> None:
+        self._generation += 1
         self.stop_vts()
         if self.embedded is not None:
             self.embedded.dispose()
@@ -120,9 +127,26 @@ class AvatarController:
         return True
 
     def _start_vts(self, config: dict[str, Any]) -> None:
-        self.vts = VTubeStudioDriver(config, on_status=self._set_vts_status, on_token=self.on_token)
+        generation = self._generation
+        def forward(kind, text):
+            try:
+                self._driver_event.emit(generation, kind, text)
+            except RuntimeError:
+                pass  # The window has been destroyed; the driver is stopping.
+        self.vts = VTubeStudioDriver(config,
+            on_status=lambda text: forward('status', text),
+            on_token=lambda text: forward('token', text))
         self.vts.start()
         self.vts.set_emotion(self.current_emotion)
+
+    @Slot(int, str, str)
+    def _dispatch_driver_event(self, generation, kind, text):
+        if generation != self._generation:
+            return
+        if kind == 'token' and self.on_token:
+            self.on_token(text)
+        elif kind == 'status':
+            self._set_vts_status(text)
 
     def set_emotion(self, emotion: str) -> None:
         self.current_emotion = normalize_emotion(emotion)

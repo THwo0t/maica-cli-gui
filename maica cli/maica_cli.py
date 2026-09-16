@@ -942,7 +942,7 @@ def repl(config: dict[str, Any], store: Store) -> None:
 
 def _repl_loop(config: dict[str, Any], store: Store, engine: MaicaEngine) -> None:
     client = engine.client
-    print("MAICA CLI Debugger v0.13.4")
+    print("MAICA CLI Debugger v0.13.5")
     print("Type /help for debug commands, /exit to quit. Use maica gui/gui_app.py for the GUI.")
     print()
 

@@ -1,4 +1,13 @@
-# MAICA GUI v0.13.4
+# MAICA GUI v0.13.5
+
+## Speech and avatar ownership (v0.13.5)
+Speech filters metadata before segmentation, tracks chunk-spanning delimiters,
+and waits for final parsing for JSON/code. Old playback signals cannot advance a
+new session. Temporary artifacts are owned and removed on completion/cancellation.
+VTS callbacks are queued to the GUI thread and invalidated on controller rebuild.
+Live2D permits only registered renderer/model/Core resources, not arbitrary local
+files or network access. Disabling eye tracking disables library auto-interaction.
+See RELEASE_NOTES_v0.13.5.md for automated coverage and unverified hardware paths.
 
 ## Dialogue lifecycle (v0.13.4)
 

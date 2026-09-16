@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""MAICA GUI v0.13.4.
+"""MAICA GUI v0.13.5.
 
 The GUI calls the shared MaicaEngine through a persistent background worker.
 The CLI remains a debugger and is not started in the background.
@@ -52,7 +52,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 GUI_DIR = Path(__file__).resolve().parent
 ASSET_DIR = ROOT_DIR / 'maica gui assets' / 'runtime'
 MANIFEST_PATH = ASSET_DIR / 'manifest.json'
-APP_VERSION = '0.13.4'
+APP_VERSION = '0.13.5'
 
 if str(GUI_DIR) not in sys.path:
     sys.path.insert(0, str(GUI_DIR))
@@ -2092,7 +2092,7 @@ class MainWindow(QMainWindow):
         reply_text = str(result.get('text') or '')
         emotion = str(visual_state.get('raw_emotion') or 'neutral')
         self.set_emotion(str(visual_state.get('emotion') or emotion))
-        if self.avatar_controller is not None:
+        if self.avatar_controller is not None and not result.get('turn_id'):
             self.avatar_controller.play_action(visual_state.get('action'))
         if result.get('streamed') and self.streaming_active:
             # Replace the live-streamed raw text with the engine's final reply

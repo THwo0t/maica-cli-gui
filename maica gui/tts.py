@@ -171,6 +171,9 @@ class WindowsSapiTTS:
             if process.returncode not in (0, None) or not target.exists():
                 raise RuntimeError(f'Windows SAPI synthesis failed: {(stderr or "").strip() or process.returncode}')
             return target
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
         finally:
             if cancel_token is not None:
                 cancel_token.remove_cancel_callback(self.stop)
@@ -402,6 +405,7 @@ class BailianCosyVoiceTTS:
             generation = self.generation
         if cancel_token is not None:
             cancel_token.add_cancel_callback(self.stop)
+        path = None
         try:
             path = self._synthesize_to_audio(clean_text, generation)
             if cancel_token is not None:
@@ -409,6 +413,10 @@ class BailianCosyVoiceTTS:
             if path is None:
                 raise RuntimeError('Bailian CosyVoice returned no audio')
             return path
+        except BaseException:
+            if path is not None:
+                path.unlink(missing_ok=True)
+            raise
         finally:
             if cancel_token is not None:
                 cancel_token.remove_cancel_callback(self.stop)
@@ -690,6 +698,9 @@ class SystemSayTTS:
             if process.returncode not in (0, None) or not target.exists():
                 raise RuntimeError(f'system TTS synthesis failed: {(stderr or "").strip() or process.returncode}')
             return target
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
         finally:
             if cancel_token is not None:
                 cancel_token.remove_cancel_callback(self.stop)

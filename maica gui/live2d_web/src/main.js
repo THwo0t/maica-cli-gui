@@ -15,6 +15,7 @@ let speaking = false
 let mouthTarget = 0
 let mouthCurrent = 0
 let lastParameterUpdate = performance.now()
+let emotionGeneration = 0
 
 function status(value) {
   if (bridge)
@@ -71,10 +72,23 @@ function availableExpressionNames() {
 }
 
 async function applyEmotion(value) {
+  const generation = ++emotionGeneration
   currentEmotion = String(value || 'neutral').toLowerCase()
   const mapping = state?.avatarMapping?.emotions || {}
   const rule = mapping[currentEmotion] || mapping.neutral || { expressions: [], parameters: {} }
+  const core = model?.internalModel?.coreModel
+  for (const parameter of Object.keys(emotionParameters)) {
+    const index = core?.getParameterIndex(parameter)
+    setParameter(parameter, index >= 0 ? core.getParameterDefaultValue(index) : 0)
+  }
   emotionParameters = rule.parameters || {}
+  const manager = model?.internalModel?.motionManager?.expressionManager
+  if (manager) {
+    manager.reserveExpressionIndex = -1
+    manager.currentExpression = manager.defaultExpression
+    manager.stopAllExpressions()
+    manager.resetExpression()
+  }
   const available = availableExpressionNames()
   for (const candidate of rule.expressions || []) {
     const wanted = String(candidate).toLowerCase()
@@ -85,12 +99,22 @@ async function applyEmotion(value) {
     if (!found)
       continue
     try {
+      // Load without starting; a slower old request must not overwrite a new face.
+      await manager?.loadExpression(found.index)
+      if (generation !== emotionGeneration)
+        return
       await model?.expression(found.index)
     }
     catch {
       // Missing or malformed expressions fall back to model-neutral rendering.
     }
     return
+  }
+  if (currentEmotion !== 'neutral') {
+    emotionParameters = mapping.neutral?.parameters || {}
+    const neutral = available.find(entry => entry.name.toLowerCase().replace(/\.exp3\.json$/i, '') === 'neutral')
+    if (neutral)
+      await model?.expression(neutral.index)
   }
 }
 
@@ -178,7 +202,7 @@ async function start(initialState) {
     autoDensity: true,
   })
   app.ticker.maxFPS = Math.max(15, Math.min(120, Number(state.renderFps) || 60))
-  model = await Live2DModel.from(state.modelUrl, { autoInteract: true })
+  model = await Live2DModel.from(state.modelUrl, { autoInteract: false })
   modelNaturalWidth = Math.max(1, model.width)
   modelNaturalHeight = Math.max(1, model.height)
   app.stage.addChild(model)
@@ -186,6 +210,10 @@ async function start(initialState) {
   model.on('hit', (areas) => {
     if (bridge && Array.isArray(areas) && areas.length)
       bridge.hitArea(String(areas[0]))
+  })
+  canvas.addEventListener('pointerdown', (event) => {
+    const rect = canvas.getBoundingClientRect()
+    model?.tap(event.clientX - rect.left, event.clientY - rect.top)
   })
   if (state.eyeTracking) {
     canvas.addEventListener('pointermove', (event) => {

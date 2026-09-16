@@ -256,8 +256,8 @@ class VTubeStudioDriver:
         self._breath_phase += 0.18
         breath = 0.5 + 0.5 * math.sin(self._breath_phase)
         mouth = self._mouth_open
-        if self._speaking and mouth <= 0.01:
-            mouth = 0.18 + 0.55 * abs(math.sin(self._breath_phase * 2.7))
+        if not self._speaking:
+            mouth = 0.0
         axes = EMOTION_AXES.get(self._emotion, EMOTION_AXES['neutral'])
         values = [
             (f'{self.parameter_prefix}Emotion', EMOTION_INDEX.get(self._emotion, 0.0)),

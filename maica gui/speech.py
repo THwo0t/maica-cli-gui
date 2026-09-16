@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtMultimedia import (
     QAudioBuffer,
     QAudioBufferOutput,
@@ -47,41 +47,13 @@ class AudioArtifact:
     sequence: int
 
 
-class SentenceSegmenter:
-    """Incrementally split Chinese and English dialogue without losing tails."""
-
-    def __init__(self) -> None:
-        self.buffer = ''
-
-    def feed(self, text: str, final: bool = False) -> list[str]:
-        self.buffer += str(text or '')
-        ready: list[str] = []
-        start = 0
-        index = 0
-        while index < len(self.buffer):
-            char = self.buffer[index]
-            boundary = char in '。！？!?\n'
-            if char == '.' and (index + 1 == len(self.buffer) or self.buffer[index + 1].isspace()):
-                boundary = True
-            if char == '…' and index + 1 < len(self.buffer) and self.buffer[index + 1] == '…':
-                index += 1
-                boundary = True
-            if boundary:
-                segment = self.buffer[start:index + 1].strip()
-                if segment:
-                    ready.append(segment)
-                start = index + 1
-            index += 1
-        self.buffer = self.buffer[start:]
-        if final and self.buffer.strip():
-            ready.append(self.buffer.strip())
-            self.buffer = ''
-        return ready
+from speech_text import SentenceSegmenter, StreamingSpeechFilter
 
 
 class QtAudioPlayer(QObject):
     started = Signal(str)
     amplitude = Signal(float)
+    amplitude_for = Signal(str, float)
     finished = Signal(str)
     failed = Signal(str, str)
 
@@ -102,6 +74,7 @@ class QtAudioPlayer(QObject):
         self.current_path = ''
         self._started = False
         self._smooth_level = 0.0
+        self._generation = 0
 
     def configure(self, sensitivity: float, output_device: str = '') -> None:
         self.sensitivity = max(0.1, float(sensitivity or 1.0))
@@ -113,6 +86,7 @@ class QtAudioPlayer(QObject):
 
     def play(self, path: str | Path) -> None:
         self.stop(emit_finished=False)
+        self._release_backend()
         self._ensure_player()
         if self.player is None:
             self.failed.emit(str(path), 'Qt audio player could not be initialized')
@@ -125,12 +99,15 @@ class QtAudioPlayer(QObject):
 
     def stop(self, emit_finished: bool = False) -> None:
         path = self.current_path
+        self._generation += 1
+        self.current_path = ''
         if self.player is not None:
             self.player.stop()
-        self.current_path = ''
+        self._release_backend()
         self._started = False
         self._smooth_level = 0.0
         self.amplitude.emit(0.0)
+        self.amplitude_for.emit(path, 0.0)
         if emit_finished and path:
             self.finished.emit(path)
 
@@ -159,10 +136,16 @@ class QtAudioPlayer(QObject):
         self.buffer_output = QAudioBufferOutput(self)
         self.player.setAudioOutput(self.output)
         self.player.setAudioBufferOutput(self.buffer_output)
-        self.player.playbackStateChanged.connect(self._on_playback_state)
-        self.player.mediaStatusChanged.connect(self._on_media_status)
-        self.player.errorOccurred.connect(self._on_error)
-        self.buffer_output.audioBufferReceived.connect(self._on_buffer)
+        generation = self._generation
+        def guarded(callback):
+            def receive(*args):
+                if generation == self._generation:
+                    callback(*args)
+            return receive
+        self.player.playbackStateChanged.connect(guarded(self._on_playback_state))
+        self.player.mediaStatusChanged.connect(guarded(self._on_media_status))
+        self.player.errorOccurred.connect(guarded(self._on_error))
+        self.buffer_output.audioBufferReceived.connect(guarded(self._on_buffer))
 
     def _selected_device(self) -> Any | None:
         if not self.output_device:
@@ -200,11 +183,14 @@ class QtAudioPlayer(QObject):
         self.failed.emit(path, compact_tts_error(text or 'Qt audio playback failed'))
 
     def _on_buffer(self, buffer: QAudioBuffer) -> None:
+        if not self.current_path:
+            return
         level = self.buffer_rms(buffer)
         # Fast attack and gentler release keep the mouth responsive but stable.
         alpha = 0.68 if level > self._smooth_level else 0.32
         self._smooth_level += (level - self._smooth_level) * alpha
         self.amplitude.emit(max(0.0, min(1.0, self._smooth_level * self.sensitivity)))
+        self.amplitude_for.emit(self.current_path, max(0.0, min(1.0, self._smooth_level * self.sensitivity)))
 
     @staticmethod
     def buffer_rms(buffer: QAudioBuffer) -> float:
@@ -260,6 +246,9 @@ class SpeechSession:
     input_finished: bool = False
     playing: bool = False
     blocked: bool = False
+    filter: StreamingSpeechFilter = field(default_factory=StreamingSpeechFilter)
+    config: dict = field(default_factory=dict)
+    active: AudioArtifact | None = None
 
 
 @dataclass
@@ -268,6 +257,7 @@ class DeferredSpeech:
     raw_text: str = ''
     final_text: str = ''
     input_finished: bool = False
+    config: dict = field(default_factory=dict)
 
 
 class SpeechController(QObject):
@@ -290,16 +280,21 @@ class SpeechController(QObject):
             str(self.config.get('audio_output_device') or ''),
         )
         self.player.started.connect(self._on_audio_started)
-        self.player.amplitude.connect(self._on_audio_amplitude)
+        if hasattr(self.player, 'amplitude_for'):
+            self.player.amplitude_for.connect(self._on_audio_amplitude_for)
+        else:
+            self.player.amplitude.connect(self._on_audio_amplitude)
         self.player.finished.connect(self._on_audio_finished)
         self.player.failed.connect(self._on_audio_failed)
-        self._synthesis_done.connect(self._on_synthesis_done)
+        self._synthesis_done.connect(self._on_synthesis_done, Qt.ConnectionType.QueuedConnection)
         self._max_workers = self._configured_workers(self.config)
         self._executor = self._new_executor(self._max_workers)
         self._generation = 0
         self._session: SpeechSession | None = None
         self._deferred: dict[str, DeferredSpeech] = {}
         self._lock = threading.Lock()
+        self._owned_paths: set[str] = set()
+        self._closed = False
 
     def configure(self, config: dict[str, Any]) -> None:
         next_workers = self._configured_workers(config)
@@ -322,17 +317,19 @@ class SpeechController(QObject):
             self.player.configure(sensitivity)
 
     def begin(self, turn_id: str) -> None:
+        if self._closed:
+            return
         turn_id = str(turn_id)
         behavior = str(self.config.get('speech_queue_behavior') or 'replace').strip().lower()
         if self._session is not None and behavior == 'queue':
-            self._deferred.setdefault(turn_id, DeferredSpeech(turn_id))
+            self._deferred.setdefault(turn_id, DeferredSpeech(turn_id, config=dict(self.config)))
             return
         self.cancel('replaced by a new turn', quiet=True)
         self._begin_now(turn_id)
 
-    def _begin_now(self, turn_id: str) -> None:
+    def _begin_now(self, turn_id: str, config=None) -> None:
         self._generation += 1
-        session = SpeechSession(str(turn_id), self._generation, CancellationToken())
+        session = SpeechSession(str(turn_id), self._generation, CancellationToken(), config=dict(self.config if config is None else config))
         with self._lock:
             self._session = session
         self._emit('speech.started', {'turn_id': session.turn_id})
@@ -344,16 +341,20 @@ class SpeechController(QObject):
             if deferred is not None:
                 deferred.raw_text += str(text or '')
             return
-        if not self.config.get('speech_streaming_enabled', True):
+        if not session.config.get('speech_streaming_enabled', True):
             return
         session.raw_text += str(text or '')
-        if session.raw_text.lstrip().startswith('{'):
+        filtered = session.filter.feed(text)
+        if session.filter.blocked:
             session.blocked = True
+        if session.blocked:
             return
-        for segment in session.segmenter.feed(text):
+        for segment in session.segmenter.feed(filtered):
             self._queue_if_safe(session, segment)
 
     def finish(self, turn_id: str, final_text: str) -> None:
+        if self._closed:
+            return
         session = self._current(turn_id)
         if session is None:
             deferred = self._deferred.get(str(turn_id))
@@ -394,16 +395,25 @@ class SpeechController(QObject):
             self._emit('speech.cancelled', {'turn_id': session.turn_id, 'reason': reason})
 
     def close(self) -> None:
+        with self._lock:
+            self._closed = True
         self.cancel('shutdown', quiet=True)
         self._executor.shutdown(wait=False, cancel_futures=True)
         close = getattr(self.player, 'close', None)
         if callable(close):
             close()
+        with self._lock:
+            paths = list(self._owned_paths)
+        for path in paths:
+            self._release_path(path)
 
     def _restart_with_final(self, session: SpeechSession, final_text: str) -> None:
         turn_id = session.turn_id
+        deferred = dict(self._deferred)
+        config = session.config
         self.cancel('final dialogue replaced the streamed draft', quiet=True)
-        self.begin(turn_id)
+        self._begin_now(turn_id, config)
+        self._deferred = deferred
         replacement = self._current(turn_id)
         if replacement is None:
             return
@@ -416,7 +426,7 @@ class SpeechController(QObject):
         clean = clean_tts_text(segment)
         if not clean:
             return
-        language = str(self.config.get('language') or 'en')
+        language = str(session.config.get('language') or 'en')
         if not conforms_to_language(clean, language):
             session.blocked = True
             return
@@ -426,7 +436,7 @@ class SpeechController(QObject):
         session.queued_text.append(clean)
         generation = session.generation
         token = session.token
-        config = dict(self.config)
+        config = dict(session.config)
 
         def synthesize() -> None:
             path = ''
@@ -435,6 +445,12 @@ class SpeechController(QObject):
                 token.check()
                 provider = self._provider_factory(config)
                 path = str(provider.synthesize_file(clean, token))
+                with self._lock:
+                    self._owned_paths.add(path)
+                    discard = self._closed or token.cancelled
+                if discard:
+                    self._release_path(path)
+                    return
             except TurnCancelled:
                 error = 'cancelled'
             except Exception as exc:
@@ -443,7 +459,10 @@ class SpeechController(QObject):
                     config.get('tts_bailian_api_key', ''),
                     config.get('stt_bailian_api_key', ''),
                 )
-            self._synthesis_done.emit(generation, sequence, clean, path, error)
+            try:
+                self._synthesis_done.emit(generation, sequence, clean, path, error)
+            except RuntimeError:
+                self._release_path(path)
 
         self._executor.submit(synthesize)
 
@@ -451,15 +470,18 @@ class SpeechController(QObject):
         session = self._session
         if session is None or generation != session.generation:
             if path:
-                Path(path).unlink(missing_ok=True)
+                self._release_path(path)
             return
         session.pending = max(0, session.pending - 1)
         if error:
+            self._release_path(path)
             session.failed[sequence] = error
         elif path:
             artifact = AudioArtifact(Path(path), text, sequence)
             session.ready[sequence] = artifact
             self._emit('speech.segment_ready', {'turn_id': session.turn_id, 'sequence': sequence, 'text': text})
+        else:
+            session.failed[sequence] = 'TTS returned no audio artifact'
         self._play_next(session)
         self._maybe_finish(session)
 
@@ -475,23 +497,32 @@ class SpeechController(QObject):
         if artifact is None:
             return
         session.playing = True
-        self.player.play(artifact.path)
+        session.active = artifact
+        try:
+            self.player.play(artifact.path)
+        except Exception:
+            self._on_audio_failed(str(artifact.path), 'Audio playback could not start')
 
     def _on_audio_started(self, path: str) -> None:
         session = self._session
-        if session is not None:
+        if self._matches_audio(session, path):
             self._emit('audio.started', {'turn_id': session.turn_id, 'path': Path(path).name})
+
+    def _on_audio_amplitude_for(self, path: str, value: float) -> None:
+        if self._matches_audio(self._session, path):
+            self._on_audio_amplitude(value)
 
     def _on_audio_amplitude(self, value: float) -> None:
         session = self._session
-        if session is not None:
+        if session is not None and session.playing:
             self._emit('audio.amplitude', {'turn_id': session.turn_id, 'value': float(value)})
 
     def _on_audio_finished(self, path: str) -> None:
-        Path(path).unlink(missing_ok=True)
         session = self._session
-        if session is None:
+        if not self._matches_audio(session, path):
             return
+        self._release_path(path)
+        session.active = None
         self._emit('audio.finished', {'turn_id': session.turn_id})
         session.playing = False
         session.next_play += 1
@@ -499,10 +530,11 @@ class SpeechController(QObject):
         self._maybe_finish(session)
 
     def _on_audio_failed(self, path: str, error: str) -> None:
-        Path(path).unlink(missing_ok=True)
         session = self._session
-        if session is None:
+        if not self._matches_audio(session, path):
             return
+        self._release_path(path)
+        session.active = None
         session.playing = False
         session.next_play += 1
         self._emit('speech.failed', {'turn_id': session.turn_id, 'error': error})
@@ -532,7 +564,7 @@ class SpeechController(QObject):
             return
         first_turn_id = next(iter(self._deferred))
         deferred = self._deferred.pop(first_turn_id)
-        self._begin_now(deferred.turn_id)
+        self._begin_now(deferred.turn_id, deferred.config)
         if deferred.input_finished:
             self.finish(deferred.turn_id, deferred.final_text)
         elif deferred.raw_text:
@@ -543,16 +575,34 @@ class SpeechController(QObject):
         return session if session is not None and session.turn_id == str(turn_id) else None
 
     def _delete_artifacts(self, session: SpeechSession) -> None:
+        if session.active is not None:
+            self._release_path(str(session.active.path))
+            session.active = None
         for artifact in session.ready.values():
-            artifact.path.unlink(missing_ok=True)
+            self._release_path(str(artifact.path))
         session.ready.clear()
+
+    def _release_path(self, path: str) -> None:
+        with self._lock:
+            if path not in self._owned_paths:
+                return
+        try:
+            Path(path).unlink(missing_ok=True)
+        except OSError:
+            return
+        with self._lock:
+            self._owned_paths.discard(path)
+
+    @staticmethod
+    def _matches_audio(session, path):
+        return bool(session and session.active and str(session.active.path) == str(path))
 
     def _emit(self, kind: str, payload: dict[str, Any]) -> None:
         self.event.emit({'kind': kind, 'payload': dict(payload)})
 
     @staticmethod
     def _configured_workers(config: dict[str, Any]) -> int:
-        return max(1, min(4, int(config.get('speech_max_concurrency', 2) or 2)))
+        return max(1, min(2, int(config.get('speech_max_concurrency', 2) or 2)))
 
     @staticmethod
     def _new_executor(max_workers: int) -> concurrent.futures.ThreadPoolExecutor:
