@@ -2,7 +2,7 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current engineering preview: **v0.13.7**. See
+Current engineering preview: **v0.13.7.1**. See
 [`STABILIZATION_PROGRESS.md`](maica%20gui/STABILIZATION_PROGRESS.md) for the
 v0.13.1-v0.13.7 milestones and validation boundaries.
 
@@ -77,6 +77,10 @@ Run the clean-copy regression and smoke suite (no personal config or database):
 python -B "maica gui/run_isolated_tests.py"
 ```
 
+Before publishing a committed change, also use `--committed`. This mode tests
+the Git HEAD blobs in a temporary directory, including Git-normalized line endings,
+rather than trusting the local working copy. It never copies untracked user data.
+
 On this Arch workstation, use `~/.venvs/maica-cli-gui/bin/python`. A virtual
 environment is recommended on all platforms. The legacy smoke-only wrapper is:
 
@@ -113,6 +117,11 @@ only packaging definition, independent of the working directory. The reviewed
 `package_manifest.json` pins each public resource by path and SHA-256. Source
 changes require reviewing and updating affected digests. Unlisted personal files
 are not copied. Build output in `dist/maica-gui/` is ignored by Git.
+
+Manifest format 2 uses UTF-8 with CRLF normalized to LF for explicit text suffixes;
+all other text characters and all binary bytes remain significant. Format 1 retains
+its original raw-byte checks. This avoids platform-only checksum failures without
+loosening the binary/style-database allowlist.
 
 The default build includes the optional embedding dependencies in the **service**,
 not the GUI process. `--without-vectors` explicitly produces a reduced package;

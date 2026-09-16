@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'maica gui'), str(ROOT / 'maica cli')]
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from package_audit import is_blocked_path, has_secret_like_content
-from package_manifest import validate_manifest
+from package_manifest import resource_digest, validate_manifest
 from source_inventory import maintained_files, python_sources
 
 
@@ -101,6 +101,38 @@ class PackagingTests(unittest.TestCase):
 
     def test_package_manifest_is_current(self):
         self.assertGreater(len(validate_manifest(ROOT)), 80)
+
+    def test_text_manifest_normalizes_only_crlf_and_requires_utf8(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            resource = root / 'public.txt'
+            manifest = root / 'manifest.json'
+            resource.write_bytes(b'public\r\ncontent\r\n')
+            digest = resource_digest(resource)
+            manifest.write_text(json.dumps({'format': 2, 'files': {'public.txt': digest}}), encoding='utf-8')
+            self.assertEqual(validate_manifest(root, manifest), [resource])
+            resource.write_bytes(b'public\ncontent\n')
+            self.assertEqual(validate_manifest(root, manifest), [resource])
+            resource.write_bytes(b'public \ncontent\n')
+            with self.assertRaises(ValueError):
+                validate_manifest(root, manifest)
+            resource.write_bytes(b'\xff\r\n')
+            with self.assertRaises(UnicodeDecodeError):
+                resource_digest(resource)
+
+    def test_binary_manifest_remains_byte_exact(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            resource = root / 'public.png'
+            manifest = root / 'manifest.json'
+            resource.write_bytes(b'image\r\nbytes')
+            digest = resource_digest(resource)
+            self.assertEqual(digest, hashlib.sha256(resource.read_bytes()).hexdigest())
+            manifest.write_text(json.dumps({'format': 2, 'files': {'public.png': digest}}), encoding='utf-8')
+            self.assertEqual(validate_manifest(root, manifest), [resource])
+            resource.write_bytes(b'image\nbytes')
+            with self.assertRaises(ValueError):
+                validate_manifest(root, manifest)
 
     def test_frozen_paths_separate_resources_from_user_state(self):
         with tempfile.TemporaryDirectory() as temporary:
