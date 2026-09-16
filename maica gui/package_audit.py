@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 from pathlib import Path
 
@@ -20,6 +21,7 @@ BLOCKED_SUFFIXES = {
     '.bak',
     '.sqlite',
     '.sqlite3',
+    '.moc3',
 }
 BLOCKED_PARTS = {
     'logs',
@@ -30,20 +32,37 @@ BLOCKED_PARTS = {
     'Qwen3-Embedding-0.6B',
 }
 SECRET_PATTERNS = [
-    re.compile(rb'sk-[A-Za-z0-9]{10,}'),
+    re.compile(rb'(?<![A-Za-z0-9_-])sk-(?:(?:proj|svcacct|or-v1)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{20,})'),
     re.compile(rb'cosyvoice-v3\.5-plus-bailian-[A-Za-z0-9-]+'),
-    re.compile(rb'gho_[A-Za-z0-9_]+'),
-    re.compile(rb'(?:gh[pusr]_|github_pat_)[A-Za-z0-9_]{10,}'),
+    re.compile(rb'(?<![A-Za-z0-9_])gh[opusr]_[A-Za-z0-9]{20,}'),
+    re.compile(rb'(?<![A-Za-z0-9_])github_pat_[A-Za-z0-9_]{20,}'),
 ]
+SECRET_PREFIXES = [(b'sk-',), (b'cosyvoice-v3.5-plus-bailian-',),
+                   (b'gho_', b'ghp_', b'ghu_', b'ghs_', b'ghr_'), (b'github_pat_',)]
 REQUIRED_RUNTIME_SUFFIXES = {
     'maica gui/live2d_web/dist/index.html',
     'maica gui/live2d_expression_map.json',
     'maica gui/live2d_web/THIRD_PARTY_NOTICES.md',
+    'maica cli/data/style.db',
+    'maica cli/data/dialogue_examples_en.jsonl',
+    'maica cli/data/dialogue_examples_zh.jsonl',
+    'maica cli/version.py',
+    'maica gui/package_manifest.json',
 }
+
+# Reviewed public style data, not a wildcard exception for arbitrary databases.
+PUBLIC_STYLE_HASH = '9f537483f98b27ee9c72b5ed875c0c7af86a242a717e0a9474943880715795d1'
 
 
 def is_blocked_path(path: Path, root: Path) -> str:
     rel_parts = set(path.relative_to(root).parts)
+    relative = path.relative_to(root).as_posix()
+    if relative in {'maica cli/data/style.db', '_internal/maica cli/data/style.db'}:
+        return '' if hashlib.sha256(path.read_bytes()).hexdigest() == PUBLIC_STYLE_HASH else 'unreviewed public database'
+    if path.is_symlink() and not path.resolve().is_relative_to(root.resolve()):
+        return 'external package symlink'
+    if path.name.lower().endswith(('.model3.json', 'live2dcubismcore.min.js', 'live2dcubismcore.js')):
+        return 'user model or proprietary Core must not be bundled'
     if path.name in BLOCKED_NAMES:
         return f'blocked name: {path.name}'
     if path.suffix in BLOCKED_SUFFIXES:
@@ -66,8 +85,8 @@ def has_secret_like_content(path: Path) -> str:
             tail = b''
             while chunk := stream.read(1_048_576):
                 data = tail + chunk
-                for pattern in SECRET_PATTERNS:
-                    if pattern.search(data):
+                for pattern, prefixes in zip(SECRET_PATTERNS, SECRET_PREFIXES):
+                    if any(prefix in data for prefix in prefixes) and pattern.search(data):
                         return 'secret-like credential pattern'
                 tail = data[-4096:]
     except OSError:
@@ -77,15 +96,24 @@ def has_secret_like_content(path: Path) -> str:
 
 def audit(root: Path) -> list[str]:
     findings: list[str] = []
+    scanned = set()
     if not root.exists():
         return [f'missing path: {root}']
     for path in root.rglob('*'):
+        if path.is_symlink() and not path.resolve().is_relative_to(root.resolve()):
+            findings.append(f'{path}: external package symlink')
+            continue
         if not path.is_file():
             continue
         reason = is_blocked_path(path, root)
         if reason:
             findings.append(f'{path}: {reason}')
             continue
+        info = path.stat()
+        identity = ('inode', info.st_dev, info.st_ino) if info.st_ino else ('path', str(path.resolve()))
+        if identity in scanned:
+            continue
+        scanned.add(identity)
         reason = has_secret_like_content(path)
         if reason:
             findings.append(f'{path}: {reason}')

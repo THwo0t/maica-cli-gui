@@ -148,7 +148,16 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description='MAICA authenticated embedding retrieval service')
     parser.add_argument('--bootstrap-stdin', action='store_true', help='Receive the private bootstrap over a parent-owned pipe')
+    parser.add_argument('--check-dependencies', action='store_true', help='Import optional vector dependencies without loading weights or user data')
     args = parser.parse_args()
+    if args.check_dependencies:
+        import importlib
+        for name in ('numpy', 'torch', 'transformers', 'sentence_transformers', 'faiss'):
+            importlib.import_module(name)
+        import torch
+        assert torch.tensor([1.0]).sum().item() == 1.0
+        print('Vector dependency imports and CPU tensor check passed; no model weights loaded.')
+        return 0
     if not args.bootstrap_stdin:
         parser.error('Start through MAICA, not a shared unauthenticated port')
     try:

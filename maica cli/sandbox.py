@@ -22,7 +22,8 @@ DEFAULT_SUBDIRS = ('letters', 'diary', 'notes')
 AUDIT_FILE = 'file-tools.jsonl'
 _LOCK = threading.RLock()
 _STATUS: tuple[float, dict] = (0.0, {})
-WORKER = Path(__file__).with_name('file_worker.py')
+from app_paths import CLI_DIR
+WORKER = CLI_DIR / 'file_worker.py'
 MAX_REQUEST = 1_048_576
 
 

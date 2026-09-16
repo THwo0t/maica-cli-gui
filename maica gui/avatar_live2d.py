@@ -19,7 +19,7 @@ from live2d_model import validate_cubism_core, validate_live2d_model
 from live2d_access import Live2DResourcePolicy, Live2DRequestInterceptor
 
 
-GUI_DIR = Path(__file__).resolve().parent
+from desktop_paths import GUI_DIR
 WEB_ROOT = GUI_DIR / 'live2d_web' / 'dist'
 WEB_ENTRY = WEB_ROOT / 'index.html'
 StatusCallback = Callable[[str], None]

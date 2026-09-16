@@ -15,7 +15,7 @@ from language_runtime import target_language
 from text_utils import redact_secret
 
 
-APP_DIR = Path(__file__).resolve().parent
+from app_paths import CLI_DIR as APP_DIR
 
 
 OPTIONAL_MODULES = {

@@ -6,13 +6,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from source_inventory import maintained_files, python_sources
 
 
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
-    names = subprocess.check_output(
-        ['git', 'ls-files', '-c', '-o', '--exclude-standard', '-z'], cwd=root,
-    ).decode('utf-8').split('\0')
+    names = [path.relative_to(root).as_posix() for path in maintained_files(root)]
     with tempfile.TemporaryDirectory(prefix='maica-validation-') as temporary:
         snapshot = Path(temporary) / 'source'
         for name in dict.fromkeys(filter(None, names)):
@@ -27,10 +26,10 @@ def main() -> int:
         environment = dict(os.environ, QT_QPA_PLATFORM='offscreen', PYTHONDONTWRITEBYTECODE='1',
                            MAICA_AUDIT_DIR=str(Path(temporary) / 'audit'),
                            XDG_CACHE_HOME=str(Path(temporary) / 'cache'))
-        for package in ('maica cli', 'maica gui', 'monika desktop pet'):
-            for path in (snapshot / package).rglob('*.py'):
-                compile(path.read_text(encoding='utf-8'), str(path), 'exec')
-        for test in ('test_security.py', 'test_data_integrity.py', 'test_vector_integrity.py', 'test_turn_lifecycle.py', 'test_speech_integrity.py', 'test_language_settings.py', 'smoke_tests.py'):
+        for path in python_sources(snapshot):
+            compile(path.read_text(encoding='utf-8'), str(path), 'exec')
+        tests = sorted(path.name for path in (snapshot / 'maica gui').glob('test_*.py')) + ['smoke_tests.py']
+        for test in tests:
             result = subprocess.run([sys.executable, '-B', str(snapshot / 'maica gui' / test)],
                                     cwd=snapshot, env=environment, timeout=300)
             if result.returncode:

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 
-GUI_DIR = Path(__file__).resolve().parent
+from desktop_paths import GUI_DIR
 DEFAULT_MAPPING_PATH = GUI_DIR / 'live2d_expression_map.json'
 STANDARD_EMOTIONS = {
     'neutral', 'smile', 'happy', 'gentle', 'shy', 'playful',

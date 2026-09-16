@@ -34,7 +34,7 @@ from memory_summary import SummaryCoordinator, summarize_batch
 from session_state import SessionHeartbeat, settle_affection
 
 
-APP_DIR = Path(__file__).resolve().parent
+from app_paths import STATE_DIR as APP_DIR, FROZEN
 
 
 def write_jsonl_log(config: dict[str, Any], payload: dict[str, Any], app_dir: Path = APP_DIR) -> None:
@@ -119,6 +119,10 @@ def compact_debug_plan(plan: dict[str, Any]) -> dict[str, Any]:
 def normalize_runtime_config(config: dict[str, Any]) -> dict[str, Any]:
     """Apply in-memory compatibility fixes without rewriting private config."""
     import warnings
+    if FROZEN:
+        for key in ('embedding_index_path', 'embedding_meta_path', 'memory_embedding_index_path', 'memory_embedding_meta_path'):
+            if key in config and not Path(config[key]).is_absolute():
+                config[key] = str(APP_DIR / config[key])
     for key in ('response_planner_examples_enabled', 'response_planner_example_limit'):
         if key in config:
             warnings.warn(f'{key} is deprecated; use example_bank_enabled/example_bank_limit.', FutureWarning, stacklevel=2)

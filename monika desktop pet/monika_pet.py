@@ -41,12 +41,18 @@ from PySide6.QtWidgets import (
 
 APP_VERSION = '0.1.0'
 BASE_DIR = Path(__file__).resolve().parent
+if getattr(sys, 'frozen', False):
+    BASE_DIR = Path(sys._MEIPASS) / 'monika desktop pet'
 RUNTIME_DIR = BASE_DIR / 'assets' / 'runtime'
 MANIFEST_PATH = RUNTIME_DIR / 'manifest.json'
 CONFIG_PATH = BASE_DIR / 'pet_config.json'
 
 GUI_DIR = BASE_DIR.parent / 'maica gui'
 STATE_PATH = BASE_DIR / 'pet_state.json'
+if getattr(sys, 'frozen', False):
+    from app_paths import STATE_DIR
+    CONFIG_PATH = STATE_DIR / 'pet_config.json'
+    STATE_PATH = STATE_DIR / 'pet_state.json'
 
 DEFAULT_CONFIG: dict[str, Any] = {
     'scale': 0.42,

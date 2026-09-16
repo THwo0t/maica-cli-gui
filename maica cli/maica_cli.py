@@ -27,20 +27,18 @@ from embedding_index import (
     search_memory_vectors,
     search_vector_examples,
 )
-from engine import MaicaEngine
+from engine import (MaicaEngine, apply_style_postprocess, apply_response_meta_fallback,
+                    compact_debug_plan, write_jsonl_log as _write_jsonl_log)
 from example_bank import build_query_retrieval_text
-from mfocus import build_messages, build_spire_messages, status_summary
-from mtrigger import apply_mtrigger
+from mfocus import status_summary
 from persona import relationship_stage
-from response import limit_dialogue_sentences, parse_assistant_response
 from response_planner import build_response_plan
-from spire_topics import choose_spire_topic
 from store import Store, MigrationRequired
 from style import StyleStore, import_default_style_sources, style_db_path
-from text_utils import config_secrets, is_secret_key, redact_data, redact_secret
+from text_utils import config_secrets, extract_json_object, is_secret_key, redact_data, redact_secret
 
 
-APP_DIR = Path(__file__).resolve().parent
+from app_paths import STATE_DIR as APP_DIR
 CONFIG_PATH = APP_DIR / "config.json"
 DB_PATH = APP_DIR / "maica_cli.db"
 
@@ -178,99 +176,8 @@ def persist_config(config: dict[str, Any]) -> None:
 
 
 def write_jsonl_log(config: dict[str, Any], payload: dict[str, Any]) -> None:
-    if not config.get("jsonl_logs_enabled", True):
-        return
-    now = dt.datetime.now()
-    log_root = Path(str(config.get("jsonl_logs_path") or "logs"))
-    if not log_root.is_absolute():
-        log_root = APP_DIR / log_root
-    log_dir = log_root / now.strftime("%Y-%m")
-    log_dir.mkdir(parents=True, exist_ok=True)
-    payload = {"time": now.isoformat(timespec="seconds"), **payload}
-    with (log_dir / f"{now.strftime('%Y-%m-%d')}.jsonl").open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
-
-
-def extract_json_object(text: str) -> dict[str, Any] | None:
-    import re
-
-    text = text.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?", "", text, flags=re.I).strip()
-        text = re.sub(r"```$", "", text).strip()
-    match = re.search(r"\{.*\}", text, re.S)
-    if not match:
-        return None
-    try:
-        data = json.loads(match.group(0))
-    except json.JSONDecodeError:
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def apply_style_postprocess(reply: str, mfocus_plan: dict[str, Any], config: dict[str, Any]) -> str:
-    if not config.get("style_enabled", True):
-        return reply
-    style = mfocus_plan.get("style") if isinstance(mfocus_plan, dict) else None
-    if not isinstance(style, dict) or not style.get("enabled", False):
-        return reply
-    response_plan = mfocus_plan.get("response_plan") if isinstance(mfocus_plan, dict) else None
-    response_category = ""
-    response_length = ""
-    if isinstance(response_plan, dict):
-        response_category = str(response_plan.get("category") or "")
-        response_length = str(response_plan.get("length") or "")
-
-    category = response_category or str(style.get("category") or "")
-    if category not in {"greeting", "return", "farewell", "love", "hug", "daily", "playful"}:
-        return reply
-    if response_length == "long":
-        return limit_dialogue_sentences(reply, 6)
-    if response_length == "medium":
-        return limit_dialogue_sentences(reply, 4)
-    if response_length == "short":
-        return limit_dialogue_sentences(reply, 3)
-    return limit_dialogue_sentences(reply, max(3, int(style.get("max_sentences", 2))))
-
-
-def apply_response_meta_fallback(parsed: dict[str, Any], mfocus_plan: dict[str, Any]) -> dict[str, Any]:
-    """Use planner metadata when the model leaves emotion/action too generic."""
-    if not isinstance(parsed, dict) or not isinstance(mfocus_plan, dict):
-        return parsed
-    response_plan = mfocus_plan.get("response_plan")
-    if not isinstance(response_plan, dict):
-        return parsed
-    planned_emotion = str(response_plan.get("emotion") or "").strip()
-    if planned_emotion and parsed.get("emotion") in {"", None, "neutral"}:
-        parsed["emotion"] = planned_emotion
-    return parsed
-
-
-def compact_debug_plan(plan: dict[str, Any]) -> dict[str, Any]:
-    """Keep debug readable without dumping full prompt example text."""
-    if not isinstance(plan, dict):
-        return {}
-    compact = dict(plan)
-    response_plan = compact.get("response_plan")
-    if isinstance(response_plan, dict):
-        response_plan = dict(response_plan)
-        examples = response_plan.pop("examples", [])
-        response_plan.pop("rhythm_examples", None)
-        if isinstance(examples, list) and examples:
-            response_plan["example_summaries"] = [
-                {
-                    "category": item.get("category"),
-                    "intent": item.get("intent"),
-                    "source": item.get("source"),
-                    "score": item.get("score"),
-                    "vector_similarity": item.get("vector_similarity"),
-                    "retrieval_similarity": item.get("retrieval_similarity"),
-                }
-                for item in examples
-                if isinstance(item, dict)
-            ]
-        compact["response_plan"] = response_plan
-    return compact
+    """Compatibility wrapper around the Engine's redacted log writer."""
+    _write_jsonl_log(config, payload, APP_DIR)
 
 
 def build_vector_debug_report(store: Store, config: dict[str, Any], query: str) -> dict[str, Any]:
@@ -942,7 +849,8 @@ def repl(config: dict[str, Any], store: Store) -> None:
 
 def _repl_loop(config: dict[str, Any], store: Store, engine: MaicaEngine) -> None:
     client = engine.client
-    print("MAICA CLI Debugger v0.13.6")
+    from version import VERSION
+    print(f'MAICA CLI Debugger v{VERSION}')
     print("Type /help for debug commands, /exit to quit. Use maica gui/gui_app.py for the GUI.")
     print()
 

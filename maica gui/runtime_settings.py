@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from PySide6.QtCore import QObject, Signal
-CLI_DIR = Path(__file__).resolve().parents[1] / 'maica cli'
+from desktop_paths import CLI_DIR
 if str(CLI_DIR) not in sys.path:
     sys.path.insert(0, str(CLI_DIR))
 from text_utils import is_secret_key

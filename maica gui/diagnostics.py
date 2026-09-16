@@ -30,6 +30,12 @@ DB_PATH = CLI_DIR / 'maica_cli.db'
 if str(GUI_DIR) not in sys.path:
     sys.path.insert(0, str(GUI_DIR))
 from tts import redact_secret
+from version import VERSION
+from desktop_paths import ROOT_DIR, GUI_DIR, CLI_DIR, STATE_DIR
+ASSET_DIR = ROOT_DIR / 'maica gui assets' / 'runtime'
+LIVE2D_WEB_DIR = GUI_DIR / 'live2d_web' / 'dist'
+CONFIG_PATH = STATE_DIR / 'config.json'
+DB_PATH = STATE_DIR / 'maica_cli.db'
 from text_utils import config_secrets, is_secret_key, redact_data
 
 SAFE_CONFIG_KEYS = (
@@ -189,7 +195,7 @@ def gh_auth_snapshot() -> dict[str, Any]:
 def collect_report() -> dict[str, Any]:
     return {
         'app': 'MAICA CLI GUI',
-        'diagnostics_version': '0.13.6',
+        'diagnostics_version': VERSION,
         'python': {
             'executable': sys.executable,
             'version': sys.version,

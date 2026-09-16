@@ -11,6 +11,9 @@
 !run_smoke_tests.ps1
 !run_eval.ps1
 !build_gui_exe.ps1
+!.github/
+!.github/workflows/
+!.github/workflows/*.yml
 
 # Main source
 !maica cli/

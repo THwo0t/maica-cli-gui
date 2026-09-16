@@ -74,7 +74,7 @@ DEFAULT_WIKI_TOPICS_EN = [
 def _read_json(url: str, timeout: float) -> dict[str, Any] | list[Any]:
     request = urllib.request.Request(
         url,
-        headers={'User-Agent': 'maica-cli-gui/0.10 local companion prototype'},
+        headers={'User-Agent': 'maica-cli-gui/' + __import__('version').VERSION + ' local companion prototype'},
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         raw = response.read().decode('utf-8')

@@ -2,6 +2,10 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
+Current engineering preview: **v0.13.7**. See
+[`STABILIZATION_PROGRESS.md`](maica%20gui/STABILIZATION_PROGRESS.md) for the
+v0.13.1-v0.13.7 milestones and validation boundaries.
+
 The project currently focuses on an independent PySide6 GUI. The CLI remains a
 debugger and maintenance console. The GUI supports layered PNG, VTube Studio,
 and an embedded Cubism 4 renderer; licensed Live2D models and Cubism Core are
@@ -67,7 +71,14 @@ as the public-safe template.
 
 ## Smoke Test
 
-Run the lightweight local test suite:
+Run the clean-copy regression and smoke suite (no personal config or database):
+
+```bash
+python -B "maica gui/run_isolated_tests.py"
+```
+
+On this Arch workstation, use `~/.venvs/maica-cli-gui/bin/python`. A virtual
+environment is recommended on all platforms. The legacy smoke-only wrapper is:
 
 ```powershell
 .\run_smoke_tests.ps1
@@ -89,10 +100,24 @@ Experimental Windows packaging support is available:
 .\build_gui_exe.ps1
 ```
 
-The script installs PyInstaller if needed and builds from
-`maica gui/maica_gui.spec`. Build output is written to `dist/maica-gui/` and is
-ignored by Git. Private config, databases, logs, FAISS indexes, TTS caches, and
-raw MAS assets are excluded from the spec.
+Both platforms now use one build entry point:
+
+```bash
+python "maica gui/build_package.py" --check
+python "maica gui/build_package.py"
+```
+
+Install PyInstaller and the selected runtime dependencies in the build environment
+first; the script never installs software automatically. `maica_gui.spec` is the
+only packaging definition, independent of the working directory. The reviewed
+`package_manifest.json` pins each public resource by path and SHA-256. Source
+changes require reviewing and updating affected digests. Unlisted personal files
+are not copied. Build output in `dist/maica-gui/` is ignored by Git.
+
+The default build includes the optional embedding dependencies in the **service**,
+not the GUI process. `--without-vectors` explicitly produces a reduced package;
+it is not evidence of a working packaged vector service. Both executables share
+their collected native dependencies, rather than copying only an EXE.
 
 The spec builds two executables: `maica-gui.exe` and
 `maica-embedding-service.exe`. The second executable is used only when external
@@ -101,10 +126,22 @@ embedding service mode is enabled.
 First-time PyInstaller builds can take several minutes because PySide6 analysis
 is heavy. Generated output stays outside Git.
 
-The build script stages a sanitized copy of runtime files before packaging and
-runs `maica gui/package_audit.py` against the output. The audit fails if private
-config, databases, logs, FAISS indexes, model blobs, TTS caches, raw MAS assets,
-or secret-like strings appear in the package.
+The build validates the allowlist, audits output, starts an isolated offscreen
+GUI with a temporary database, and checks the service entry point. The public
+`maica cli/data/style.db` is allowed only at its exact path with a reviewed hash;
+private databases and WAL/SHM, backups, credentials, FAISS, models, Core, logs and
+TTS caches are excluded. Pattern scanning is an additional check, not a proof
+that arbitrary secrets can always be detected.
+
+Source runs keep their existing data paths. Packaged runs use
+`$XDG_DATA_HOME/maica-cli-gui` (default `~/.local/share/maica-cli-gui`) on Linux,
+or `%LOCALAPPDATA%/maica-cli-gui` on Windows. Bundled resources are read-only;
+configuration, SQLite, indexes and audio cache live in user state. No existing
+personal data is moved or migrated automatically.
+
+Windows binaries must be built/tested on Windows. Linux packaging on this Arch
+host is not a portable Linux compatibility guarantee. CI defines Python 3.13/3.14
+Linux regression and a native Windows package check; pending CI is not acceptance.
 
 ## Diagnostics
 
@@ -150,13 +187,14 @@ dirty and the GUI asks the service to rebuild it when possible.
 
 ## Releases
 
-Each stable increment is tagged and published as a GitHub Release. The latest
-release is the recommended restore point.
+Each validated increment is tagged and published as a GitHub Release. Preview
+releases explicitly list outstanding real-device/model/platform acceptance.
+Do not treat a preview as a fully accepted stable restore point.
 
-The `v0.13.0` upgrade does not migrate or rewrite the user database. Existing
-configuration gains safe defaults automatically. See
-`maica gui/RELEASE_NOTES_v0.13.0.md` for model import, diagnostics, known
-limitations, and avatar fallback behavior.
+v0.13.2 introduced schema 5 with explicit migration approval and a verified backup
+before a populated database upgrade. Development uses temporary data only. Restore
+code using a Git tag and, when schema changed, restore the matching verified DB
+backup too. Do not assume older code can safely write a newer database.
 
 ## Safety Notes
 

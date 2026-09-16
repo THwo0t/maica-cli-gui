@@ -20,8 +20,8 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR / 'maica cli') not in sys.path:
     sys.path.insert(0, str(ROOT_DIR / 'maica cli'))
 from text_utils import redact_secret
-GUI_DIR = Path(__file__).resolve().parent
-TTS_CACHE_DIR = GUI_DIR / '.tts_cache'
+from desktop_paths import GUI_DIR, STATE_DIR, FROZEN
+TTS_CACHE_DIR = (STATE_DIR if FROZEN else GUI_DIR) / '.tts_cache'
 
 
 META_LINE_PREFIXES = (

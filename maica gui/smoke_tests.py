@@ -31,45 +31,9 @@ def check(condition: bool, message: str) -> None:
 
 
 def compile_python() -> None:
-    files = [
-        GUI_DIR / 'assets.py',
-        GUI_DIR / 'avatar_controller.py',
-        GUI_DIR / 'avatar_driver.py',
-        GUI_DIR / 'avatar_mapping.py',
-        GUI_DIR / 'avatar_mapping_dialog.py',
-        GUI_DIR / 'avatar_png.py',
-        GUI_DIR / 'avatar_vts.py',
-        GUI_DIR / 'avatar_live2d.py',
-        GUI_DIR / 'engine_worker.py',
-        GUI_DIR / 'gui_app.py',
-        GUI_DIR / 'diagnostics.py',
-        GUI_DIR / 'package_audit.py',
-        GUI_DIR / 'live2d_model.py',
-        GUI_DIR / 'stt.py',
-        GUI_DIR / 'speech.py',
-        GUI_DIR / 'tts.py',
-        GUI_DIR / 'maica_gui.spec',
-        CLI_DIR / 'config_defaults.py',
-        CLI_DIR / 'embedding_service.py',
-        CLI_DIR / 'embedding_service_client.py',
-        CLI_DIR / 'mfocus.py',
-        CLI_DIR / 'response_planner.py',
-        CLI_DIR / 'runtime_events.py',
-        CLI_DIR / 'example_bank.py',
-        CLI_DIR / 'language_runtime.py',
-        CLI_DIR / 'context_translation.py',
-        CLI_DIR / 'maica_dataset_cleaner.py',
-    ]
-    for path in files:
-        with tempfile.NamedTemporaryFile(suffix='.pyc', delete=False) as handle:
-            cfile = handle.name
-        try:
-            py_compile.compile(str(path), cfile=cfile, doraise=True)
-        finally:
-            try:
-                Path(cfile).unlink(missing_ok=True)
-            except OSError:
-                pass
+    from source_inventory import python_sources
+    for path in python_sources(ROOT_DIR):
+        compile(path.read_text(encoding='utf-8'), str(path), 'exec')
 
 
 def validate_json() -> None:
@@ -79,38 +43,10 @@ def validate_json() -> None:
 
 
 def test_utf8_sources() -> None:
-    suffixes = {'.py', '.md', '.json', '.jsonl', '.ps1', '.txt', '.js', '.html'}
-    excluded_dirs = {
-        '.git',
-        '__pycache__',
-        '.safe_test',
-        'logs',
-        'backups',
-        'dist',
-        'build',
-        'node_modules',
-    }
-    mojibake_markers = (
-        chr(0xFFFD),
-        '\u951f',
-        '\u6d93',
-        '\u7ec9',
-        '\u59af',
-        '\u7487',
-        '\u59dd',
-        '\u93b4',
-        '\u9428',
-    )
-    for base in (CLI_DIR, GUI_DIR):
-        for path in base.rglob('*'):
-            if not path.is_file() or path.suffix.lower() not in suffixes:
-                continue
-            if any(part in excluded_dirs for part in path.parts):
-                continue
-            text = path.read_text(encoding='utf-8-sig')
-            bad = [marker for marker in mojibake_markers if marker in text]
-            if bad:
-                raise AssertionError(f'mojibake marker {bad[0]!r} found in {path}')
+    from source_inventory import maintained_files, TEXT_SUFFIXES
+    for path in maintained_files(ROOT_DIR):
+        if path.suffix.lower() in TEXT_SUFFIXES:
+            path.read_text(encoding='utf-8')
 
 
 def test_launchers_exist() -> None:

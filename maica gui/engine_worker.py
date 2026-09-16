@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -24,6 +24,7 @@ if str(CLI_DIR) not in sys.path:
     sys.path.insert(0, str(CLI_DIR))
 
 from embedding_index import build_memory_vector_index, prewarm_embedding_model  # noqa: E402
+from desktop_paths import CLI_DIR, ROOT_DIR, STATE_DIR
 from engine import MaicaEngine  # noqa: E402
 from runtime_events import CancellationToken  # noqa: E402
 from mfocus import status_summary  # noqa: E402
@@ -79,6 +80,7 @@ _SECRET_WORDS = ('key', 'token', 'secret', 'password')
 
 
 class GuiEngineWorker(QObject):
+    shutdown_done = Signal()
     migration_required = Signal(dict)
     ready = Signal(dict)
     config_ready = Signal(dict)
@@ -102,12 +104,13 @@ class GuiEngineWorker(QObject):
         self.embedding_instance: EmbeddingProcess | None = None
         self.config_path = Path(config_path).resolve() if config_path else None
         self.db_path = Path(db_path).resolve() if db_path else None
-        self.app_dir = Path(app_dir).resolve() if app_dir else CLI_DIR
+        self.app_dir = Path(app_dir).resolve() if app_dir else STATE_DIR
         self._request_lock = threading.Lock()
         self._active_thread: threading.Thread | None = None
         self._active_token: CancellationToken | None = None
         self._active_turn_id = ''
         self._pending_imports: dict[str, dict] = {}
+        self._closing = False
 
     def _safe_error_text(self, exc: Exception | str, with_traceback: bool = False) -> str:
         config = self.engine.config if self.engine is not None else {}
@@ -161,10 +164,10 @@ class GuiEngineWorker(QObject):
             self.engine.register_tool(name, {'type': 'function', 'function': {'name': name, 'description': desc, 'parameters': params}}, run)
 
         reg('set_expression', 'Change your facial expression on the desktop pet to show how you feel.',
-            {'type': 'object', 'properties': {'expression': {'type': 'string'}}, 'required': ['expression']},
+            {'type': 'object', 'properties': {'expression': {'type': 'string', 'enum': ['neutral', 'smile', 'happy', 'gentle', 'shy', 'playful', 'thinking', 'concerned', 'sad', 'surprised']}}, 'required': ['expression']},
             'expression', 'expression')
         reg('do_gesture', 'Play a small body gesture on the desktop pet (wave, jump, pout, nod).',
-            {'type': 'object', 'properties': {'gesture': {'type': 'string'}}, 'required': ['gesture']},
+            {'type': 'object', 'properties': {'gesture': {'type': 'string', 'enum': ['wave', 'jump', 'pout', 'nod']}}, 'required': ['gesture']},
             'gesture', 'gesture')
         reg('pop_to_front', "Bring your desktop pet to the front to get the user's attention.", empty, 'pop', None)
         reg('nudge', 'Give a small playful bounce on the desktop pet.', empty, 'nudge', None)
@@ -222,9 +225,10 @@ class GuiEngineWorker(QObject):
 
     def _embedding_service_command(self) -> list[str]:
         if getattr(sys, 'frozen', False):
-            service_exe = Path(sys.executable).with_name('maica-embedding-service.exe')
+            service_exe = Path(sys.executable).with_name('maica-embedding-service.exe' if sys.platform == 'win32' else 'maica-embedding-service')
             if service_exe.exists():
                 return [str(service_exe)]
+            raise RuntimeError('Packaged embedding service is missing; reinstall the complete bundle.')
         return [sys.executable, str(CLI_DIR / 'embedding_service.py')]
 
     def _stop_embedding_service(self) -> None:
@@ -282,15 +286,18 @@ class GuiEngineWorker(QObject):
 
     @Slot()
     def shutdown(self) -> None:
+        self._closing = True
         self.cancel_active()
         with self._request_lock:
             request_thread = self._active_thread
         if request_thread is not None and request_thread.is_alive():
-            request_thread.join(timeout=3.0)
+            QTimer.singleShot(100, self.shutdown)
+            return
         self._stop_embedding_service()
         if self.engine is not None and (request_thread is None or not request_thread.is_alive()):
             self.engine.close()
             self.engine = None
+        self.shutdown_done.emit()
 
     @Slot()
     def data_snapshot(self) -> None:
@@ -341,6 +348,8 @@ class GuiEngineWorker(QObject):
         self._run_data_action('save_config', updates=updates)
 
     def _start_request(self, mode: str, text: str, turn_id: str = '') -> None:
+        if self._closing:
+            return
         with self._request_lock:
             if self._active_thread is not None and self._active_thread.is_alive():
                 self.finished.emit({
@@ -370,7 +379,7 @@ class GuiEngineWorker(QObject):
 
     def _is_current_turn(self, turn_id: str) -> bool:
         with self._request_lock:
-            return self._active_turn_id == turn_id
+            return not self._closing and self._active_turn_id == turn_id
 
     def _run_request(self, mode: str, text: str, token: CancellationToken, turn_id: str) -> None:
         try:

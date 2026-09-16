@@ -13,7 +13,7 @@ from response import clean_dialogue_text, normalize_emotion
 from text_utils import contains_cjk, cjk_ratio, split_query_tokens
 
 
-APP_DIR = Path(__file__).resolve().parent
+from app_paths import CLI_DIR as APP_DIR
 
 DEFAULT_STYLE_SOURCES = [
     '../MAICA_ds_basis/ds_new.jsonl',
@@ -135,12 +135,16 @@ def extract_dataset_reply(raw_text: str) -> tuple[str, str, list[str]]:
 
 
 class StyleStore:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, readonly: bool = False):
         self.path = resolve_app_path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.path)
+        if not readonly:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True) if readonly else sqlite3.connect(self.path)
         self.conn.row_factory = sqlite3.Row
-        self.ensure_schema()
+        if readonly:
+            self.conn.execute('PRAGMA query_only=ON')
+        else:
+            self.ensure_schema()
 
     def close(self) -> None:
         self.conn.close()
@@ -327,7 +331,7 @@ def build_style_context(config: dict[str, Any], user_input: str) -> tuple[str, d
             f'- 建议长度: 通常约 {policy["max_sentences"]} 句，除非用户明显需要更多。',
         ]
     try:
-        db = StyleStore(style_db_path(config))
+        db = StyleStore(style_db_path(config), readonly=True)
         enabled = config.get('example_bank_weight', 0.65) != 0 and config.get('example_limit', config.get('example_bank_limit', 3)) != 0
         examples = db.search(user_input, category, int(config.get('style_example_limit', 3)) if enabled else 0, 'en' if english else 'zh')
         db.close()

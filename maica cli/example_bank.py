@@ -14,7 +14,7 @@ from language_runtime import target_language
 from text_utils import contains_cjk, cjk_ratio, redact_secret, split_query_tokens
 
 
-APP_DIR = Path(__file__).resolve().parent
+from app_paths import CLI_DIR as APP_DIR
 _CACHE: dict[tuple[str, float], list[dict[str, Any]]] = {}
 _LAST_SELECTION_DEBUG: dict[str, Any] = {}
 
