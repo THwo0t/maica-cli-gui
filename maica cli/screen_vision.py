@@ -6,9 +6,9 @@ the whole screen where the platform allows), and the image is sent to a vision
 model in the cloud. Use only with explicit opt-in.
 
 Capture is platform-aware and dependency-free (OS-native tools only):
-- Linux/KDE Wayland: Spectacle background active-window mode (GNOME/grim fallbacks).
+- Linux/KDE Wayland: Spectacle or GNOME active-window mode. No fullscreen fallback.
 - macOS: AppleScript front-window bounds + ``screencapture -R`` (needs Accessibility
-  + Screen Recording permission; falls back to full screen).
+  + Screen Recording permission; fails closed if window bounds are unavailable).
 - Windows: a PowerShell + Win32 ``GetForegroundWindow`` + ``CopyFromScreen`` capture.
 Unknown platforms return None so the tool reports "not available yet".
 """
@@ -44,8 +44,6 @@ def _capture_linux(out: Path) -> bool:
         _run(["spectacle", "-a", "-b", "-n", "-o", str(out)])  # active window, background
     elif shutil.which("gnome-screenshot"):
         _run(["gnome-screenshot", "-w", "-f", str(out)])  # active window
-    elif shutil.which("grim"):
-        _run(["grim", str(out)])  # wlroots: whole output (no active-window granularity)
     else:
         return False
     return out.exists()
@@ -53,8 +51,7 @@ def _capture_linux(out: Path) -> bool:
 
 def _capture_macos(out: Path) -> bool:
     # Front window bounds via AppleScript (needs Accessibility permission), then
-    # screencapture of that region (needs Screen Recording permission). Falls
-    # back to the full screen if the bounds can't be read.
+    # Missing window bounds never authorize a fullscreen capture.
     script = (
         'tell application "System Events" to tell '
         '(first application process whose frontmost is true) to get {position, size} of front window'
@@ -68,7 +65,7 @@ def _capture_macos(out: Path) -> bool:
     if len(rect) == 4 and rect[2] > 0 and rect[3] > 0:
         _run(["screencapture", "-R", f"{rect[0]},{rect[1]},{rect[2]},{rect[3]}", "-o", "-x", str(out)])
     else:
-        _run(["screencapture", "-o", "-x", str(out)])
+        return False
     return out.exists()
 
 
@@ -95,9 +92,11 @@ $bmp.Save("__OUT__", [System.Drawing.Imaging.ImageFormat]::Png)
 
 def _capture_windows(out: Path) -> bool:
     script = _WINDOWS_CAPTURE_PS.replace("__OUT__", str(out).replace("\\", "\\\\"))
-    ps1 = Path(tempfile.gettempdir()) / f"maica_vision_{os.getpid()}.ps1"
+    fd, name = tempfile.mkstemp(prefix='maica-vision-', suffix='.ps1')
+    ps1 = Path(name)
     try:
-        ps1.write_text(script, encoding="utf-8")
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            stream.write(script)
         _run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1)])
     finally:
         try:
@@ -108,7 +107,14 @@ def _capture_windows(out: Path) -> bool:
 
 
 def capture_active_window(out_path: str | Path | None = None) -> Path | None:
-    out = Path(out_path) if out_path else Path(tempfile.gettempdir()) / f"maica_vision_{os.getpid()}.png"
+    if out_path:
+        out = Path(out_path)
+        if out.exists() or out.is_symlink():
+            raise ValueError('Screen capture output must be a new path')
+    else:
+        fd, name = tempfile.mkstemp(prefix='maica-vision-', suffix='.png')
+        os.close(fd)
+        out = Path(name)
     try:
         if sys.platform.startswith("linux"):
             ok = _capture_linux(out)
@@ -120,7 +126,10 @@ def capture_active_window(out_path: str | Path | None = None) -> Path | None:
             ok = False
     except Exception:
         ok = False
-    return out if (ok and out.exists() and out.stat().st_size > 0) else None
+    if ok and out.exists() and out.stat().st_size > 0:
+        return out
+    out.unlink(missing_ok=True)
+    return None
 
 
 def vision_provider(config: dict[str, Any]) -> dict[str, Any]:

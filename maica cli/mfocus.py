@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from text_utils import config_secrets, redact_secret
+
 import datetime as dt
 from typing import Any
 
@@ -179,9 +181,9 @@ def retrieve_memories_for_mfocus(store: Store, config: dict[str, Any], query: st
                 return [], {'mode': mode, 'count': 0, 'fallback': False, 'scores': []}
         except Exception as exc:
             if not fallback_enabled:
-                return [], {'mode': 'vector_error', 'count': 0, 'fallback': False, 'scores': [], 'error': redact_secret(str(exc), config.get('api_key', ''))}
+                return [], {'mode': 'vector_error', 'count': 0, 'fallback': False, 'scores': [], 'error': redact_secret(str(exc), *config_secrets(config))}
             rows = store.search_memories(query, limit)
-            return rows, {'mode': 'lexical', 'count': len(rows), 'fallback': True, 'scores': [], 'error': redact_secret(str(exc), config.get('api_key', ''))}
+            return rows, {'mode': 'lexical', 'count': len(rows), 'fallback': True, 'scores': [], 'error': redact_secret(str(exc), *config_secrets(config))}
     rows = store.search_memories(query, limit)
     return rows, {'mode': 'lexical', 'count': len(rows), 'fallback': bool(config.get('memory_embedding_enabled', False)), 'scores': []}
 

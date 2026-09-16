@@ -37,6 +37,7 @@ from response_planner import build_response_plan
 from spire_topics import choose_spire_topic
 from store import Store
 from style import StyleStore, import_default_style_sources, style_db_path
+from text_utils import config_secrets, is_secret_key, redact_data, redact_secret
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -388,7 +389,7 @@ def handle_command(
     try:
         parts = shlex.split(command)
     except ValueError as exc:
-        print(f"[command] {redact_secret(str(exc), config.get('api_key', ''))}")
+        print(f"[command] {redact_secret(str(exc), *config_secrets(config))}")
         return True
     if not parts:
         return True
@@ -403,16 +404,14 @@ def handle_command(
         if len(parts) >= 4 and parts[1] == "set":
             key = parts[2]
             value = parse_config_value(" ".join(parts[3:]))
-            if key == "api_key":
-                print("[config] Refusing to set api_key from command history. Edit config.json manually.")
+            if is_secret_key(key):
+                print("[config] Credential values cannot be set through command history. Use the masked GUI settings.")
                 return True
             config[key] = value
             persist_config(config)
-            print(f"[config] {key} = {value}")
+            print(redact_secret(f"[config] {key} = {value}", *config_secrets(config)))
         else:
-            safe = config.copy()
-            if safe.get("api_key"):
-                safe["api_key"] = "***"
+            safe = redact_data(config, *config_secrets(config))
             print(json.dumps(safe, ensure_ascii=False, indent=2))
         return True
     if name == "/mode":
@@ -513,7 +512,7 @@ def handle_command(
             try:
                 result = import_default_style_sources(config, source_root=source_root)
             except Exception as exc:
-                print(f"[dataset] import failed: {redact_secret(str(exc), config.get('api_key', ''))}")
+                print(f"[dataset] import failed: {redact_secret(str(exc), *config_secrets(config))}")
                 return True
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return True
@@ -522,7 +521,7 @@ def handle_command(
             try:
                 result = export_dialogue_dataset(config.get("jsonl_logs_path", "logs"), output_dir)
             except Exception as exc:
-                print(f"[dataset] export failed: {redact_secret(str(exc), config.get('api_key', ''))}")
+                print(f"[dataset] export failed: {redact_secret(str(exc), *config_secrets(config))}")
                 return True
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return True
@@ -533,7 +532,7 @@ def handle_command(
             finally:
                 db.close()
         except Exception as exc:
-            print(f"[dataset] stats failed: {redact_secret(str(exc), config.get('api_key', ''))}")
+            print(f"[dataset] stats failed: {redact_secret(str(exc), *config_secrets(config))}")
         return True
     if name == "/style":
         if len(parts) == 1:
@@ -594,7 +593,7 @@ def handle_command(
             try:
                 result = build_vector_index(config)
             except Exception as exc:
-                print(f"[vector] build failed: {redact_secret(str(exc), config.get('api_key', ''))}")
+                print(f"[vector] build failed: {redact_secret(str(exc), *config_secrets(config))}")
                 return True
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return True
@@ -616,7 +615,7 @@ def handle_command(
                     min_score=float(config.get("embedding_min_score", 0.55)),
                 )
             except Exception as exc:
-                print(f"[vector] search failed: {redact_secret(str(exc), config.get('api_key', ''))}")
+                print(f"[vector] search failed: {redact_secret(str(exc), *config_secrets(config))}")
                 return True
             if not rows:
                 print("[vector] no examples found. Try /vector build or lower embedding_min_score.")
@@ -640,7 +639,7 @@ def handle_command(
             try:
                 report = build_vector_debug_report(store, config, query)
             except Exception as exc:
-                print(f"[vector] debug failed: {redact_secret(str(exc), config.get('api_key', ''))}")
+                print(f"[vector] debug failed: {redact_secret(str(exc), *config_secrets(config))}")
                 return True
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return True
@@ -811,7 +810,7 @@ def handle_command(
                 try:
                     result = build_memory_vector_index(store, config)
                 except Exception as exc:
-                    print(f"[memory] vector build failed: {redact_secret(str(exc), config.get('api_key', ''))}")
+                    print(f"[memory] vector build failed: {redact_secret(str(exc), *config_secrets(config))}")
                     return True
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return True
@@ -833,7 +832,7 @@ def handle_command(
                         min_score=float(config.get("memory_embedding_min_score", 0.55)),
                     )
                 except Exception as exc:
-                    print(f"[memory] vector search failed: {redact_secret(str(exc), config.get('api_key', ''))}")
+                    print(f"[memory] vector search failed: {redact_secret(str(exc), *config_secrets(config))}")
                     return True
                 if not rows:
                     print("[memory] no vector memories found. Try /memory vector build or lower memory_embedding_min_score.")
@@ -935,7 +934,7 @@ def handle_command(
 def repl(config: dict[str, Any], store: Store) -> None:
     engine = MaicaEngine(config=config, store=store, app_dir=APP_DIR)
     client = engine.client
-    print("MAICA CLI Debugger v0.11.11")
+    print("MAICA CLI Debugger v0.13.1")
     print("Type /help for debug commands, /exit to quit. Use maica gui/gui_app.py for the GUI.")
     print()
 
@@ -958,7 +957,7 @@ def repl(config: dict[str, Any], store: Store) -> None:
                 print("bye.")
                 return
             except Exception as exc:
-                print(f"[command error] {redact_secret(str(exc), config.get('api_key', ''))}")
+                print(f"[command error] {redact_secret(str(exc), *config_secrets(config))}")
             continue
 
         result = engine.chat(user_input)

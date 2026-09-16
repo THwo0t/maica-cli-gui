@@ -1,4 +1,4 @@
-# MAICA GUI v0.13.0
+# MAICA GUI v0.13.1
 
 Independent PySide6 GUI frontend for MAICA.
 

@@ -30,6 +30,7 @@ DB_PATH = CLI_DIR / 'maica_cli.db'
 if str(GUI_DIR) not in sys.path:
     sys.path.insert(0, str(GUI_DIR))
 from tts import redact_secret
+from text_utils import config_secrets, is_secret_key, redact_data
 
 SAFE_CONFIG_KEYS = (
     'api_base',
@@ -133,12 +134,12 @@ def safe_config_snapshot() -> dict[str, Any]:
     snapshot: dict[str, Any] = {'exists': True, 'safe_values': {}, 'secret_fields_present': []}
     for key in SAFE_CONFIG_KEYS:
         if key in config:
-            snapshot['safe_values'][key] = config.get(key)
+            snapshot['safe_values'][key] = redact_data(config.get(key), *config_secrets(config))
     if 'tts_bailian_voice' in config:
         snapshot['safe_values']['tts_bailian_voice_set'] = bool(config.get('tts_bailian_voice'))
     for key, value in config.items():
         lowered = str(key).lower()
-        if lowered in SECRET_KEYS or any(marker in lowered for marker in SECRET_MARKERS):
+        if is_secret_key(lowered):
             snapshot['secret_fields_present'].append({'key': key, 'has_value': bool(value)})
     return snapshot
 
@@ -188,7 +189,7 @@ def gh_auth_snapshot() -> dict[str, Any]:
 def collect_report() -> dict[str, Any]:
     return {
         'app': 'MAICA CLI GUI',
-        'diagnostics_version': '0.13.0',
+        'diagnostics_version': '0.13.1',
         'python': {
             'executable': sys.executable,
             'version': sys.version,

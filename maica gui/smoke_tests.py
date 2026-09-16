@@ -131,7 +131,8 @@ def test_diagnostics() -> None:
     report = json.loads(completed.stdout)
     check(report['app'] == 'MAICA CLI GUI', 'diagnostics app name mismatch')
     output = completed.stdout.lower()
-    check('api_key' in output, 'diagnostics should report secret field presence')
+    if report.get('config', {}).get('exists'):
+        check('secret_fields_present' in output, 'diagnostics should report credential presence only')
     check('sk-' not in output, 'diagnostics leaked a likely API key')
 
 
@@ -1069,7 +1070,7 @@ def test_sandbox_path_safety() -> None:
             check(False, 'non-allow-listed read must be rejected')
         except PermissionError:
             pass
-        audit_text = (root / '.audit.log').read_text(encoding='utf-8')
+        audit_text = sandbox.audit_path().read_text(encoding='utf-8')
         check('deny_write' in audit_text and 'deny_read' in audit_text,
               'denied external paths must be recorded in the audit log')
 
@@ -1101,6 +1102,9 @@ def test_file_tools() -> None:
         engine = MaicaEngine(config=config, db_path=Path(temp_dir) / 'e.db', app_dir=CLI_DIR)
         try:
             reg = engine._tool_registry()
+            if not reg['get_file_space_info']['run']({}).get('available'):
+                check('write_my_file' not in reg, 'unavailable isolation must not expose file operations')
+                return
             for name in ('get_file_space_info', 'write_my_file', 'read_my_file',
                          'append_to_diary', 'leave_letter', 'read_user_file'):
                 check(name in reg, f'file tool not registered: {name}')
@@ -1130,7 +1134,8 @@ def test_file_tools() -> None:
                 check(False, 'read_user_file must reject non-allow-listed path')
             except PermissionError:
                 pass
-            check((root / '.audit.log').exists(), 'file actions must be audited')
+            import sandbox
+            check(sandbox.audit_path().exists(), 'file actions must be audited outside the sandbox')
         finally:
             engine.close()
 
@@ -1276,7 +1281,8 @@ def test_engine_agent_loop() -> None:
             trace = result['mfocus_plan'].get('agent_trace') or []
             check(len(trace) == 1 and trace[0]['tool'] == 'check_our_closeness',
                   'agent loop must record the tool call')
-            check('affection' in trace[0]['output'], 'tool output must include affection')
+            check(trace[0].get('ok') is True, 'tool trace should report completion')
+            check('output' not in trace[0] and 'args' not in trace[0], 'tool trace must not retain private arguments or results')
             tool_events = [event for event in events if str(event.get('kind') or '').startswith('tool.')]
             check([event['kind'] for event in tool_events] == ['tool.started', 'tool.finished'],
                   'agent runtime should expose bounded tool lifecycle events')

@@ -9,6 +9,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import threading
 import uuid
 from pathlib import Path
@@ -16,6 +17,9 @@ from typing import Any
 
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR / 'maica cli') not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR / 'maica cli'))
+from text_utils import redact_secret
 GUI_DIR = Path(__file__).resolve().parent
 TTS_CACHE_DIR = GUI_DIR / '.tts_cache'
 
@@ -34,23 +38,6 @@ META_LINE_PREFIXES = (
 )
 
 
-def redact_secret(text: str, *secrets: str) -> str:
-    """Strip API keys / bearer tokens from text before it is surfaced to the UI.
-
-    WebSocket handshake failures from websocket-client can echo the request
-    headers (including ``Authorization: Bearer <key>``), so any error string
-    derived from an exception must pass through here.
-    """
-    out = str(text or '')
-    for secret in secrets:
-        secret = str(secret or '').strip()
-        if secret and len(secret) >= 6:
-            out = out.replace(secret, '***')
-    out = re.sub(r'(?i)(authorization\s*:\s*bearer\s+)\S+', r'\1***', out)
-    out = re.sub(r'(?i)(bearer)\s+\S+', r'\1 ***', out)
-    out = re.sub(r'(?i)(sk-)[A-Za-z0-9._\-]{6,}', r'\1***', out)
-    out = re.sub(r'(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|secret|password)\s*[=:]\s*)[A-Za-z0-9._\-]{6,}', r'\1***', out)
-    return out
 
 
 def compact_tts_error(text: str, *secrets: str) -> str:

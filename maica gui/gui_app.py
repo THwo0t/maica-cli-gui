@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""MAICA GUI v0.13.0.
+"""MAICA GUI v0.13.1.
 
 The GUI calls the shared MaicaEngine through a persistent background worker.
 The CLI remains a debugger and is not started in the background.
@@ -51,7 +51,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 GUI_DIR = Path(__file__).resolve().parent
 ASSET_DIR = ROOT_DIR / 'maica gui assets' / 'runtime'
 MANIFEST_PATH = ASSET_DIR / 'manifest.json'
-APP_VERSION = '0.13.0'
+APP_VERSION = '0.13.1'
 
 if str(GUI_DIR) not in sys.path:
     sys.path.insert(0, str(GUI_DIR))
@@ -813,6 +813,8 @@ class SettingsDialog(QDialog):
         )
         agent_on = bool(config.get('agent_tools_enabled', False))
         file_on = bool(config.get('file_tools_enabled', False))
+        isolation = config.get('file_tools_status') or {}
+        file_status = ('ready' if isolation.get('available') else 'unavailable') if file_on else 'off'
         vision_on = bool(config.get('vision_enabled', False))
         network_bits = []
         if config.get('api_base'):
@@ -829,13 +831,14 @@ class SettingsDialog(QDialog):
             network_bits.append('Bailian STT')
         network_text = ', '.join(network_bits) if network_bits else 'none except local runtime'
         summary = (
-            f"Agent tools {onoff(agent_on)} · file tools {onoff(file_on)} · "
+            f"Agent tools {onoff(agent_on)} · file tools {file_status} · "
             f"vision {onoff(vision_on)} · readable folders {allow_count}"
         )
         details = [
             'Capabilities / Privacy',
             f"- Agent tools: {onoff(agent_on)}",
             f"- File tools: {onoff(file_on)}",
+            f"- System isolation: {file_status}; {isolation.get('error', '')}",
             f"- Writable sandbox: {sandbox_root}",
             f"- Readable user folders: {allow_count} explicitly allow-listed",
             f"- Screen vision: {onoff(vision_on)} (active-window image may leave this machine when enabled)",
@@ -848,6 +851,7 @@ class SettingsDialog(QDialog):
             '- Tools are allow-listed functions, not arbitrary commands.',
             '- User files require explicit readable-folder allow-listing.',
             '- Writes stay inside the configured Monika sandbox.',
+            '- File operations require tested OS isolation; no weaker fallback is used.',
             '- Vision is opt-in and should be treated as cloud upload of the active window.',
         ]
         self.capability_summary.setText(summary)

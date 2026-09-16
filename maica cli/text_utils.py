@@ -50,13 +50,45 @@ def redact_secret(text: str, *secrets: str) -> str:
     out = str(text or '')
     for secret in secrets:
         secret = str(secret or '').strip()
-        if secret and len(secret) >= 6:
+        if secret:
             out = out.replace(secret, '***')
     out = re.sub(r'(?i)(authorization\s*:\s*bearer\s+)\S+', r'\1***', out)
     out = re.sub(r'(?i)(bearer)\s+\S+', r'\1 ***', out)
     out = re.sub(r'(?i)(sk-)[A-Za-z0-9._\-]{6,}', r'\1***', out)
+    out = re.sub(r'\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+', '***', out)
+    out = re.sub(r'''(?ix)(["']?(?:[a-z0-9_]*api[_-]?key|[a-z0-9_]*(?:token|secret|password))["']?\s*[=:]\s*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}]+)''', r'\1***', out)
     out = re.sub(r'(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|secret|password)\s*[=:]\s*)[A-Za-z0-9._\-]{6,}', r'\1***', out)
     return out
+
+
+def is_secret_key(key: str) -> bool:
+    return bool(re.search(r'(?:^|_)(?:key|token|secret|password|authorization|credential)$|api_?key$', str(key), re.I))
+
+
+def config_secrets(config: Any) -> tuple[str, ...]:
+    values: list[str] = []
+    if isinstance(config, dict):
+        for key, value in config.items():
+            if is_secret_key(key) and isinstance(value, str) and value:
+                values.append(value)
+            elif isinstance(value, (dict, list)):
+                values.extend(config_secrets(value))
+    elif isinstance(config, list):
+        for value in config:
+            values.extend(config_secrets(value))
+    return tuple(values)
+
+
+def redact_data(value: Any, *secrets: str) -> Any:
+    """Redact structured output without changing the live configuration."""
+    if isinstance(value, dict):
+        return {key: ('***' if item else '') if is_secret_key(key)
+                else redact_data(item, *secrets) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_data(item, *secrets) for item in value]
+    if isinstance(value, str):
+        return redact_secret(value, *secrets)
+    return value
 
 
 def extract_json_object(text: str) -> dict[str, Any] | None:

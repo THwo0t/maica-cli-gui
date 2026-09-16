@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import datetime as dt
+from contextlib import closing
 import json
-import shutil
+import os
 import sqlite3
+import tempfile
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -588,16 +591,29 @@ class Store:
             return None
         backup_root = Path(backup_dir) if backup_dir else self.path.parent / 'backups'
         backup_root.mkdir(parents=True, exist_ok=True)
-        stamp = dt.datetime.now().strftime('%Y%m%d-%H%M%S')
-        target = backup_root / f'{self.path.stem}-{stamp}{self.path.suffix}'
-        self.conn.commit()
-        shutil.copy2(self.path, target)
+        if self.conn.in_transaction:
+            raise RuntimeError('Finish or roll back the active transaction before backing up')
+        stamp = dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        target = backup_root / f'{self.path.stem}-{stamp}-{uuid.uuid4().hex[:8]}{self.path.suffix}'
+        fd, temporary = tempfile.mkstemp(prefix='.snapshot-', suffix='.db', dir=backup_root)
+        os.close(fd)
+        try:
+            with closing(sqlite3.connect(temporary)) as destination:
+                self.conn.backup(destination)
+                rows = destination.execute('PRAGMA integrity_check').fetchall()
+                if rows != [('ok',)]:
+                    raise RuntimeError('Database backup failed integrity verification')
+            with open(temporary, 'rb') as snapshot:
+                os.fsync(snapshot.fileno())
+            os.replace(temporary, target)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
         backups = sorted(
             backup_root.glob(f'{self.path.stem}-*{self.path.suffix}'),
             key=lambda item: item.stat().st_mtime,
             reverse=True,
         )
-        for old in backups[max(0, int(keep)):]:
+        for old in backups[max(1, int(keep)):]:
             try:
                 old.unlink()
             except OSError:

@@ -30,7 +30,7 @@ from mfocus import status_summary  # noqa: E402
 from embedding_service_client import build_service_memory_index  # noqa: E402
 from config_io import save_json  # noqa: E402
 from data_portability import export_user_data, import_user_data, preview_user_data  # noqa: E402
-from text_utils import redact_secret  # noqa: E402
+from text_utils import config_secrets, is_secret_key, redact_data, redact_secret  # noqa: E402
 
 
 # Single source of truth for GUI-editable config: maps key -> caster. Both the
@@ -106,12 +106,7 @@ class GuiEngineWorker(QObject):
         text = str(exc)
         if with_traceback:
             text = f'{text}\n{traceback.format_exc()}'
-        return redact_secret(
-            text,
-            config.get('api_key', ''),
-            config.get('tts_bailian_api_key', ''),
-            config.get('stt_bailian_api_key', ''),
-        )
+        return redact_secret(text, *config_secrets(config))
 
     @Slot()
     def initialize(self) -> None:
@@ -601,14 +596,22 @@ class GuiEngineWorker(QObject):
         # Every non-secret settable key is exposed (derived from the single
         # _UPDATABLE_FIELDS source), plus a few read-only display keys. Secret
         # keys are reported only as present/empty.
-        public_keys = {k for k in _UPDATABLE_FIELDS if not any(w in k.lower() for w in _SECRET_WORDS)}
+        public_keys = {k for k in _UPDATABLE_FIELDS if not is_secret_key(k)}
         public_keys |= _EXTRA_SAFE_KEYS
         safe: dict[str, Any] = {}
         for key, value in config.items():
             if key in public_keys:
-                safe[key] = value
-            elif any(word in key.lower() for word in _SECRET_WORDS):
+                safe[key] = redact_data(value, *config_secrets(config))
+            elif is_secret_key(key):
                 safe[key] = '<hidden>' if value else ''
+        if config.get('file_tools_enabled'):
+            import sandbox
+            bound = {**config, '_sandbox_private_paths': [str(self.db_path or self.app_dir / 'maica_cli.db'),
+                                                         str(self.config_path or self.app_dir / 'config.json')]}
+            try:
+                safe['file_tools_status'] = sandbox.permission_info(bound)
+            except (ValueError, OSError):
+                safe['file_tools_status'] = {'available': False, 'error': 'Invalid sandbox configuration'}
         return safe
 
     def _debug_payload(self, engine: MaicaEngine) -> str:

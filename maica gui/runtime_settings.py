@@ -4,8 +4,14 @@
 from __future__ import annotations
 
 from typing import Any
+from pathlib import Path
+import sys
 
 from PySide6.QtCore import QObject, Signal
+CLI_DIR = Path(__file__).resolve().parents[1] / 'maica cli'
+if str(CLI_DIR) not in sys.path:
+    sys.path.insert(0, str(CLI_DIR))
+from text_utils import is_secret_key
 
 
 SECRET_CONFIG_MARKERS = ('key', 'token', 'secret', 'password')
@@ -30,8 +36,7 @@ APPEARANCE_KEYS = {'gui_background_mode'}
 
 
 def is_secret_config_key(key: str) -> bool:
-    lowered = str(key or '').lower()
-    return any(marker in lowered for marker in SECRET_CONFIG_MARKERS)
+    return is_secret_key(key)
 
 
 def merge_runtime_config(target: dict[str, Any], updates: dict[str, Any]) -> set[str]:

@@ -17,9 +17,13 @@ BLOCKED_SUFFIXES = {
     '.db',
     '.faiss',
     '.safetensors',
+    '.bak',
+    '.sqlite',
+    '.sqlite3',
 }
 BLOCKED_PARTS = {
     'logs',
+    'backups',
     '.tts_cache',
     '.safe_test',
     'mas_raw',
@@ -29,6 +33,7 @@ SECRET_PATTERNS = [
     re.compile(rb'sk-[A-Za-z0-9]{10,}'),
     re.compile(rb'cosyvoice-v3\.5-plus-bailian-[A-Za-z0-9-]+'),
     re.compile(rb'gho_[A-Za-z0-9_]+'),
+    re.compile(rb'(?:gh[pusr]_|github_pat_)[A-Za-z0-9_]{10,}'),
 ]
 REQUIRED_RUNTIME_SUFFIXES = {
     'maica gui/live2d_web/dist/index.html',
@@ -48,19 +53,23 @@ def is_blocked_path(path: Path, root: Path) -> str:
         return f'blocked path part: {sorted(overlap)[0]}'
     if path.name.endswith('_meta.jsonl'):
         return 'blocked vector metadata'
+    if path.name.endswith(('-wal', '-shm')):
+        return 'blocked SQLite sidecar'
     return ''
 
 
 def has_secret_like_content(path: Path) -> str:
-    if path.stat().st_size > 5_000_000:
-        return ''
     try:
-        data = path.read_bytes()
+        with path.open('rb') as stream:
+            tail = b''
+            while chunk := stream.read(1_048_576):
+                data = tail + chunk
+                for pattern in SECRET_PATTERNS:
+                    if pattern.search(data):
+                        return 'secret-like credential pattern'
+                tail = data[-4096:]
     except OSError:
-        return ''
-    for pattern in SECRET_PATTERNS:
-        if pattern.search(data):
-            return f'secret-like pattern: {pattern.pattern.decode(errors="replace")}'
+        return 'unreadable file cannot be audited'
     return ''
 
 

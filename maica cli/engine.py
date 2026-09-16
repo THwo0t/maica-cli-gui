@@ -27,7 +27,7 @@ from runtime_events import CancellationToken, EventCallback, TurnCancelled, Turn
 from spire_topics import choose_spire_topic
 from store import Store
 from language_runtime import rewrite_prompt, target_language
-from text_utils import cjk_ratio, redact_secret
+from text_utils import cjk_ratio, config_secrets, redact_data, redact_secret
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -44,7 +44,7 @@ def write_jsonl_log(config: dict[str, Any], payload: dict[str, Any], app_dir: Pa
     log_dir.mkdir(parents=True, exist_ok=True)
     payload = {"time": now.isoformat(timespec="seconds"), **payload}
     with (log_dir / f"{now.strftime('%Y-%m-%d')}.jsonl").open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        handle.write(json.dumps(redact_data(payload, *config_secrets(config)), ensure_ascii=False) + "\n")
 
 
 def apply_style_postprocess(reply: str, mfocus_plan: dict[str, Any], config: dict[str, Any]) -> str:
@@ -248,12 +248,7 @@ class MaicaEngine:
                 self.store.set_profile_value(key, "done")
 
     def _safe_error(self, exc: Exception | str) -> str:
-        return redact_secret(
-            str(exc),
-            self.config.get("api_key", ""),
-            self.config.get("tts_bailian_api_key", ""),
-            self.config.get("stt_bailian_api_key", ""),
-        )
+        return redact_secret(str(exc), *config_secrets(self.config))
 
     @staticmethod
     def _bind_cancel_token(client: Any, token: CancellationToken | None) -> None:
@@ -271,6 +266,14 @@ class MaicaEngine:
         dict and returns a JSON-serializable result. This is the seam later
         phases use to give Monika new capabilities without touching engine.py.
         """
+        from file_tools import OPERATIONS
+        reserved = set(OPERATIONS) | {'get_file_space_info', 'look_at_screen', 'check_our_closeness'}
+        if name in reserved or name in self._extra_tools:
+            raise ValueError('Duplicate or reserved tool name')
+        function = schema.get('function', {})
+        if (function.get('name') != name or not callable(run)
+                or function.get('parameters', {}).get('type') != 'object'):
+            raise ValueError('Tool registration requires a matching schema and callable')
         self._extra_tools[name] = {"schema": schema, "run": run}
 
     def _tool_registry(self) -> dict[str, dict[str, Any]]:
@@ -302,9 +305,11 @@ class MaicaEngine:
             try:
                 from file_tools import build_file_tools
 
-                registry.update(build_file_tools(self.config))
+                registry.update(build_file_tools({**self.config, '_sandbox_private_paths': [
+                    str(self.store.path), str(self.config_path),
+                ]}))
             except Exception as exc:
-                log.warning("file tools failed to load: %s", exc)
+                log.warning("file tools failed to load: %s", self._safe_error(exc))
         if self.config.get("vision_enabled"):
             registry["look_at_screen"] = {
                 "schema": {
@@ -330,7 +335,7 @@ class MaicaEngine:
         try:  # transparency: log every glance in the sandbox audit trail
             import sandbox
 
-            sandbox.audit(self.config, "look_at_screen", str(result.get("description") or result.get("error") or "")[:120])
+            sandbox.audit(self.config, "look_at_screen", {'ok': bool(result.get('ok'))})
         except Exception:
             pass
         return result
@@ -425,12 +430,14 @@ class MaicaEngine:
                 try:
                     args = json.loads(fn.get("arguments") or "{}")
                 except (TypeError, ValueError):
-                    args = {}
+                    args = None
                 entry = registry.get(name)
                 if entry is None:
                     output: Any = {"error": f"unknown tool: {name}"}
                 else:
                     try:
+                        from tool_validation import validate_arguments
+                        validate_arguments(entry['schema']['function'].get('parameters', {}), args)
                         output = entry["run"](args)
                     except Exception as exc:  # surface tool errors to the model, do not crash
                         output = {"error": self._safe_error(exc)}
@@ -441,12 +448,13 @@ class MaicaEngine:
                     if failed:
                         payload['error'] = self._safe_error(str(output.get('error') or 'tool failed'))[:240]
                     runtime.emit('tool.error' if failed else 'tool.finished', payload)
-                trace.append({"tool": name, "args": args, "output": output})
+                trace.append({"tool": name, "call_id": call_id,
+                              "ok": not (isinstance(output, dict) and bool(output.get('error')))})
                 convo.append(
                     {
                         "role": "tool",
                         "tool_call_id": call.get("id"),
-                        "content": json.dumps(output, ensure_ascii=False),
+                        "content": json.dumps(redact_data(output, *config_secrets(self.config)), ensure_ascii=False),
                     }
                 )
         # Out of steps: force a final answer without offering more tools.
