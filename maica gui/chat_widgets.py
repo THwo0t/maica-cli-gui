@@ -1,7 +1,7 @@
 """Extracted GUI component; shared window API remains compatible."""
 from __future__ import annotations
 from typing import Any
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal, QPropertyAnimation
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QGraphicsDropShadowEffect,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -34,6 +35,8 @@ from PySide6.QtWidgets import (
 
 class MessageBubble(QFrame):
     """A single rounded, shadowed chat bubble (real widget, not rich text)."""
+
+    body_changed = Signal(str)
 
     def __init__(self, role: str, text: str, name: str = '', meta: str = '') -> None:
         super().__init__()
@@ -77,6 +80,7 @@ class MessageBubble(QFrame):
 
     def set_body(self, text: str) -> None:
         self.body_label.setText(text)
+        self.body_changed.emit(text)
 
     def set_meta(self, meta: str) -> None:
         if self.meta_label is None:
@@ -86,10 +90,16 @@ class MessageBubble(QFrame):
             self.layout().addWidget(self.meta_label)
         else:
             self.meta_label.setText(meta)
+        self.meta_label.hide()
+        self.setToolTip(meta)
 
 
 class ChatLog(QScrollArea):
     """Scrollable column of MessageBubble widgets with messenger-style alignment."""
+
+    message_added = Signal(object)
+    cleared = Signal()
+    at_latest_changed = Signal(bool)
 
     def __init__(self) -> None:
         super().__init__()
@@ -105,6 +115,8 @@ class ChatLog(QScrollArea):
         self._column.addStretch(1)
         self.setWidget(self._container)
         self._bubbles: list[MessageBubble] = []
+        self.motion_level = 'subtle'
+        self._animations = []
         # Messenger-style "stick to bottom": when content grows (new bubble or a
         # bulk history load), jump to the newest message unless the user has
         # scrolled up. This also fixes history loading starting at the top.
@@ -116,6 +128,7 @@ class ChatLog(QScrollArea):
     def _on_value_changed(self, value: int) -> None:
         bar = self.verticalScrollBar()
         self._stick_bottom = value >= bar.maximum() - 4
+        self.at_latest_changed.emit(self._stick_bottom)
 
     def _on_range_changed(self, _min: int, _max: int) -> None:
         if self._stick_bottom:
@@ -140,6 +153,20 @@ class ChatLog(QScrollArea):
         self._column.insertWidget(self._column.count() - 1, holder)
         self._bubbles.append(bubble)
         self._apply_width(bubble)
+        if bubble.meta_label is not None:
+            bubble.meta_label.hide()
+            bubble.setToolTip(bubble.meta_label.text())
+        self.message_added.emit(bubble)
+        if self.isVisible() and self.motion_level != 'off':
+            effect = QGraphicsOpacityEffect(holder)
+            holder.setGraphicsEffect(effect)
+            animation = QPropertyAnimation(effect, b'opacity', holder)
+            animation.setDuration(180 if self.motion_level == 'subtle' else 100)
+            animation.setStartValue(.35)
+            animation.setEndValue(1.0)
+            self._animations.append((animation, effect))
+            animation.finished.connect(lambda: self._finish_animation(animation, effect))
+            animation.start()
         # Scrolling to the newest bubble is handled by the stick-to-bottom
         # range handler once the layout settles.
 
@@ -154,8 +181,29 @@ class ChatLog(QScrollArea):
             self._apply_width(bubble)
 
     def _scroll_to_bottom(self) -> None:
+        if not self._stick_bottom:
+            return
         bar = self.verticalScrollBar()
         bar.setValue(bar.maximum())
+
+    def jump_to_latest(self) -> None:
+        self._stick_bottom = True
+        self._scroll_to_bottom()
+        self.at_latest_changed.emit(True)
+
+    def _finish_animation(self, animation, effect):
+        effect.setOpacity(1.0)
+        if (animation, effect) in self._animations:
+            self._animations.remove((animation, effect))
+
+    def stop_animations(self):
+        for animation, effect in list(self._animations):
+            animation.stop()
+            self._finish_animation(animation, effect)
+
+    def hideEvent(self, event):
+        self.stop_animations()
+        super().hideEvent(event)
 
     def add_system(self, text: str) -> None:
         self._add(MessageBubble('system', text), 'center')
@@ -175,9 +223,12 @@ class ChatLog(QScrollArea):
         return bubble
 
     def clear(self) -> None:
+        self.stop_animations()
         for bubble in self._bubbles:
             holder = bubble.parentWidget()
             if holder is not None:
                 holder.setParent(None)
                 holder.deleteLater()
         self._bubbles.clear()
+        self._stick_bottom = True
+        self.cleared.emit()

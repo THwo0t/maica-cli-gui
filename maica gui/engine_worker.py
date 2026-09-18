@@ -64,6 +64,8 @@ _UPDATABLE_FIELDS: dict[str, Any] = {
     'embedding_service_enabled': bool, 'embedding_service_autostart': bool,
     'embedding_service_host': str, 'embedding_service_port': int, 'embedding_service_timeout': int,
     'gui_disable_thread_embeddings': bool, 'gui_background_mode': str, 'gui_load_recent_messages': int,
+    'gui_layout_mode': str, 'gui_visual_theme': str, 'gui_motion_level': str,
+    'gui_romantic_effects_enabled': bool, 'gui_seasonal_decor_enabled': bool,
     'gui_idle_spire_enabled': bool, 'gui_idle_spire_minutes': int, 'idle_self_actions_enabled': bool,
     'gui_startup_greeting_enabled': bool, 'auto_memory_summary_enabled': bool,
     'auto_memory_summary_turns': int, 'token_stats_enabled': bool,
@@ -90,6 +92,7 @@ class GuiEngineWorker(QObject):
     stream_chunk = Signal(str)
     runtime_event = Signal(dict)
     data_ready = Signal(dict)
+    scene_ready = Signal(dict)
     pet_action = Signal(str, str)  # (action, arg) for the desktop pet body
 
     def __init__(
@@ -303,6 +306,21 @@ class GuiEngineWorker(QObject):
     def data_snapshot(self) -> None:
         self._run_data_action('snapshot')
 
+    @Slot()
+    def scene_snapshot(self) -> None:
+        # Deferred during a turn; no full memory scan, model call or reward grant.
+        with self._request_lock:
+            if self._closing or self.engine is None:
+                return
+            if self._active_thread is not None and self._active_thread.is_alive():
+                QTimer.singleShot(2000, self.scene_snapshot)
+                return
+            import datetime as dt
+            from mfocus import special_events_for_today
+            today = dt.date.today()
+            events = special_events_for_today(self.engine.store.get_profile(), self.engine.config, today=today)
+            self.scene_ready.emit({'date': today.isoformat(), 'today_events': events})
+
     @Slot(str, str)
     def set_profile_value(self, key: str, value: str) -> None:
         self._run_data_action('set_profile_value', key=key, value=value)
@@ -454,6 +472,28 @@ class GuiEngineWorker(QObject):
         return self.engine
 
     def _run_data_action(self, action: str, **kwargs: Any) -> None:
+        if action == 'save_config' and self.engine is not None:
+            from presentation import APPEARANCE_DEFAULTS, appearance_config
+            updates = kwargs.get('updates', {})
+            changed = {key: value for key, value in updates.items()
+                       if key in _UPDATABLE_FIELDS and self.engine.config.get(key) != value
+                       and not (is_secret_key(key) and str(value) in ('<hidden>', '***'))}
+            if not changed:
+                self.data_ready.emit({'ok': True, 'action': 'save_config', 'config': {}})
+                return
+            if changed and set(changed) <= set(APPEARANCE_DEFAULTS):
+                # Pure presentation saves never touch retrieval, the engine's turn
+                # state, its database, or the speech/avatar lifecycle.
+                try:
+                    normalized = appearance_config({**self.engine.config, **changed})
+                    snapshot = {**self.engine.config, **{key: normalized[key] for key in changed}}
+                    save_json(self.engine.config_path, snapshot)
+                    self.engine.config.update({key: snapshot[key] for key in changed})
+                    self.data_ready.emit({'ok': True, 'action': 'save_config',
+                                          'config': {key: snapshot[key] for key in changed}})
+                except Exception as exc:
+                    self.data_ready.emit({'ok': False, 'action': 'save_config', 'error': self._safe_error_text(exc)})
+                return
         with self._request_lock:
             request_busy = self._active_thread is not None and self._active_thread.is_alive()
         if request_busy:

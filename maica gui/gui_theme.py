@@ -25,6 +25,63 @@ VIGNETTE_CENTER = (255, 232, 240, 18)   # faint warm glow behind avatar
 VIGNETTE_EDGE = (16, 8, 14, 150)        # darkened edges
 
 
+def atelier_style_sheet(night: bool = False, *, classic: bool = False) -> str:
+    t = dict(THEME)
+    t.update({
+        'bg': '#291f28' if night else '#faf3ef',
+        'soft': '#ead8d9' if night else '#75595e',
+        'title': '#f5e5de' if night else '#65484a',
+        'cream': '#372931' if night else '#fff9f5',
+        'input_bg': '#3f3038' if night else '#fffbf8',
+        'ink': '#f2e3df' if night else '#513e43',
+        'muted': '#c3a8af' if night else '#876c70',
+        'font_stack': '"Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei UI", "PingFang SC", sans-serif',
+    })
+    if classic:
+        t.update({key: THEME[key] for key in ('bg', 'cream', 'input_bg', 'ink', 'soft', 'title', 'muted')})
+    card = 'rgba(54, 39, 47, 239)' if night and not classic else 'rgba(255, 249, 245, 244)'
+    return _build_style_sheet(t) + f'''
+QLabel {{ color: {t['ink']}; }}
+QLabel#atelierTitle {{ font-family: "Noto Serif Display", "Noto Serif", Georgia, serif;
+    font-size: 30px; font-weight: 500; color: {t['title']}; }}
+QLabel#atelierSubtitle {{ font-size: 10px; letter-spacing: 1px; color: {t['muted']}; }}
+QLabel#presenceStatus {{ font-size: 12px; color: {t['muted']}; padding: 4px 12px; }}
+QFrame#historyPanel, QFrame#latestCard {{ background: {card}; border: 1px solid #cfa89b;
+    border-radius: 18px; }}
+QFrame#latestCard {{ border-left: 3px solid #c38993; }}
+QLabel#sectionTitle {{ font-family: "Noto Serif", Georgia, serif; font-size: 20px;
+    color: {t['ink']}; padding-bottom: 6px; }}
+QLabel#latestUser {{ color: {t['muted']}; font-size: 12px; }}
+QTextEdit#latestReply {{ background: transparent; border: none; color: {t['ink']};
+    font-size: 17px; selection-background-color: #c38993; }}
+QScrollArea#chatLog {{ background: transparent; }}
+QFrame#bubbleMonika {{ background: {t['cream']}; }}
+QLabel#notificationStatus {{ color: {t['muted']}; font-size: 11px; }}
+QPushButton {{ color: {t['soft']}; background: rgba(192, 135, 148, 18);
+    border: 1px solid rgba(178, 128, 127, 70); font-size: 13px; padding: 8px 14px; }}
+QPushButton:hover {{ background: rgba(192, 135, 148, 45); }}
+QPushButton:checked {{ background: #e4c0bd; color: #533f47; }}
+QMenu {{ background: {t['input_bg']}; color: {t['ink']}; border: 1px solid #cfa89b;
+    padding: 8px; }}
+QMenu::item {{ padding: 7px 28px 7px 14px; }}
+QMenu::item:selected {{ background: #d9abb2; color: #302028; }}
+QToolTip {{ background: {t['input_bg']}; color: {t['ink']}; border: 1px solid #cfa89b; }}
+QDialog {{ background: {t['bg']}; color: {t['ink']}; }}
+QDialog QLabel, QDialog QCheckBox {{ color: {t['ink']}; }}
+QDialog QScrollArea, QDialog QScrollArea > QWidget > QWidget,
+QDialog QTabWidget::pane {{ background: {t['bg']}; border: none; }}
+QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QDoubleSpinBox,
+QDialog QPlainTextEdit, QDialog QTextEdit, QDialog QListWidget {{
+    background: {t['input_bg']}; color: {t['ink']}; border: 1px solid #cfa89b;
+    border-radius: 6px; padding: 5px; selection-background-color: #c38993; }}
+QDialog QComboBox QAbstractItemView {{ background: {t['input_bg']}; color: {t['ink']}; }}
+QDialog QTabBar::tab {{ background: {t['bg']}; color: {t['muted']}; padding: 8px 12px; }}
+QDialog QTabBar::tab:selected {{ background: {t['input_bg']}; color: {t['ink']}; }}
+QListWidget#momentCards::item {{ padding: 12px; margin: 4px;
+    border: 1px solid #cfa89b; border-radius: 8px; }}
+'''
+
+
 def _build_style_sheet(t: dict[str, str]) -> str:
     return f"""
 QMainWindow {{

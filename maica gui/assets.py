@@ -116,3 +116,10 @@ class AssetManager:
 
         self._avatar_cache[normalized] = canvas
         return canvas
+
+    def scene_background(self, theme: str, mode: str) -> QPixmap:
+        if theme == 'rose_gold' and mode in ('day', 'night', 'rain'):
+            pixmap = self.pixmap(f'rose_atelier/room-{mode}.png')
+            if not pixmap.isNull():
+                return pixmap
+        return self.background_for_mode(mode, 12)

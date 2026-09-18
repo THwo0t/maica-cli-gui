@@ -32,7 +32,9 @@ AVATAR_KEYS = {
     'live2d_mouth_attack_ms', 'live2d_mouth_release_ms',
 }
 STT_KEYS = {'language', 'stt_provider', 'stt_language', 'stt_timeout', 'stt_bailian_api_key'}
-APPEARANCE_KEYS = {'gui_background_mode'}
+from presentation import APPEARANCE_DEFAULTS
+
+APPEARANCE_KEYS = set(APPEARANCE_DEFAULTS)
 
 
 def is_secret_config_key(key: str) -> bool:

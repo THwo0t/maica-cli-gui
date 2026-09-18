@@ -2,7 +2,10 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current engineering preview: **v0.13.7.1**. See
+Current visual integration preview: **v0.14.0 - Rose Atelier**. See
+[`RELEASE_NOTES_v0.14.0.md`](maica%20gui/RELEASE_NOTES_v0.14.0.md) and
+[`ROSE_ATELIER_VALIDATION.md`](maica%20gui/ROSE_ATELIER_VALIDATION.md) for the new
+character-first interface and its validation boundaries. See
 [`STABILIZATION_PROGRESS.md`](maica%20gui/STABILIZATION_PROGRESS.md) for the
 v0.13.1-v0.13.7 milestones and validation boundaries.
 
@@ -19,8 +22,9 @@ provided by the user and are never bundled with a Release.
 - Layered PNG, VTube Studio, and embedded Cubism 4 avatar backends.
 - Real Qt audio playback state and RMS-driven Live2D lip sync.
 - Generation-safe runtime events, cancellation, and stale-result rejection.
-- Runtime context strip with date/time, affection, relationship stage, and today events.
-- Auto/day/night/rain spaceroom background modes.
+- Rose Atelier Stage/Split layouts with expandable conversation history and a compact tool menu.
+- Date/time, affection, relationship stage and event cards in Menu > Details.
+- Auto/day/night/rain room scenes, subtle audio/emotion feedback and Classic classroom fallback.
 - Aliyun Bailian CosyVoice TTS provider.
 - Windows SAPI fallback TTS.
 - Windows Speech Recognition STT MVP.

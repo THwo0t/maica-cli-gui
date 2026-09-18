@@ -135,6 +135,14 @@ class SettingsDialog(QDialog):
         self.gui_disable_thread_embeddings = QCheckBox('Disable GUI thread embeddings')
         self.gui_background_mode = QComboBox()
         self.gui_background_mode.addItems(BACKGROUND_MODES)
+        self.gui_layout_mode = QComboBox()
+        self.gui_layout_mode.addItems(('stage', 'split'))
+        self.gui_visual_theme = QComboBox()
+        self.gui_visual_theme.addItems(('rose_gold', 'classic'))
+        self.gui_motion_level = QComboBox()
+        self.gui_motion_level.addItems(('subtle', 'reduced', 'off'))
+        self.gui_romantic_effects_enabled = QCheckBox('Subtle affectionate accents')
+        self.gui_seasonal_decor_enabled = QCheckBox('Seasonal room decorations')
         self.avatar_backend = QComboBox()
         self.avatar_backend.addItems(AVATAR_BACKENDS)
         self.vts_url = QLineEdit()
@@ -266,6 +274,14 @@ class SettingsDialog(QDialog):
         # --- Presence & GUI ---
         gui_form = add_tab('Presence & GUI')
         gui_form.addRow('Background mode', self.gui_background_mode)
+        gui_form.addRow('Layout', self.gui_layout_mode)
+        gui_form.addRow('Visual theme', self.gui_visual_theme)
+        gui_form.addRow('Motion', self.gui_motion_level)
+        gui_form.addRow('', self.gui_romantic_effects_enabled)
+        gui_form.addRow('', self.gui_seasonal_decor_enabled)
+        appearance_note = QLabel('Appearance applies immediately without restarting chat, voice or the avatar.\nRain is a manual scene, not an online weather service.')
+        appearance_note.setWordWrap(True)
+        gui_form.addRow('', appearance_note)
         gui_form.addRow('', self.gui_idle_spire_enabled)
         gui_form.addRow('Idle minutes', self.gui_idle_spire_minutes)
         gui_form.addRow('', self.idle_self_actions_enabled)
@@ -346,7 +362,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(note)
 
         button_row = QHBoxLayout()
-        save = QPushButton('Save settings')
+        save = QPushButton('Apply')
         close = QPushButton('Close')
         save.clicked.connect(self.save)
         close.clicked.connect(self.close)
@@ -403,6 +419,11 @@ class SettingsDialog(QDialog):
         self.embedding_service_autostart.setChecked(bool(config.get('embedding_service_autostart', True)))
         self.gui_disable_thread_embeddings.setChecked(bool(config.get('gui_disable_thread_embeddings', True)))
         self._set_combo(self.gui_background_mode, str(config.get('gui_background_mode') or 'auto'))
+        self._set_combo(self.gui_layout_mode, str(config.get('gui_layout_mode', 'stage')))
+        self._set_combo(self.gui_visual_theme, str(config.get('gui_visual_theme', 'rose_gold')))
+        self._set_combo(self.gui_motion_level, str(config.get('gui_motion_level', 'subtle')))
+        self.gui_romantic_effects_enabled.setChecked(bool(config.get('gui_romantic_effects_enabled', True)))
+        self.gui_seasonal_decor_enabled.setChecked(bool(config.get('gui_seasonal_decor_enabled', True)))
         self._set_combo(self.avatar_backend, str(config.get('avatar_backend') or 'png'))
         self.vts_url.setText(str(config.get('vts_url') or 'ws://127.0.0.1:8001'))
         self.vts_plugin_name.setText(str(config.get('vts_plugin_name') or 'MAICA CLI GUI'))
@@ -620,6 +641,11 @@ class SettingsDialog(QDialog):
             'embedding_service_autostart': self.embedding_service_autostart.isChecked(),
             'gui_disable_thread_embeddings': self.gui_disable_thread_embeddings.isChecked(),
             'gui_background_mode': self.gui_background_mode.currentText(),
+            'gui_layout_mode': self.gui_layout_mode.currentText(),
+            'gui_visual_theme': self.gui_visual_theme.currentText(),
+            'gui_motion_level': self.gui_motion_level.currentText(),
+            'gui_romantic_effects_enabled': self.gui_romantic_effects_enabled.isChecked(),
+            'gui_seasonal_decor_enabled': self.gui_seasonal_decor_enabled.isChecked(),
             'avatar_backend': self.avatar_backend.currentText(),
             'vts_url': self.vts_url.text().strip(),
             'vts_plugin_name': self.vts_plugin_name.text().strip(),
@@ -671,6 +697,8 @@ class SettingsDialog(QDialog):
         new_agent_key = self.agent_api_key.text().strip()
         if new_agent_key:
             updates['agent_api_key'] = new_agent_key
+        updates = {key: value for key, value in updates.items()
+                   if getattr(self.owner, 'current_config', {}).get(key) != value}
         self.owner.config_save_requested.emit(updates)
 
     def _refresh_audio_outputs_async(self) -> None:

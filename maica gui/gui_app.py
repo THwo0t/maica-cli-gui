@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPixmap, QRadialGradient
+from PySide6.QtGui import QDesktopServices, QFont, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -64,8 +64,9 @@ if _PET_DIR.exists() and str(_PET_DIR) not in sys.path:
 from data_manager_dialog import DataManagerDialog
 from settings_dialog import SettingsDialog
 from chat_widgets import MessageBubble, ChatLog
+from companion_shell import CompanionShell
+from presentation import PresentationController
 from gui_options import *
-from gui_theme import THEME, SHADOW_COLOR, VIGNETTE_CENTER, VIGNETTE_EDGE, _build_style_sheet
 from assets import AssetManager, normalize_emotion  # noqa: E402
 from avatar_controller import AvatarController  # noqa: E402
 from avatar_mapping_dialog import AvatarMappingDialog  # noqa: E402
@@ -205,38 +206,6 @@ class EvalDialog(QDialog):
         self.output.appendPlainText(f'\nevaluation failed: {message}')
 
 
-class BackgroundWidget(QWidget):
-    def __init__(self, background: QPixmap, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.background = background
-
-    def set_background(self, background: QPixmap) -> None:
-        self.background = background
-        self.update()
-
-    def paintEvent(self, event: Any) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-        if not self.background.isNull():
-            scaled = self.background.scaled(
-                self.size(),
-                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-            x = (self.width() - scaled.width()) // 2
-            y = (self.height() - scaled.height()) // 2
-            painter.drawPixmap(x, y, scaled)
-        # Soft vignette: faint warm glow at center, darkened toward the edges,
-        # so panels and the avatar read with more depth than a flat overlay.
-        rect = self.rect()
-        radius = max(rect.width(), rect.height()) * 0.75
-        vignette = QRadialGradient(rect.center(), radius)
-        vignette.setColorAt(0.0, QColor(*VIGNETTE_CENTER))
-        vignette.setColorAt(0.55, QColor(34, 22, 32, 90))
-        vignette.setColorAt(1.0, QColor(*VIGNETTE_EDGE))
-        painter.fillRect(rect, vignette)
-        painter.end()
-        super().paintEvent(event)
 
 
 class MainWindow(QMainWindow):
@@ -245,6 +214,7 @@ class MainWindow(QMainWindow):
     cancel_requested = Signal()
     shutdown_requested = Signal()
     data_snapshot_requested = Signal()
+    scene_snapshot_requested = Signal()
     profile_set_requested = Signal(str, str)
     memory_add_requested = Signal(str, str, int)
     memory_delete_requested = Signal(int)
@@ -273,11 +243,17 @@ class MainWindow(QMainWindow):
         self.assets = AssetManager(MANIFEST_PATH)
         self.thread = QThread(self)
         self._shutdown_started = False
-        self.worker = GuiEngineWorker(config_path=config_path, db_path=db_path, app_dir=STATE_DIR)
+        app_dir = Path(db_path).resolve().parent if safe_test_mode and db_path else STATE_DIR
+        self.worker = GuiEngineWorker(config_path=config_path, db_path=db_path, app_dir=app_dir)
         self.worker.moveToThread(self.thread)
         self.dialogue = DialogueEventController(self)
         self.runtime_settings = RuntimeSettingsController(self)
         self.current_config = self.runtime_settings.config
+        self.presentation = PresentationController(self)
+        self.scene_timer = QTimer(self)
+        self.scene_timer.setInterval(30_000)
+        self.scene_timer.timeout.connect(self.presentation.check_clock)
+        self.presentation.scene_requested.connect(self.scene_snapshot_requested)
         self.speech = SpeechController({}, self)
         self.speech.event.connect(self._handle_speech_event)
         self.stt = create_stt({})
@@ -313,9 +289,11 @@ class MainWindow(QMainWindow):
 
         suffix = ' · SAFE TEST DB' if self.safe_test_mode else ''
         self.setWindowTitle(f'MAICA GUI v{APP_VERSION}{suffix}')
-        self.resize(1180, 760)
+        self.resize(1280, 800)
         self.setMinimumSize(980, 640)
         self._build_ui()
+        self.presentation.changed.connect(self.root_widget.apply_state)
+        self.presentation.configure(self.current_config)
         self.avatar_controller = AvatarController(
             self.assets,
             self.avatar_label,
@@ -338,6 +316,7 @@ class MainWindow(QMainWindow):
             self.add_system_message('Safe test DB mode is active. Real memories/profile are not being modified.')
         self.thread.start()
         self.idle_timer.start()
+        self.scene_timer.start()
 
     def _connect_worker(self) -> None:
         self.thread.started.connect(self.worker.initialize)
@@ -349,6 +328,8 @@ class MainWindow(QMainWindow):
         self.worker.runtime_event.connect(self.dialogue.accept)
         self.worker.config_ready.connect(self._handle_config_ready)
         self.worker.data_ready.connect(self._handle_data_ready)
+        self.worker.scene_ready.connect(self.presentation.set_scene)
+        self.scene_snapshot_requested.connect(self.worker.scene_snapshot)
         self.worker.pet_action.connect(self._apply_pet_action)
         self.chat_requested.connect(self.worker.chat)
         self.spire_requested.connect(self.worker.spire)
@@ -371,129 +352,23 @@ class MainWindow(QMainWindow):
         self.stt_finished.connect(self._handle_stt_finished)
 
     def _build_ui(self) -> None:
-        self.root_widget = BackgroundWidget(self.background_for_now())
-        root = self.root_widget
-        self.setCentralWidget(root)
+        self.root_widget = CompanionShell(self, self.assets)
+        self.setCentralWidget(self.root_widget)
+        for name in (
+            'avatar_label', 'avatar_stack', 'status_label', 'context_label', 'chat_log',
+            'input_box', 'send_button', 'spire_button', 'tts_button', 'stop_tts_button',
+            'listen_button', 'data_button', 'settings_button', 'diagnostics_button',
+            'eval_button', 'pet_button', 'debug_button', 'clear_button', 'debug_panel',
+        ):
+            setattr(self, name, getattr(self.root_widget, name))
+        self.root_widget.stage.avatar_resized.connect(self._refresh_avatar_geometry)
 
-        main_layout = QHBoxLayout(root)
-        main_layout.setContentsMargins(28, 24, 28, 24)
-        main_layout.setSpacing(22)
-
-        left_panel = QFrame()
-        left_panel.setObjectName('leftPanel')
-        left_panel.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        left_layout = QVBoxLayout(left_panel)
-        left_layout.setContentsMargins(10, 10, 10, 10)
-
-        self.avatar_label = QLabel()
-        self.avatar_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.avatar_label.setMinimumWidth(440)
-        self.avatar_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        avatar_shadow = QGraphicsDropShadowEffect(self)
-        avatar_shadow.setBlurRadius(48)
-        avatar_shadow.setOffset(0, 10)
-        avatar_shadow.setColor(QColor(*SHADOW_COLOR))
-        self.avatar_label.setGraphicsEffect(avatar_shadow)
-        self.avatar_stack = QStackedWidget()
-        self.avatar_stack.setObjectName('avatarStack')
-        self.avatar_stack.addWidget(self.avatar_label)
-        self.avatar_stack.setCurrentWidget(self.avatar_label)
-        left_layout.addWidget(self.avatar_stack, 1)
-
-        self.status_label = QLabel('emotion: smile')
-        self.status_label.setObjectName('statusLabel')
-        left_layout.addWidget(self.status_label)
-        self.context_label = QLabel('loading status...')
-        self.context_label.setObjectName('contextLabel')
-        self.context_label.setWordWrap(True)
-        left_layout.addWidget(self.context_label)
-        main_layout.addWidget(left_panel, 5)
-
-        right_panel = QFrame()
-        right_panel.setObjectName('rightPanel')
-        right_layout = QVBoxLayout(right_panel)
-        right_layout.setContentsMargins(18, 18, 18, 18)
-        right_layout.setSpacing(12)
-
-        title = QLabel('Monika')
-        title.setObjectName('titleLabel')
-        right_layout.addWidget(title)
-
-        self.chat_log = ChatLog()
-        right_layout.addWidget(self.chat_log, 1)
-
-        self.input_box = QTextEdit()
-        self.input_box.setObjectName('inputBox')
-        # Note: do NOT set WA_InputMethodEnabled / setInputMethodHints here. Qt
-        # enables IME on QTextEdit by default; setting these explicitly broke
-        # CJK input method activation (e.g. fcitx5) — keep Qt's defaults.
-        self.input_box.setPlaceholderText('Type a message for Monika. Ctrl+Enter to send.')
-        self.input_box.setMaximumHeight(92)
-        self.input_box.installEventFilter(self)
-        right_layout.addWidget(self.input_box)
-
-        button_row = QHBoxLayout()
-        self.send_button = QPushButton('Send')
-        self.spire_button = QPushButton('/spire')
-        self.tts_button = QPushButton('TTS: off')
-        self.stop_tts_button = QPushButton('Stop voice')
-        self.listen_button = QPushButton('Listen')
-        self.data_button = QPushButton('Data')
-        self.settings_button = QPushButton('Settings')
-        self.diagnostics_button = QPushButton('Diagnostics')
-        self.eval_button = QPushButton('Eval')
-        self.pet_button = QPushButton('Pet')
-        self.debug_button = QPushButton('Debug')
-        self.clear_button = QPushButton('Clear')
-        # Tier the buttons: accent primaries, tinted secondaries, quiet ghosts.
-        for button in (self.send_button, self.spire_button):
-            button.setProperty('btnRole', 'primary')
-        for button in (self.tts_button, self.stop_tts_button, self.listen_button):
-            button.setProperty('btnRole', 'secondary')
-        for button in (self.data_button, self.settings_button, self.diagnostics_button,
-                       self.eval_button, self.pet_button, self.debug_button, self.clear_button):
-            button.setProperty('btnRole', 'ghost')
-        self.send_button.clicked.connect(self.send_or_cancel)
-        self.spire_button.clicked.connect(self.send_spire)
-        self.tts_button.clicked.connect(self.toggle_tts)
-        self.stop_tts_button.clicked.connect(self.stop_tts)
-        self.listen_button.clicked.connect(self.listen_once)
-        self.data_button.clicked.connect(self.open_data_manager)
-        self.settings_button.clicked.connect(self.open_settings)
-        self.diagnostics_button.clicked.connect(self.export_diagnostics)
-        self.eval_button.clicked.connect(self.open_eval)
-        self.pet_button.clicked.connect(self.toggle_pet)
-        self.debug_button.clicked.connect(self.toggle_debug_panel)
-        self.clear_button.clicked.connect(self.chat_log.clear)
-        button_row.addWidget(self.send_button)
-        button_row.addWidget(self.spire_button)
-        button_row.addWidget(self.tts_button)
-        button_row.addWidget(self.stop_tts_button)
-        button_row.addWidget(self.listen_button)
-        right_layout.addLayout(button_row)
-
-        button_row2 = QHBoxLayout()
-        button_row2.addWidget(self.data_button)
-        button_row2.addWidget(self.settings_button)
-        button_row2.addWidget(self.diagnostics_button)
-        button_row2.addWidget(self.eval_button)
-        button_row2.addWidget(self.pet_button)
-        button_row2.addWidget(self.debug_button)
-        button_row2.addWidget(self.clear_button)
-        right_layout.addLayout(button_row2)
-
-        self.debug_panel = QPlainTextEdit()
-        self.debug_panel.setObjectName('debugPanel')
-        self.debug_panel.setReadOnly(True)
-        self.debug_panel.setMaximumHeight(150)
-        self.debug_panel.setVisible(False)
-        right_layout.addWidget(self.debug_panel)
-
-        main_layout.addWidget(right_panel, 4)
-        self.setStyleSheet(_build_style_sheet(THEME))
+    def _refresh_avatar_geometry(self):
+        if self.avatar_controller is not None and not self._shutdown_started:
+            self.avatar_controller.set_emotion(self.current_emotion)
 
     def eventFilter(self, watched: QObject, event: Any) -> bool:
-        if watched is self.input_box and event.type() == QEvent.Type.KeyPress:
+        if watched is getattr(self, 'input_box', None) and event.type() == QEvent.Type.KeyPress:
             if event.key() in {Qt.Key.Key_Return, Qt.Key.Key_Enter} and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
                 self.send_chat()
                 return True
@@ -501,7 +376,21 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event: Any) -> None:
         super().resizeEvent(event)
-        self.set_emotion(self.status_label.property('emotion') or 'smile')
+        if hasattr(self, 'avatar_controller'):
+            self._refresh_avatar_geometry()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, 'presentation'):
+            self.presentation.set_visible(self.isVisible() and not self.isMinimized())
+
+    def hideEvent(self, event):
+        self.presentation.set_visible(False)
+        super().hideEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.presentation.set_visible(not self.isMinimized())
 
     def closeEvent(self, event: Any) -> None:
         if self._shutdown_started:
@@ -514,6 +403,9 @@ class MainWindow(QMainWindow):
         if self.pet_link_server:
             self.pet_link_server.close()
         self.dialogue.close()
+        self.presentation.close()
+        self.root_widget.close_effects()
+        self.scene_timer.stop()
         self.speech.close()
         self.idle_timer.stop()
         self.typing_timer.stop()
@@ -534,7 +426,7 @@ class MainWindow(QMainWindow):
         return meta
 
     def add_system_message(self, text: str) -> None:
-        self.chat_log.add_system(text)
+        self.root_widget.notify(redact_secret(str(text)))
 
     def add_user_message(self, text: str) -> None:
         self.chat_log.add_user(text)
@@ -563,6 +455,7 @@ class MainWindow(QMainWindow):
         self.dialogue.accept(event)
 
     def _apply_runtime_event(self, event: dict[str, Any]) -> None:
+        self.presentation.runtime(event)
         turn_id = str(event.get('turn_id') or '')
         kind = str(event.get('kind') or '')
         payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
@@ -592,6 +485,7 @@ class MainWindow(QMainWindow):
             self._stop_avatar_speaking()
 
     def _handle_speech_event(self, event: dict[str, Any]) -> None:
+        self.presentation.speech(event)
         kind = str(event.get('kind') or '')
         payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
         if kind == 'audio.started':
@@ -618,7 +512,7 @@ class MainWindow(QMainWindow):
             # rewritten it (e.g. language enforcement) or cleaned markers, so
             # the authoritative final_text wins when provided.
             body = final_text if final_text is not None else self.streaming_text
-            if body:
+            if body is not None:
                 self._stream_bubble.set_body(body)
             self._stream_bubble.set_meta(self._meta_text(emotion, response_time))
         self.streaming_active = False
@@ -647,7 +541,7 @@ class MainWindow(QMainWindow):
         return self.assets.background_for_mode(mode, dt.datetime.now().hour)
 
     def refresh_background(self) -> None:
-        self.root_widget.set_background(self.background_for_now())
+        self.presentation.check_clock()
 
     def set_emotion(self, emotion: str) -> None:
         normalized = normalize_emotion(emotion)
@@ -676,7 +570,8 @@ class MainWindow(QMainWindow):
         suffix = ''
         if self.avatar_controller is not None and self.avatar_controller.backend != 'png':
             suffix = f' · avatar {self.avatar_controller.status_text()}'
-        self.status_label.setText(f'♥ {self.current_emotion}{suffix}')
+        self.status_label.setText('Here with you' if not suffix else 'Here with you · ' + self.avatar_controller.backend)
+        self.status_label.setToolTip(f'{self.current_emotion}{suffix}')
 
     def _handle_avatar_status(self, _status: str) -> None:
         if not self.typing_timer.isActive():
@@ -715,6 +610,7 @@ class MainWindow(QMainWindow):
     def _apply_speech_settings(self, config: dict[str, Any]) -> None:
         self.speech.configure(config)
         self.tts_enabled = bool(config.get('tts_enabled', False))
+        self.root_widget.set_voice(self.tts_enabled)
         self.tts_button.setText('TTS: on' if self.tts_enabled else 'TTS: off')
         if not self.tts_enabled:
             self.speech.cancel('TTS disabled by settings', quiet=True)
@@ -730,14 +626,19 @@ class MainWindow(QMainWindow):
     def _apply_stt_settings(self, config: dict[str, Any]) -> None:
         self.stt = create_stt(config)
 
-    def _apply_appearance_settings(self, _config: dict[str, Any]) -> None:
-        self.refresh_background()
+    def _apply_appearance_settings(self, config: dict[str, Any]) -> None:
+        self.presentation.configure(config)
+
+    def apply_local_appearance(self, updates: dict) -> None:
+        self.runtime_settings.apply(updates)
+        self.config_save_requested.emit(updates)
 
     def _tick_avatar(self) -> None:
         if self.avatar_controller is not None:
             self.avatar_controller.tick()
 
     def _stop_avatar_speaking(self) -> None:
+        self.presentation.stop_audio()
         if self.avatar_controller is not None:
             self.avatar_controller.set_speaking(False)
             self.avatar_controller.set_mouth_open(0.0)
@@ -768,6 +669,7 @@ class MainWindow(QMainWindow):
     def _request_turn(self, source: str, text: str) -> None:
         turn_id = str(uuid.uuid4())
         self.dialogue.expect(turn_id)
+        self.presentation.expect(turn_id)
         if source == 'spire':
             self.spire_requested.emit(text, turn_id)
         else:
@@ -785,6 +687,7 @@ class MainWindow(QMainWindow):
         self.send_button.setEnabled(False)
         self.send_button.setText('Stopping...')
         self.dialogue.mark_cancel_requested()
+        self.presentation.cancel()
         self.stop_tts()
         self.cancel_requested.emit()
 
@@ -815,6 +718,7 @@ class MainWindow(QMainWindow):
 
     def toggle_tts(self) -> None:
         self.tts_enabled = not self.tts_enabled
+        self.root_widget.set_voice(self.tts_enabled)
         self.tts_button.setText('TTS: on' if self.tts_enabled else 'TTS: off')
         if not self.tts_enabled:
             self.speech.cancel('TTS disabled')
@@ -823,6 +727,7 @@ class MainWindow(QMainWindow):
 
     def stop_tts(self) -> None:
         self.speech.cancel('stopped by user')
+        self.presentation.stop_audio()
         self._stop_avatar_speaking()
 
     def listen_once(self) -> None:
@@ -979,15 +884,12 @@ class MainWindow(QMainWindow):
             self.add_system_message(notice)
         config = payload.get('config')
         if isinstance(config, dict):
-            self.runtime_settings.apply(
-                config,
-                force_avatar=payload.get('action') == 'save_config',
-            )
+            self.runtime_settings.apply(config)
         if payload.get('action') == 'save_config':
             self.add_system_message('Settings applied. New chat requests will use the updated options.')
             if self.settings_dialog is not None:
                 self.settings_dialog.render(self.current_config)
-        if self.data_dialog is not None:
+        if self.data_dialog is not None and 'profile' in payload:
             self.data_dialog.render(payload)
         if payload.get('action') == 'preview_import':
             self.confirm_import_preview(payload)
@@ -1028,6 +930,7 @@ class MainWindow(QMainWindow):
         now = dt.datetime.now()
         self.refresh_background()
         events = status.get('today_events') if isinstance(status.get('today_events'), list) else []
+        self.presentation.set_scene({'date': now.date().isoformat(), 'today_events': events})
         event_names: list[str] = []
         for event in events:
             if isinstance(event, dict):
@@ -1047,6 +950,7 @@ class MainWindow(QMainWindow):
         result_turn_id = str(result.get('turn_id') or '')
         if not self.dialogue.accept_result(result):
             return
+        self.presentation.finish_result(result)
         self.set_busy(False)
         self.last_user_activity = dt.datetime.now()
         if result.get('cancelled'):
@@ -1068,14 +972,12 @@ class MainWindow(QMainWindow):
         self.set_emotion(str(visual_state.get('emotion') or emotion))
         if self.avatar_controller is not None and not result.get('turn_id'):
             self.avatar_controller.play_action(visual_state.get('action'))
-        if result.get('streamed') and self.streaming_active:
+        if self.streaming_active:
             # Replace the live-streamed raw text with the engine's final reply
             # (language-enforced / cleaned), so e.g. a first-turn Chinese stream
             # is shown as the rewritten English result.
             self._finish_streaming_message(emotion, result.get('response_time', ''), final_text=reply_text)
         else:
-            if self.streaming_active:
-                self._finish_streaming_message(emotion, result.get('response_time', ''), final_text=reply_text)
             self.add_monika_message(reply_text, emotion, result.get('response_time', ''))
         if self.pet_window is not None and self.pet_window.isVisible() and reply_text:
             self.pet_window.show_line(reply_text, emotion)
@@ -1087,7 +989,7 @@ class MainWindow(QMainWindow):
             self.speech.begin(fallback_turn)
             self.speech.finish(fallback_turn, reply_text)
         for notice in result.get('mtrigger_notices') or []:
-            self.chat_log.add_notice(str(notice))
+            self.add_system_message(str(notice))
 
     def load_recent_messages_once(self, payload: dict[str, Any]) -> None:
         if getattr(self, '_recent_loaded', False):

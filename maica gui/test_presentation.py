@@ -1,0 +1,392 @@
+"""Rose Atelier regressions using synthetic events and temporary user state only."""
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / 'maica cli'), str(ROOT / 'maica gui')]
+from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QInputMethodEvent
+from PySide6.QtTest import QTest
+from presentation import PresentationController, APPEARANCE_DEFAULTS, scene_events
+from runtime_settings import RuntimeSettingsController
+from assets import AssetManager
+from companion_shell import CompanionShell
+from mfocus import special_events_for_today
+
+APP = QApplication.instance() or QApplication([])
+
+
+class Owner(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        for name in ('listen_once', 'send_or_cancel', 'send_spire', 'toggle_tts', 'stop_tts',
+                     'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
+                     'toggle_pet', 'toggle_debug_panel'):
+            setattr(self, name, Mock())
+        self.shell = CompanionShell(self, AssetManager(ROOT / 'maica gui assets/runtime/manifest.json'))
+        self.setCentralWidget(self.shell)
+        self.setWindowTitle('MAICA Rose Atelier - isolated visual check')
+        self.presentation = PresentationController(self)
+        self.presentation.changed.connect(self.shell.apply_state)
+        self.presentation.configure({})
+        self.shell.stage.avatar_resized.connect(self.refresh_avatar)
+
+    def refresh_avatar(self):
+        label = self.shell.avatar_label
+        label.setPixmap(self.shell.stage.assets.compose_avatar('smile').scaled(
+            label.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+
+    def apply_local_appearance(self, updates):
+        self.presentation.configure({**self.presentation.config, **updates})
+
+    def avatar_status_text(self):
+        return 'png'
+
+
+class PresentationTests(unittest.TestCase):
+    def setUp(self):
+        self.now = dt.datetime(2030, 9, 22, 17, 59)
+        self.t = 100.0
+        self.controller = PresentationController(now=lambda: self.now, monotonic=lambda: self.t)
+        self.states = []
+        self.controller.changed.connect(self.states.append)
+
+    def runtime(self, turn, sequence, kind, **payload):
+        self.controller.runtime(dict(turn_id=turn, sequence=sequence, kind=kind, payload=payload))
+
+    def speech(self, turn, kind, **payload):
+        self.controller.speech(dict(kind=kind, payload=dict(turn_id=turn, **payload)))
+
+    def test_late_cancelled_events_and_second_turn(self):
+        c = self.controller
+        c.expect('one')
+        self.runtime('one', 1, 'turn.started')
+        self.runtime('one', 2, 'emotion.changed', emotion='shy')
+        self.assertGreater(c.spark_until, 100)
+        self.runtime('one', 3, 'emotion.changed', emotion='shy')
+        self.assertEqual(c.spark_until, 101.8)
+        c.cancel()
+        self.speech('one', 'speech.started')
+        self.speech('one', 'audio.started')
+        self.assertFalse(c.speaking)
+        c.expect('two')
+        self.runtime('one', 9, 'emotion.changed', emotion='shy')
+        self.assertEqual(c.spark_until, 0)
+        self.runtime('two', 1, 'emotion.changed', emotion='shy')
+        self.assertEqual(c.spark_until, 0)  # Cooldown also spans turns.
+        self.runtime('two', 2, 'turn.failed')
+        self.runtime('two', 3, 'emotion.changed', emotion='shy')
+        self.assertFalse(c.thinking)
+
+    def test_audio_requires_current_session_and_real_start(self):
+        c = self.controller
+        c.expect('one')
+        self.speech('one', 'speech.started')
+        self.speech('one', 'audio.amplitude', value=.8)
+        self.assertEqual(c.amplitude, 0)
+        self.speech('one', 'audio.started')
+        self.speech('one', 'audio.amplitude', value=.8)
+        self.assertEqual(c.amplitude, .8)
+        self.runtime('one', 1, 'turn.finished')
+        self.speech('one', 'audio.amplitude', value=.4)
+        self.assertEqual(c.amplitude, .4)  # Speech may outlive the API turn.
+        self.speech('one', 'speech.failed')
+        self.speech('one', 'audio.started')
+        self.assertFalse(c.speaking)
+        c.expect('two')
+        self.speech('one', 'audio.started')
+        self.assertFalse(c.speaking)
+
+    def test_existing_events_priority_and_no_invented_anniversary(self):
+        today = self.now.date()
+        events = special_events_for_today({'birthday': '2000-09-22'}, {}, today)
+        snapshot = {'date': today.isoformat(), 'today_events': events + [{'id': 'custom', 'name': 'A custom day'}]}
+        self.controller.set_scene(snapshot)
+        ordered = self.states[-1]['events']
+        self.assertEqual([e['name'] for e in ordered], ['Your Birthday', "Monika's Birthday", 'A custom day'])
+        self.assertEqual(scene_events({}, today), [])
+        self.assertEqual(scene_events(snapshot, today + dt.timedelta(days=1)), [])
+
+    def test_cross_day_once_and_day_night_boundary(self):
+        c = self.controller
+        requested = []
+        c.scene_requested.connect(lambda: requested.append(True))
+        c.check_clock()
+        self.assertEqual(self.states[-1]['background'], 'day')
+        self.now += dt.timedelta(minutes=1)
+        c.check_clock()
+        self.assertEqual(self.states[-1]['background'], 'night')
+        self.now += dt.timedelta(days=1)
+        for _ in range(3):
+            c.check_clock()
+        self.assertEqual(len(requested), 1)
+
+    def test_reduced_off_hidden_and_closed(self):
+        c = self.controller
+        c.expect('one')
+        self.runtime('one', 1, 'emotion.changed', emotion='shy')
+        for level in ('reduced', 'off'):
+            c.configure({'gui_motion_level': level})
+            self.assertEqual(c.spark_until, 0)
+        c.set_visible(False)
+        self.assertFalse(self.states[-1]['visible'])
+        c.close()
+        count = len(self.states)
+        c.check_clock()
+        self.speech('one', 'audio.started')
+        self.assertEqual(len(self.states), count)
+
+    def test_settings_do_not_reconfigure_engine_audio_or_avatar(self):
+        routing = RuntimeSettingsController()
+        avatar, speech, stt = Mock(), Mock(), Mock()
+        routing.avatar_changed.connect(avatar)
+        routing.speech_changed.connect(speech)
+        routing.stt_changed.connect(stt)
+        appearance = Mock()
+        routing.appearance_changed.connect(appearance)
+        routing.apply(APPEARANCE_DEFAULTS)
+        routing.apply({'gui_visual_theme': 'classic', 'gui_motion_level': 'off'})
+        self.assertEqual(appearance.call_count, 2)
+        avatar.assert_not_called()
+        speech.assert_not_called()
+        stt.assert_not_called()
+
+    def test_worker_failure_without_runtime_terminal_stops_thinking(self):
+        self.controller.expect('worker-failed')
+        self.controller.finish_result({'turn_id': 'worker-failed', 'ok': False})
+        self.assertFalse(self.controller.thinking)
+        self.assertTrue(self.controller.terminal)
+
+
+class LayoutTests(unittest.TestCase):
+    def setUp(self):
+        self.window = Owner()
+        self.window.resize(1280, 800)
+        self.window.show()
+        QTest.qWait(50)
+
+    def tearDown(self):
+        self.window.shell.close_effects()
+        self.window.close()
+        self.window.deleteLater()
+        APP.processEvents()
+
+    def test_layout_preserves_single_input_history_draft_and_scroll(self):
+        shell = self.window.shell
+        shell.input_box.setPlainText('Unsent draft / 尚未发送')
+        for i in range(25):
+            shell.chat_log.add_monika(f'Synthetic reply {i}. ' * 8)
+        shell.history_open = True
+        shell._layout_history()
+        QTest.qWait(50)
+        bar = shell.chat_log.verticalScrollBar()
+        bar.setValue(20)
+        shell.chat_log._scroll_to_bottom()
+        self.assertEqual(bar.value(), 20)
+        count = len(shell.chat_log._bubbles)
+        for width, height in ((980, 640), (1280, 800), (1920, 1080)):
+            self.window.resize(width, height)
+            for mode in ('split', 'stage'):
+                self.window.apply_local_appearance({'gui_layout_mode': mode, 'gui_motion_level': 'off'})
+                QTest.qWait(20)
+                self.assertEqual(shell.input_box.toPlainText(), 'Unsent draft / 尚未发送')
+                self.assertEqual(len(shell.chat_log._bubbles), count)
+                for button in (shell.send_button, shell.listen_button, shell.history_button):
+                    self.assertGreaterEqual(button.width(), button.fontMetrics().horizontalAdvance(button.text()) + 16)
+                self.assertGreater(shell.input_box.width(), 300)
+                if width < 1100 and mode == 'split':
+                    self.assertFalse(shell.stage.isVisible())
+        self.assertIs(self.window.centralWidget(), shell)
+
+    def test_stream_final_body_and_ime_commit(self):
+        shell = self.window.shell
+        bubble = shell.chat_log.start_stream()
+        bubble.set_body('Raw draft')
+        bubble.set_body('最终中文正文。' * 90)
+        QTest.qWait(30)
+        self.assertEqual(shell.reply.toPlainText(), '最终中文正文。' * 90)
+        self.assertGreater(shell.reply.verticalScrollBar().maximum(), 0)
+        shell.input_box.setFocus()
+        event = QInputMethodEvent()
+        event.setCommitString('你好，莫妮卡')
+        APP.sendEvent(shell.input_box, event)
+        self.assertEqual(shell.input_box.toPlainText(), '你好，莫妮卡')
+        shell.chat_log.clear()
+        self.assertEqual(shell.reply.toPlainText(), '')
+
+    def test_cache_and_hidden_animation_cleanup(self):
+        c, stage = self.window.presentation, self.window.shell.stage
+        c.expect('thinking')
+        QTest.qWait(70)
+        self.assertTrue(stage.timer.isActive())
+        before = stage.cache_builds
+        for _ in range(10):
+            stage.grab()
+        self.assertEqual(before, stage.cache_builds)
+        c.set_visible(False)
+        self.assertFalse(stage.timer.isActive())
+        self.window.shell.close_effects()
+        self.assertEqual(len(self.window.shell.chat_log._animations), 0)
+
+    def test_notification_is_not_a_chat_message(self):
+        shell = self.window.shell
+        shell.notify('TTS failed: synthetic test error')
+        self.assertEqual(len(shell.chat_log._bubbles), 0)
+        self.assertIn('!', shell.notifications_button.text())
+        self.assertEqual(shell.notice_label.toolTip(), 'TTS failed: synthetic test error')
+
+    def test_all_holiday_decorations_and_disabled_mode(self):
+        c = self.window.presentation
+        for day in ('01-01', '02-14', '09-22', '10-31', '12-25', '12-31'):
+            date = dt.date.fromisoformat('2030-' + day)
+            c.now = lambda day=date: dt.datetime.combine(day, dt.time(12))
+            c.set_scene({'date': date.isoformat(), 'today_events': special_events_for_today({}, {}, date)})
+            self.assertEqual(len(self.window.shell.stage.state['events']), 1)
+            self.window.shell.stage.grab()
+        c.configure({'gui_seasonal_decor_enabled': False})
+        self.assertEqual(self.window.shell.stage.state['events'], [])
+
+    def test_settings_fields_roundtrip(self):
+        from settings_dialog import SettingsDialog
+        from config_defaults import DEFAULT_CONFIG
+        from PySide6.QtCore import Signal
+        from PySide6.QtWidgets import QWidget
+        class SettingsOwner(QWidget):
+            config_save_requested = Signal(dict)
+        owner = SettingsOwner()
+        owner.current_config = dict(DEFAULT_CONFIG)
+        dialog = SettingsDialog(owner)
+        results = []
+        owner.config_save_requested.connect(results.append)
+        custom = {'gui_layout_mode': 'split', 'gui_visual_theme': 'classic',
+                  'gui_motion_level': 'off', 'gui_seasonal_decor_enabled': False,
+                  'gui_romantic_effects_enabled': False, 'gui_background_mode': 'rain'}
+        dialog.render({**DEFAULT_CONFIG, **custom})
+        dialog.save()
+        for key, value in custom.items():
+            self.assertEqual(results[-1][key], value)
+        dialog.close()
+        owner.deleteLater()
+
+
+class WorkerAppearanceTests(unittest.TestCase):
+    def test_appearance_can_save_during_turn_without_services_or_data_scan(self):
+        from engine_worker import GuiEngineWorker
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'config.json'
+            worker = GuiEngineWorker(app_dir=temporary)
+            worker.engine = SimpleNamespace(config=dict(APPEARANCE_DEFAULTS), config_path=path)
+            worker._active_thread = Mock()
+            worker._active_thread.is_alive.return_value = True
+            worker._data_snapshot = Mock(side_effect=AssertionError('No database scan'))
+            worker._sync_embedding_service = Mock(side_effect=AssertionError('No service restart'))
+            results = []
+            worker.data_ready.connect(results.append)
+            worker.save_config({'gui_visual_theme': 'classic'})
+            self.assertTrue(results[-1]['ok'])
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['gui_visual_theme'], 'classic')
+            worker.engine = None
+
+
+class MainWindowTests(unittest.TestCase):
+    @staticmethod
+    def wait_until(predicate, timeout=8):
+        deadline = time.monotonic() + timeout
+        while not predicate() and time.monotonic() < deadline:
+            QTest.qWait(20)
+        if not predicate():
+            raise AssertionError('Qt operation did not complete')
+
+    def test_real_window_two_synthetic_turns_and_settings(self):
+        from config_defaults import DEFAULT_CONFIG
+        from gui_app import MainWindow
+        class Client:
+            def chat_with_usage(self, messages, overrides=None):
+                return {'content': '[gentle] A complete synthetic reply.', 'usage': {}, 'complete': True}
+        with tempfile.TemporaryDirectory(prefix='maica-rose-window-') as temporary:
+            base = Path(temporary)
+            config = dict(DEFAULT_CONFIG, api_key_required=False, api_key='', jsonl_logs_enabled=False,
+                          auto_backup_enabled=False, embedding_enabled=False, memory_embedding_enabled=False,
+                          embedding_service_enabled=False, style_enabled=False, example_bank_enabled=False,
+                          auto_memory_summary_enabled=False, metadata_extract_enabled=False,
+                          tts_enabled=False, tts_provider='off', stt_provider='off', avatar_backend='png',
+                          gui_startup_greeting_enabled=False, gui_idle_spire_enabled=False,
+                          agent_tools_enabled=False, file_tools_enabled=False, streaming_enabled=False,
+                          language='en', mfocus_mode='rule', mtrigger_mode='rule', special_events=[])
+            path = base / 'config.json'
+            path.write_text(json.dumps(config), encoding='utf-8')
+            with patch('urllib.request.urlopen', side_effect=AssertionError('No network during GUI tests')):
+                window = MainWindow(path, base / 'test.db', safe_test_mode=True)
+                initialized = []
+                window.worker.ready.connect(initialized.append)
+                window.show()
+                try:
+                    self.wait_until(lambda: bool(initialized) and getattr(window, '_recent_loaded', False))
+                    self.assertTrue(initialized[0]['ok'])
+                    window.worker.engine.client = Client()
+                    window.speech.configure = Mock(side_effect=AssertionError('Appearance restarted speech'))
+                    window.avatar_controller.configure = Mock(side_effect=AssertionError('Appearance restarted avatar'))
+                    for n in range(2):
+                        window.input_box.setPlainText('Hello')
+                        window.send_chat()
+                        self.wait_until(lambda: window.input_box.isEnabled())
+                        self.assertIn('synthetic reply', window.root_widget.reply.toPlainText())
+                    self.assertEqual(len(window.worker.engine.store.recent_messages()), 4)
+                    window.config_save_requested.emit({'gui_motion_level': 'off', 'gui_visual_theme': 'classic'})
+                    self.wait_until(lambda: window.current_config.get('gui_visual_theme') == 'classic')
+                    self.assertEqual(window.presentation.config['gui_motion_level'], 'off')
+                    self.assertEqual(len(window.chat_log._bubbles), 4)
+                    self.assertGreater(window.avatar_label.pixmap().width(), 300)
+                finally:
+                    window.close()
+                    self.wait_until(lambda: not window.thread.isRunning())
+                    window.deleteLater()
+                    APP.processEvents()
+
+
+def screenshots(directory):
+    """Actual widgets with fictional dialogue, not a separate static mockup."""
+    destination = Path(directory)
+    destination.mkdir(parents=True, exist_ok=True)
+    window = Owner()
+    window.resize(1280, 800)
+    window.show()
+    shell = window.shell
+    shell.chat_log.add_user('I finally have a little time to slow down.')
+    shell.chat_log.add_monika('Then stay a little. I was just watching the light move across the room.\nHow was your afternoon?', 'gentle · synthetic test')
+    shell.input_box.setPlainText('I missed this little corner of ours.')
+    for mode in ('day', 'night', 'rain'):
+        window.apply_local_appearance({'gui_background_mode': mode, 'gui_motion_level': 'off'})
+        QTest.qWait(100)
+        window.grab().save(str(destination / f'{mode}-1280.png'))
+    window.presentation.now = lambda: dt.datetime(2030, 9, 22, 12)
+    events = special_events_for_today({'birthday': '2000-09-22'}, {}, dt.date(2030, 9, 22))
+    window.presentation.set_scene({'date': '2030-09-22', 'today_events': events})
+    shell.history_open = True
+    window.apply_local_appearance({'gui_background_mode': 'day'})
+    QTest.qWait(100)
+    window.grab().save(str(destination / 'birthday-history-1280.png'))
+    shell.history_open = False
+    for width, height in ((980, 640), (1920, 1080)):
+        window.resize(width, height)
+        QTest.qWait(100)
+        window.grab().save(str(destination / f'stage-{width}.png'))
+    window.shell.close_effects()
+    window.close()
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--screenshots':
+        screenshots(sys.argv[2])
+    else:
+        unittest.main()

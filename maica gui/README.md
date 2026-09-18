@@ -1,4 +1,32 @@
-# MAICA GUI v0.13.6
+# MAICA GUI v0.14.0
+
+## Rose Atelier
+
+The default **Stage** layout centers Monika with a scrollable recent-reply card.
+**History** reveals the same conversation on the right; narrow windows give it an
+independent panel. **Menu > Toggle Stage / Split** keeps the full history open.
+Drafts, chat state, voice and avatar are not recreated by a layout switch.
+
+**Menu > Settings > Presence & GUI > Apply** controls the layout, theme, background,
+motion and romantic/seasonal decoration. Appearance-only changes apply even during
+a turn without restarting services. Other settings retain their existing turn
+boundaries. **Classic + Split + Off** is the quiet classroom fallback.
+
+**Voice** combines its session toggle and Stop playback. **Let's talk** is `/spire`.
+Data, settings, evaluation, pet, diagnostics, debug and clear-display controls live
+in **Menu**. Clearing the display does not clear persistent data. **Notifications**
+contains technical messages and errors; **Details** includes timing, relationship
+state and today's event cards. It is still possible to select/copy long replies.
+
+Motion levels: Subtle uses short fades, panel movement and bounded light accents;
+Reduced keeps only short fades; Off disables new decorative animation. None disables
+real avatar mouth movement. Only actual playback amplitude lights the voice halo.
+Rain is manually selected; the UI does not introduce a weather API.
+
+Room art and provenance are in `maica gui assets/runtime/rose_atelier/`. Existing
+MAS character layers, Classic assets, VTS, embedded Live2D and the pet are retained.
+PNG does not launch WebEngine. No private data, new permissions or schema migration
+is part of this update. See `ROSE_ATELIER_VALIDATION.md` for tests and device limits.
 
 ## Language, settings and pet (v0.13.6)
 Retrieved memory, facts, summaries and event text share one translation batch.

@@ -48,6 +48,11 @@ REQUIRED_RUNTIME_SUFFIXES = {
     'maica cli/data/dialogue_examples_zh.jsonl',
     'maica cli/version.py',
     'maica gui/package_manifest.json',
+    'maica gui assets/runtime/rose_atelier/room-day.png',
+    'maica gui assets/runtime/rose_atelier/room-night.png',
+    'maica gui assets/runtime/rose_atelier/room-rain.png',
+    'maica gui assets/runtime/rose_atelier/birthday-roses.png',
+    'maica gui assets/runtime/rose_atelier/PROVENANCE.md',
 }
 
 # Reviewed public style data, not a wildcard exception for arbitrary databases.
