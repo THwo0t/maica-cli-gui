@@ -2,7 +2,9 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current visual integration preview: **v0.14.0 - Rose Atelier**. See
+Current preview: **v0.14.1 - Image messages**. See
+[`RELEASE_NOTES_v0.14.1.md`](maica%20gui/RELEASE_NOTES_v0.14.1.md) for explicit
+image uploads through the configured vision-capable chat API. See
 [`RELEASE_NOTES_v0.14.0.md`](maica%20gui/RELEASE_NOTES_v0.14.0.md) and
 [`ROSE_ATELIER_VALIDATION.md`](maica%20gui/ROSE_ATELIER_VALIDATION.md) for the new
 character-first interface and its validation boundaries. See
@@ -17,6 +19,7 @@ provided by the user and are never bundled with a Release.
 ## Current Features
 
 - OpenAI-compatible chat backend.
+- Local image attachments with removable previews and DeepSeek Flash native vision.
 - MAICA/MAS-style context planning, memory, profile, affection, facts, and events.
 - Independent PySide6 GUI with live streaming display for compatible APIs.
 - Layered PNG, VTube Studio, and embedded Cubism 4 avatar backends.

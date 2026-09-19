@@ -48,6 +48,8 @@ def cjk_ratio(text: str) -> float:
 def redact_secret(text: str, *secrets: str) -> str:
     """Remove API keys and bearer tokens before text reaches UI/log output."""
     out = str(text or '')
+    # Providers may echo rejected multimodal requests in their error responses.
+    out = re.sub(r'data:image/[^;,\s]+;base64,[A-Za-z0-9+/=]+', '[image data redacted]', out, flags=re.I)
     for secret in secrets:
         secret = str(secret or '').strip()
         if secret:

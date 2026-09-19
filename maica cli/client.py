@@ -12,6 +12,7 @@ import urllib.request
 from typing import Any, Iterator
 
 from text_utils import redact_secret
+from image_attachments import MAX_REQUEST_BYTES
 
 
 class IncompleteResponse(RuntimeError):
@@ -50,7 +51,7 @@ class OpenAICompatibleClient:
             return api_base
         return api_base + "/chat/completions"
 
-    def _body(self, messages: list[dict[str, str]], overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _body(self, messages: list[dict[str, Any]], overrides: dict[str, Any] | None = None) -> dict[str, Any]:
         body = {
             "model": self.config.get("model"),
             "messages": messages,
@@ -74,10 +75,42 @@ class OpenAICompatibleClient:
             headers["Authorization"] = "Bearer " + api_key
         return headers
 
+    @staticmethod
+    def _encode_body(body: dict[str, Any]) -> bytes:
+        payload = json.dumps(body, ensure_ascii=False).encode('utf-8')
+        if len(payload) > MAX_REQUEST_BYTES:
+            raise ValueError('Request exceeds 48 MiB. Remove an image or shorten the message.')
+        return payload
+
+    def _http_error(self, exc, body):
+        has_images = any(isinstance(message.get('content'), list) and any(
+            part.get('type') in {'image_url', 'file'} for part in message['content'] if isinstance(part, dict))
+            for message in body.get('messages', []))
+        try:
+            if has_images:
+                # Error bodies can echo image bytes, even without a data-URL prefix.
+                # No server-supplied body from an image request enters UI or logs.
+                if exc.code in {401, 403}:
+                    detail = 'Image request authorization failed. Check the chat provider API key and permissions.'
+                elif exc.code == 413:
+                    detail = 'Image request is too large for the provider. Try fewer or smaller images.'
+                elif exc.code == 429:
+                    detail = 'Image request rate or quota limit reached. Please try again later.'
+                else:
+                    detail = ('Image request failed. Check that the selected chat model supports images '
+                              'and that the provider is available. Images were not saved; reattach to retry.')
+            else:
+                detail = exc.read().decode('utf-8', 'replace')
+                api_key = os.environ.get('MAICA_CLI_API_KEY') or str(self.config.get('api_key') or '')
+                detail = redact_secret(detail, api_key)
+        finally:
+            exc.close()
+        return RuntimeError(f'HTTP {exc.code}: {detail}')
+
     def _request(self, body: dict[str, Any]) -> dict[str, Any]:
         request = urllib.request.Request(
             self.endpoint(),
-            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            data=self._encode_body(body),
             headers=self._headers(),
             method="POST",
         )
@@ -101,9 +134,7 @@ class OpenAICompatibleClient:
                             self.cancel_token.remove_cancel_callback(close_response)
             except urllib.error.HTTPError as exc:
                 # A real API response (4xx/5xx); do not retry — surface it.
-                detail = exc.read().decode("utf-8", "replace")
-                exc.close()
-                raise RuntimeError(f"HTTP {exc.code}: {redact_secret(detail, api_key)}") from exc
+                raise self._http_error(exc, body) from None
             except Exception as exc:
                 # Transient: SSL EOF, IncompleteRead, timeout, connection reset.
                 self._check_cancelled()
@@ -112,7 +143,7 @@ class OpenAICompatibleClient:
                     time.sleep(0.8 * (attempt + 1))
         raise RuntimeError(redact_secret(f"network error after {attempts} attempts: {last_exc}", api_key))
 
-    def chat_with_usage(self, messages: list[dict[str, str]], overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+    def chat_with_usage(self, messages: list[dict[str, Any]], overrides: dict[str, Any] | None = None) -> dict[str, Any]:
         body = self._body(messages, overrides)
         payload = self._request(body)
         choice = (payload.get('choices') or [{}])[0]
@@ -153,17 +184,17 @@ class OpenAICompatibleClient:
             'finish_reason': choice['finish_reason'],
         }
 
-    def chat(self, messages: list[dict[str, str]], overrides: dict[str, Any] | None = None) -> str:
+    def chat(self, messages: list[dict[str, Any]], overrides: dict[str, Any] | None = None) -> str:
         return str(self.chat_with_usage(messages, overrides).get("content") or "")
 
-    def chat_stream(self, messages: list[dict[str, str]], overrides: dict[str, Any] | None = None) -> Iterator[str]:
+    def chat_stream(self, messages: list[dict[str, Any]], overrides: dict[str, Any] | None = None) -> Iterator[str]:
         self.last_stream_status = {'complete': False, 'finish_reason': None, 'usage': {}}
         saw_done = False
         body = self._body(messages, overrides)
         body["stream"] = True
         request = urllib.request.Request(
             self.endpoint(),
-            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            data=self._encode_body(body),
             headers=self._headers(),
             method="POST",
         )
@@ -208,10 +239,7 @@ class OpenAICompatibleClient:
                     if self.cancel_token is not None:
                         self.cancel_token.remove_cancel_callback(close_response)
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", "replace")
-            exc.close()
-            api_key = os.environ.get("MAICA_CLI_API_KEY") or str(self.config.get("api_key") or "")
-            raise RuntimeError(f"HTTP {exc.code}: {redact_secret(detail, api_key)}") from exc
+            raise self._http_error(exc, body) from None
         except Exception:
             self._check_cancelled()
             raise

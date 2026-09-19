@@ -73,6 +73,7 @@ from avatar_mapping_dialog import AvatarMappingDialog  # noqa: E402
 from diagnostics import collect_report  # noqa: E402
 from dialogue_controller import DialogueEventController  # noqa: E402
 from engine_worker import GuiEngineWorker  # noqa: E402
+from image_attachments import image_user_text
 from version import VERSION as APP_VERSION
 from import_preview_dialog import ImportPreviewDialog
 from live2d_model import Live2DModelError, import_live2d_zip, validate_live2d_model  # noqa: E402
@@ -210,6 +211,7 @@ class EvalDialog(QDialog):
 
 class MainWindow(QMainWindow):
     chat_requested = Signal(str, str)
+    image_chat_requested = Signal(str, str, object)
     spire_requested = Signal(str, str)
     cancel_requested = Signal()
     shutdown_requested = Signal()
@@ -332,6 +334,7 @@ class MainWindow(QMainWindow):
         self.scene_snapshot_requested.connect(self.worker.scene_snapshot)
         self.worker.pet_action.connect(self._apply_pet_action)
         self.chat_requested.connect(self.worker.chat)
+        self.image_chat_requested.connect(self.worker.chat_with_images)
         self.spire_requested.connect(self.worker.spire)
         self.cancel_requested.connect(self.worker.cancel_active)
         self.shutdown_requested.connect(self.worker.shutdown)
@@ -358,10 +361,11 @@ class MainWindow(QMainWindow):
             'avatar_label', 'avatar_stack', 'status_label', 'context_label', 'chat_log',
             'input_box', 'send_button', 'spire_button', 'tts_button', 'stop_tts_button',
             'listen_button', 'data_button', 'settings_button', 'diagnostics_button',
-            'eval_button', 'pet_button', 'debug_button', 'clear_button', 'debug_panel',
+            'eval_button', 'pet_button', 'debug_button', 'clear_button', 'debug_panel', 'image_composer',
         ):
             setattr(self, name, getattr(self.root_widget, name))
         self.root_widget.stage.avatar_resized.connect(self._refresh_avatar_geometry)
+        self.image_composer.changed.connect(self._attachments_changed)
 
     def _refresh_avatar_geometry(self):
         if self.avatar_controller is not None and not self._shutdown_started:
@@ -400,6 +404,7 @@ class MainWindow(QMainWindow):
                 event.accept()
             return
         self._shutdown_started = True
+        self.image_composer.shutdown()
         if self.pet_link_server:
             self.pet_link_server.close()
         self.dialogue.close()
@@ -524,6 +529,9 @@ class MainWindow(QMainWindow):
         self.send_button.setText('Stop' if busy else 'Send')
         self.spire_button.setEnabled(not busy)
         self.input_box.setEnabled(not busy)
+        self.image_composer.set_busy(busy)
+        if not busy:
+            self._attachments_changed()
         if busy:
             self.set_emotion('thinking')
             self.typing_phase = 0
@@ -655,23 +663,37 @@ class MainWindow(QMainWindow):
             'action': action,
         }
 
-    def send_chat(self) -> None:
-        text = self.input_box.toPlainText().strip()
-        if not text:
+    def _attachments_changed(self):
+        if self._shutdown_started:
             return
+        self.last_user_activity = dt.datetime.now()
+        if self.input_box.isEnabled():
+            self.send_button.setEnabled(not self.image_composer.loading)
+            self.spire_button.setEnabled(not self.image_composer.loading and not self.image_composer.images)
+
+    def send_chat(self) -> None:
+        if not self.input_box.isEnabled() or self.image_composer.loading:
+            return
+        text = self.input_box.toPlainText().strip()
+        if not text and not self.image_composer.images:
+            return
+        images = self.image_composer.take()
         self.last_user_activity = dt.datetime.now()
         self.idle_spire_sent = False
         self.input_box.clear()
-        self.add_user_message(text)
+        displayed = image_user_text(text, len(images), str(self.current_config.get('language', 'en')))
+        self.chat_log.add_user(displayed, images=images)
         self.set_busy(True)
-        self._request_turn('chat', text)
+        self._request_turn('chat', text, images=images)
 
-    def _request_turn(self, source: str, text: str) -> None:
+    def _request_turn(self, source: str, text: str, images=()) -> None:
         turn_id = str(uuid.uuid4())
         self.dialogue.expect(turn_id)
         self.presentation.expect(turn_id)
         if source == 'spire':
             self.spire_requested.emit(text, turn_id)
+        elif images:
+            self.image_chat_requested.emit(text, turn_id, images)
         else:
             self.chat_requested.emit(text, turn_id)
 
@@ -692,6 +714,9 @@ class MainWindow(QMainWindow):
         self.cancel_requested.emit()
 
     def send_spire(self) -> None:
+        if self.image_composer.images or self.image_composer.loading:
+            self.add_system_message('Use Send to discuss attached images, or clear them before starting a topic.')
+            return
         hint = self.input_box.toPlainText().strip()
         self.last_user_activity = dt.datetime.now()
         self.idle_spire_sent = False
@@ -1041,7 +1066,8 @@ class MainWindow(QMainWindow):
     def check_idle_spire(self) -> None:
         if not self.current_config.get('gui_idle_spire_enabled', False):
             return
-        if self.idle_spire_sent or not self.input_box.isEnabled() or self.input_box.toPlainText().strip():
+        if (self.idle_spire_sent or not self.input_box.isEnabled() or self.input_box.toPlainText().strip()
+                or self.image_composer.images or self.image_composer.loading):
             return
         minutes = int(self.current_config.get('gui_idle_spire_minutes') or 12)
         if (dt.datetime.now() - self.last_user_activity).total_seconds() >= minutes * 60:

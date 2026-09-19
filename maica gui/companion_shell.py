@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 from chat_widgets import ChatLog
 from stage_widget import StageWidget
+from image_composer import ImageComposer
 
 
 class CompanionShell(QWidget):
@@ -102,6 +103,9 @@ class CompanionShell(QWidget):
         self.chat_log.cleared.connect(self._cleared)
         self.stage.avatar_resized.connect(self._place_latest)
 
+        self.image_composer = ImageComposer(self)
+        self.image_composer.error.connect(self.notify)
+        layout.addWidget(self.image_composer)
         composer = QHBoxLayout()
         composer.setSpacing(8)
         self.input_box = QTextEdit()

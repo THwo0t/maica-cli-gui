@@ -1,4 +1,36 @@
-# MAICA GUI v0.14.0
+# MAICA GUI v0.14.1
+
+## Image messages
+
+Choose **Image**, review/remove the local thumbnails, then press **Send**. You may
+send pictures with a question or send pictures alone. Selection does not upload
+anything; Send transmits the prepared images to the configured **chat** provider.
+The current DeepSeek vision model is `deepseek-flash` (V4.1 Flash). Existing
+OpenAI-compatible vision providers can use the same `image_url` content format.
+No separate vision provider, screen-capture permission, or Files API upload is
+required. On image turns, tool calls also use the chat provider rather than the
+auxiliary agent provider. Normal text-only turns are unchanged.
+
+- Up to four JPEG/PNG/GIF/WebP images per message; actual contents are checked.
+- Each source is limited to 10 MiB, 8192 pixels per side and 24 megapixels.
+- Local preparation runs in a background thread. Images are oriented, reduced to
+  at most 2048 pixels per side, and encoded as JPEG with EXIF/text metadata removed.
+  Transparency becomes white; animated images use only their first frame.
+- Only the current turn receives image bytes. Small history thumbnails last for
+  this window only. Database/history exports keep text and an attachment-count
+  marker, not originals, paths, filenames or Base64. Model replies and any normal
+  conversation memories derived from them still follow existing storage settings.
+- For a later follow-up that needs to inspect the original picture, attach it
+  again. Failed/cancelled requests require reattaching; they do not silently retry
+  as text-only or claim the image was seen.
+- Image requests retain streaming, cancellation, reply-language rules and the
+  existing tool sandbox. Selecting a file does not add it to the tool allowlist.
+- Images leave the computer when sent. Only send pictures you are comfortable
+  sharing with your configured API provider; its retention policy still applies.
+
+Protocol reference: [DeepSeek Vision](https://api-docs.deepseek.com/guides/vision/).
+The implementation uses inline Base64 with `POST /chat/completions` (also works
+with a `/v1` base URL), rather than creating persistent remote Files API objects.
 
 ## Rose Atelier
 

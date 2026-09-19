@@ -276,6 +276,10 @@ class GuiEngineWorker(QObject):
     def chat(self, text: str, turn_id: str = '') -> None:
         self._start_request('chat', text, turn_id)
 
+    @Slot(str, str, object)
+    def chat_with_images(self, text: str, turn_id: str, images: object) -> None:
+        self._start_request('chat', text, turn_id, images=images)
+
     @Slot(str, str)
     def spire(self, hint: str, turn_id: str = '') -> None:
         self._start_request('spire', hint, turn_id)
@@ -365,7 +369,7 @@ class GuiEngineWorker(QObject):
     def save_config(self, updates: dict) -> None:
         self._run_data_action('save_config', updates=updates)
 
-    def _start_request(self, mode: str, text: str, turn_id: str = '') -> None:
+    def _start_request(self, mode: str, text: str, turn_id: str = '', images: object = ()) -> None:
         if self._closing:
             return
         with self._request_lock:
@@ -386,7 +390,7 @@ class GuiEngineWorker(QObject):
             turn_id = turn_id or str(uuid.uuid4())
             request_thread = threading.Thread(
                 target=self._run_request,
-                args=(mode, text, token, turn_id),
+                args=(mode, text, token, turn_id, images),
                 daemon=True,
                 name=f'maica-{mode}-{turn_id[:8]}',
             )
@@ -399,7 +403,7 @@ class GuiEngineWorker(QObject):
         with self._request_lock:
             return not self._closing and self._active_turn_id == turn_id
 
-    def _run_request(self, mode: str, text: str, token: CancellationToken, turn_id: str) -> None:
+    def _run_request(self, mode: str, text: str, token: CancellationToken, turn_id: str, images: object = ()) -> None:
         try:
             if self.engine is None:
                 self._ensure_engine()
@@ -427,11 +431,13 @@ class GuiEngineWorker(QObject):
                     turn_id=turn_id,
                 )
             else:
+                attachment_options = {'images': images} if images else {}
                 result = self.engine.chat(
                     text,
                     event_callback=on_runtime_event,
                     cancel_token=token,
                     turn_id=turn_id,
+                    **attachment_options,
                 )
             if stream_started:
                 result['streamed'] = True

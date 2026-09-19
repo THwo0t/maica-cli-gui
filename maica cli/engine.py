@@ -20,6 +20,7 @@ from example_bank import replace_player_placeholder, replace_player_word
 from embedding_index import build_memory_vector_index
 from embedding_service_client import build_service_memory_index
 from mfocus import build_messages, build_spire_messages
+from image_attachments import ImageAttachment, attach_to_messages, image_user_text, validate_images
 from mfocus import special_events_for_today
 from mtrigger import apply_mtrigger
 from persona import relationship_stage
@@ -358,11 +359,12 @@ class MaicaEngine:
         self,
         messages: list[dict[str, Any]],
         runtime: TurnRuntime | None = None,
+        client_override: Any | None = None,
     ) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
         """Run a bounded tool-using loop and return (final_text, usage, trace)."""
         registry = self._tool_registry()
         tools = [entry["schema"] for entry in registry.values()]
-        client = self._resolve_agent_client()
+        client = client_override if client_override is not None else self._resolve_agent_client()
         if runtime is not None:
             self._bind_cancel_token(client, runtime.token)
         convo: list[dict[str, Any]] = list(messages)
@@ -413,7 +415,12 @@ class MaicaEngine:
             if not tool_calls:
                 return str(message.get("content") or ""), usage_total, trace
             # Echo the assistant's tool request, then answer each call.
-            convo.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": tool_calls})
+            assistant_call = {"role": "assistant", "content": message.get("content") or "", "tool_calls": tool_calls}
+            # DeepSeek thinking-mode tool continuations require this protocol field.
+            # It stays inside the current API conversation, never in debug/history.
+            if isinstance(message.get('reasoning_content'), str):
+                assistant_call['reasoning_content'] = message['reasoning_content']
+            convo.append(assistant_call)
             for call in tool_calls:
                 fn = call.get("function") or {}
                 name = str(fn.get("name") or "")
@@ -483,6 +490,7 @@ class MaicaEngine:
         event_callback: EventCallback | None = None,
         cancel_token: CancellationToken | None = None,
         turn_id: str | None = None,
+        images: tuple[ImageAttachment, ...] = (),
     ) -> dict[str, Any]:
         started = time.time()
         runtime = TurnRuntime(event_callback, cancel_token, turn_id)
@@ -491,10 +499,19 @@ class MaicaEngine:
         runtime.emit('turn.started', {'source': 'chat'})
         try:
             runtime.check()
+            images = validate_images(images)
+            user_input = image_user_text(user_input, len(images), str(self.config.get('language', 'en')))
             messages, mfocus_plan = build_messages(self.store, self.config, user_input, self.client)
+            if images:
+                messages = attach_to_messages(messages, images, str(self.config.get('language', 'en')))
+                mfocus_plan['image_input'] = {'count': len(images), 'transport': 'inline',
+                                            'persisted': False, 'provider': 'chat'}
             runtime.check()
             if self.config.get("agent_tools_enabled"):
-                raw_reply, usage, agent_trace = self._run_agent_loop(messages, runtime)
+                # Explicit image uploads belong to the selected chat provider, not a
+                # potentially unrelated/text-only agent or screen-capture provider.
+                raw_reply, usage, agent_trace = self._run_agent_loop(
+                    messages, runtime, client_override=self.client if images else None)
                 streamed = False
                 mfocus_plan["agent_trace"] = agent_trace
                 self._record_usage('chat_agent', {'usage': usage})

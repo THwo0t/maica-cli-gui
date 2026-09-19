@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import Any
 from PySide6.QtCore import Qt, Signal, QPropertyAnimation
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -158,6 +158,9 @@ class ChatLog(QScrollArea):
             bubble.setToolTip(bubble.meta_label.text())
         self.message_added.emit(bubble)
         if self.isVisible() and self.motion_level != 'off':
+            # Qt cannot reliably render nested graphics effects while the history
+            # panel resizes. Use the row fade instead of a nested bubble shadow.
+            bubble.setGraphicsEffect(None)
             effect = QGraphicsOpacityEffect(holder)
             holder.setGraphicsEffect(effect)
             animation = QPropertyAnimation(effect, b'opacity', holder)
@@ -211,8 +214,22 @@ class ChatLog(QScrollArea):
     def add_notice(self, text: str) -> None:
         self._add(MessageBubble('notice', text), 'center')
 
-    def add_user(self, text: str) -> None:
-        self._add(MessageBubble('user', text, name='You'), 'right')
+    def add_user(self, text: str, images=()) -> None:
+        bubble = MessageBubble('user', text, name='You')
+        if images:
+            # Avoid nesting a raster thumbnail shadow inside the row fade effect.
+            bubble.setGraphicsEffect(None)
+            previews = QHBoxLayout()
+            for image in images:
+                label = QLabel()
+                pixmap = QPixmap()
+                pixmap.loadFromData(image.data, 'JPEG')
+                # Keep only a small in-memory thumbnail in the displayed history.
+                label.setPixmap(pixmap.scaled(64, 64, Qt.AspectRatioMode.KeepAspectRatio,
+                                              Qt.TransformationMode.SmoothTransformation))
+                previews.addWidget(label)
+            bubble.layout().addLayout(previews)
+        self._add(bubble, 'right')
 
     def add_monika(self, text: str, meta: str = '') -> None:
         self._add(MessageBubble('monika', text, name='Monika', meta=meta), 'left')
