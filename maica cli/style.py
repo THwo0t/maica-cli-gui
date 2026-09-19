@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from response import clean_dialogue_text, normalize_emotion
+from system_time import local_timestamp
 from text_utils import contains_cjk, cjk_ratio, split_query_tokens
 
 
@@ -162,7 +163,7 @@ class StyleStore:
                 user_text TEXT DEFAULT '',
                 assistant_text TEXT NOT NULL,
                 tags TEXT DEFAULT '',
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                created_at TEXT DEFAULT (datetime('now', 'localtime'))
             );
             CREATE INDEX IF NOT EXISTS idx_style_category ON style_examples(category);
             CREATE INDEX IF NOT EXISTS idx_style_emotion ON style_examples(emotion);
@@ -211,9 +212,10 @@ class StyleStore:
                     continue
                 self.conn.execute(
                     'INSERT INTO style_examples(source_file, source_id, language, category, emotion, user_text, assistant_text, raw_assistant, length, tags, created_at) '
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (str(source_path), source_id, inferred, category, emotion, user_text, assistant_text,
-                     raw_assistant, len(assistant_text), ','.join(markers + ['classification=heuristic', 'quality=unreviewed'])),
+                     raw_assistant, len(assistant_text), ','.join(markers + ['classification=heuristic', 'quality=unreviewed']),
+                     local_timestamp()),
                 )
                 counts['imported'] += 1
         self.conn.commit()

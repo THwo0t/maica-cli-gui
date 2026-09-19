@@ -28,6 +28,7 @@ from response import limit_dialogue_sentences, parse_assistant_response
 from runtime_events import CancellationToken, EventCallback, TurnCancelled, TurnRuntime
 from spire_topics import choose_spire_topic
 from store import Store
+from system_time import local_now, parse_local_datetime
 from language_runtime import rewrite_prompt, target_language
 from text_utils import cjk_ratio, config_secrets, redact_data, redact_secret
 from turn_lifecycle import isolated_turn
@@ -41,7 +42,7 @@ from app_paths import STATE_DIR as APP_DIR, FROZEN
 def write_jsonl_log(config: dict[str, Any], payload: dict[str, Any], app_dir: Path = APP_DIR) -> None:
     if not config.get("jsonl_logs_enabled", True):
         return
-    now = dt.datetime.now()
+    now = local_now()
     log_root = Path(str(config.get("jsonl_logs_path") or "logs"))
     if not log_root.is_absolute():
         log_root = app_dir / log_root
@@ -340,7 +341,7 @@ class MaicaEngine:
         first_seen = self.store.get_profile_value("first_seen", "")
         if first_seen:
             try:
-                days_known = max(0, (dt.datetime.now() - dt.datetime.fromisoformat(first_seen)).days)
+                days_known = max(0, (dt.datetime.now() - parse_local_datetime(first_seen)).days)
             except ValueError:
                 days_known = None
         return {
@@ -492,7 +493,7 @@ class MaicaEngine:
         turn_id: str | None = None,
         images: tuple[ImageAttachment, ...] = (),
     ) -> dict[str, Any]:
-        started = time.time()
+        started = time.monotonic()
         runtime = TurnRuntime(event_callback, cancel_token, turn_id)
         self._runtime = runtime
         self._bind_cancel_token(self.client, runtime.token)
@@ -530,7 +531,7 @@ class MaicaEngine:
 
             runtime.check()
             mtrigger_notices = self._commit_reply(runtime, 'chat', user_input, reply, parsed)
-            response_time = round(time.time() - started, 3)
+            response_time = round(time.monotonic() - started, 3)
             self._safe_log(
                 self.config,
                 {
@@ -578,7 +579,7 @@ class MaicaEngine:
                 "source": "chat", "user": user_input, "text": "", "emotion": "neutral",
                 "action": {}, "removed_markers": [], "mfocus_plan": {},
                 "mtrigger_notices": [], "raw_reply": "", "streamed": False,
-                "response_time": round(time.time() - started, 3), "debug": {}, "error": str(exc),
+                "response_time": round(time.monotonic() - started, 3), "debug": {}, "error": str(exc),
             }
         except Exception as exc:
             error = self._safe_error(exc)
@@ -596,7 +597,7 @@ class MaicaEngine:
                 "mtrigger_notices": [],
                 "raw_reply": "",
                 "streamed": False,
-                "response_time": round(time.time() - started, 3),
+                "response_time": round(time.monotonic() - started, 3),
                 "debug": {},
                 "turn_id": runtime.turn_id,
                 "error": error,
@@ -611,7 +612,7 @@ class MaicaEngine:
         cancel_token: CancellationToken | None = None,
         turn_id: str | None = None,
     ) -> dict[str, Any]:
-        started = time.time()
+        started = time.monotonic()
         runtime = TurnRuntime(event_callback, cancel_token, turn_id)
         self._runtime = runtime
         self._bind_cancel_token(self.client, runtime.token)
@@ -649,7 +650,7 @@ class MaicaEngine:
 
             runtime.check()
             self._commit_reply(runtime, 'spire', hint, reply, parsed, spire_topic)
-            response_time = round(time.time() - started, 3)
+            response_time = round(time.monotonic() - started, 3)
             self._safe_log(
                 self.config,
                 {
@@ -698,7 +699,7 @@ class MaicaEngine:
                 "source": "spire", "user": hint, "text": "", "emotion": "neutral",
                 "action": {}, "removed_markers": [], "mfocus_plan": {},
                 "mtrigger_notices": [], "raw_reply": "", "streamed": False,
-                "response_time": round(time.time() - started, 3), "debug": {}, "error": str(exc),
+                "response_time": round(time.monotonic() - started, 3), "debug": {}, "error": str(exc),
             }
         except Exception as exc:
             error = self._safe_error(exc)
@@ -716,7 +717,7 @@ class MaicaEngine:
                 "mtrigger_notices": [],
                 "raw_reply": "",
                 "streamed": False,
-                "response_time": round(time.time() - started, 3),
+                "response_time": round(time.monotonic() - started, 3),
                 "debug": {},
                 "turn_id": runtime.turn_id,
                 "error": error,

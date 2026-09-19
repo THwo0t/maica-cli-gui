@@ -115,7 +115,7 @@ def replace(fd: int, name: str, data: bytes) -> None:
             pass
 
 
-def execute(tool: str, args: dict, root: str = '/sandbox') -> dict:
+def execute(tool: str, args: dict, root: str = '/sandbox', *, host_local_time: str | None = None) -> dict:
     """Not a host fallback: root override is only for isolated unit fixtures."""
     validate(tool, args)
     path = args.get('path', '.')
@@ -124,7 +124,12 @@ def execute(tool: str, args: dict, root: str = '/sandbox') -> dict:
         path = 'diary/diary.md'
         if not args['entry'].strip():
             raise ValueError('Diary entry is empty')
-        content = '\n### ' + dt.datetime.now().isoformat(timespec='minutes') + '\n' + args['entry'] + '\n'
+        if not isinstance(host_local_time, str):
+            raise ValueError('A trusted host timestamp is required')
+        timestamp = dt.datetime.fromisoformat(host_local_time)
+        if timestamp.utcoffset() is None:
+            raise ValueError('The host timestamp must include a timezone offset')
+        content = '\n### ' + timestamp.isoformat(timespec='minutes') + '\n' + args['entry'] + '\n'
     elif tool == 'leave_letter':
         title = args['title'].strip()
         name = re.sub(r'[^\w\- ]+', '', title)[:60].strip().replace(' ', '_') or 'untitled'
@@ -196,7 +201,7 @@ def main() -> None:
                 raise PermissionError('Invalid mount')
             if mount != '/sandbox' and data.get('tool') not in {'read_user_file', 'list_user_dir'}:
                 raise PermissionError('Read-only mount')
-            result = execute(data['tool'], data['args'], mount)
+            result = execute(data['tool'], data['args'], mount, host_local_time=data.get('host_local_time'))
     except Exception as exc:
         # Never echo tool arguments, content, or the interpreter exception text.
         result = {'ok': False, 'error': type(exc).__name__ + ': file operation rejected'}

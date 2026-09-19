@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, closing
-import datetime as dt
 import hashlib
 import json
 import math
@@ -18,6 +17,7 @@ import zipfile
 from language_runtime import source_hash
 from sfe import PROFILE_FACT_KEYS_EN
 from store import Store, PROFILE_DEFAULTS
+from system_time import local_timestamp
 
 FORMAT = 'maica-cli-gui-user-data'
 EXPORT_TABLES = ('profile', 'memories', 'facts', 'summaries', 'events', 'translation_cache')
@@ -198,7 +198,7 @@ def export_user_data(store: Store, target_zip: str | Path, include_events: bool 
                         member.write(line)
                         counts[table] += 1
             manifest = {'format': FORMAT, 'version': 2, 'source_db_id': store.database_state()['db_id'],
-                        'exported_at': dt.datetime.now(dt.timezone.utc).isoformat(), 'tables': counts}
+                        'exported_at': local_timestamp(), 'tables': counts}
             archive.writestr('manifest.json', _json(manifest))
         with open(name, 'rb') as stream:
             os.fsync(stream.fileno())

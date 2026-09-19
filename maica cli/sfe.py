@@ -14,6 +14,7 @@ import re
 from typing import Any
 
 from persona import relationship_stage
+from system_time import display_local_datetime, local_wall_time, parse_local_datetime
 
 
 MONIKA_FACTS_ZH: dict[int, list[str]] = {
@@ -152,10 +153,10 @@ def _days_between(value: str, now: dt.datetime | None = None) -> int | None:
     if not value:
         return None
     try:
-        start = dt.datetime.fromisoformat(value)
+        start = parse_local_datetime(value)
     except ValueError:
         return None
-    now = now or dt.datetime.now()
+    now = local_wall_time(now or dt.datetime.now())
     return max(0, (now.date() - start.date()).days)
 
 
@@ -202,8 +203,8 @@ def profile_sfe_facts(profile: dict[str, str], affection: float, language: str =
     session_count = profile.get("session_count", "")
     total_turns = profile.get("total_chat_turns", "")
     first_seen = profile.get("first_seen", "")
-    last_seen = profile.get("last_seen", "")
-    last_session_start = profile.get("last_session_start", "")
+    last_seen = display_local_datetime(profile.get("last_seen", ""))
+    last_session_start = display_local_datetime(profile.get("last_session_start", ""))
     if session_count:
         facts.append(
             f"[player]已经启动过这个 CLI 版 MAS {session_count}次."

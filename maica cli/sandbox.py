@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import datetime as dt
 import hashlib
 import json
 import os
@@ -17,6 +16,8 @@ import threading
 import time
 from typing import Any
 import uuid
+
+from system_time import local_timestamp
 
 DEFAULT_SUBDIRS = ('letters', 'diary', 'notes')
 AUDIT_FILE = 'file-tools.jsonl'
@@ -103,7 +104,7 @@ def audit(config: dict[str, Any], action: str, detail: Any) -> None:
     target = audit_path()
     if any(_within(target, root) for root in [sandbox_root(config), *readonly_roots(config)]):
         raise PermissionError('Audit storage must be outside every tool mount')
-    record = {'created_at': dt.datetime.now(dt.timezone.utc).isoformat(),
+    record = {'created_at': local_timestamp(),
               'action': action, 'detail': detail}
     data = (json.dumps(record, ensure_ascii=False) + '\n').encode('utf-8')
     with _LOCK, open_directory(target.parent, create=True) as fd:
@@ -160,6 +161,9 @@ def resolve_readable(config: dict, user_path: str) -> Path:
 def _run(root: Path, readonly: list[Path], request: dict) -> dict:
     if not sys.platform.startswith('linux') or not shutil.which('bwrap'):
         raise PermissionError('System filesystem isolation is unavailable')
+    # The isolated worker cannot read the host timezone. Send a trusted clock
+    # separately from model arguments; never mount /etc or inherit extra env.
+    request = {**request, 'host_local_time': local_timestamp()}
     encoded = json.dumps(request, ensure_ascii=False).encode('utf-8')
     if len(encoded) > MAX_REQUEST:
         raise ValueError('Tool request exceeds the size limit')

@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / 'maica gui'))
 import file_worker
 import sandbox
 from store import Store
+from system_time import local_timestamp
 from text_utils import config_secrets, redact_data, redact_secret
 
 
@@ -33,7 +34,7 @@ class SecurityTests(unittest.TestCase):
         self.addCleanup(self.environment.stop)
 
     def operation(self, name, args):
-        return file_worker.execute(name, args, str(self.root))
+        return file_worker.execute(name, args, str(self.root), host_local_time=local_timestamp())
 
     def test_backup_snapshot_contains_wal_and_keeps_returned_file(self):
         store = Store(self.base / 'test.db')

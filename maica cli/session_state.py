@@ -3,13 +3,15 @@
 import datetime as dt
 import threading
 
+from system_time import local_wall_time, parse_local_datetime
+
 
 def settle_affection(store, config, events_for_today, now=None):
-    now = now or dt.datetime.now()
+    now = local_wall_time(now or dt.datetime.now())
     with store.transaction():
         profile = store.get_profile()
         try:
-            seen = dt.datetime.fromisoformat(profile.get('last_seen') or '')
+            seen = parse_local_datetime(profile.get('last_seen') or '')
             away_days = max(0, (now.date() - seen.date()).days)
         except (ValueError, TypeError):
             away_days = 0

@@ -15,6 +15,7 @@ from typing import Any
 
 from language_runtime import source_hash, target_language, text_language
 from persona import relationship_stage
+from system_time import parse_local_datetime
 from text_utils import split_query_tokens
 from database_runtime import DatabaseRuntime, FutureSchemaError, MigrationRequired, atomic
 
@@ -306,7 +307,7 @@ class Store(DatabaseRuntime):
         now = self.now()
         previous = self.get_profile_value('last_seen')
         try:
-            if previous and dt.datetime.fromisoformat(previous) > dt.datetime.fromisoformat(now):
+            if previous and parse_local_datetime(previous) > parse_local_datetime(now):
                 return
         except (TypeError, ValueError):
             pass

@@ -123,12 +123,12 @@ def rule_mtrigger_actions(user_input: str) -> list[dict[str, Any]]:
 
 
 def _daily_affection_used(store: Store, positive: bool = True) -> float:
-    today = dt.date.today().isoformat()
+    today = dt.date.today()
     total = 0.0
     try:
         rows = store.conn.execute(
             "SELECT payload FROM events WHERE type = 'mtrigger_affection' AND created_at >= ? AND created_at < ?",
-            (today, (dt.date.today() + dt.timedelta(days=1)).isoformat()),
+            (today.isoformat(), (today + dt.timedelta(days=1)).isoformat()),
         ).fetchall()
     except Exception:
         return 0.0

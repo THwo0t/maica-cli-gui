@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -65,6 +66,13 @@ class LifecycleTests(unittest.TestCase):
             self.assertTrue(self.engine.chat('Hello', event_callback=callback)['ok'])
         self.assertEqual(counts, [2, 4])
         self.assertEqual(self.store.int_profile_value('total_chat_turns'), 2)
+
+    def test_response_duration_uses_monotonic_not_wall_clock(self):
+        ticks = iter((100.0, 102.5))
+        with patch('engine.time', SimpleNamespace(monotonic=lambda: next(ticks))):
+            result = self.engine.chat('Hello')
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['response_time'], 2.5)
 
     def test_state_failure_rolls_back_messages_triggers_and_turn_counter(self):
         before = self.store.get_profile()

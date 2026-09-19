@@ -1,4 +1,16 @@
-# MAICA GUI v0.14.1
+# MAICA GUI v0.14.2
+
+## System-local timestamps
+
+Diary headings now use the host system's local time, including its UTC offset.
+The isolated file worker receives a trusted timestamp per request; it does not
+need host timezone files, extra mounts or additional environment access. Existing
+diaries are not rewritten. Restart the running app to load this code update.
+
+Audit/runtime events, new JSONL logs, export manifests and style imports also use
+local timestamps. Calendar features already follow the system date. Legacy user
+database timestamps keep their existing local format, with no schema migration.
+See `TIME_POLICY.md` for the audit scope and compatibility details.
 
 ## Image messages
 

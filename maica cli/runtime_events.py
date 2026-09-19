@@ -3,12 +3,13 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import threading
 import uuid
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from typing import Any, Callable
+
+from system_time import local_timestamp
 
 
 EventCallback = Callable[[dict[str, Any]], None]
@@ -121,7 +122,7 @@ class TurnRuntime:
                 sequence=self._sequence,
                 kind=str(kind),
                 payload=dict(payload or {}),
-                created_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec='milliseconds'),
+                created_at=local_timestamp(timespec='milliseconds'),
             ).to_dict()
             if kind in {'turn.finished', 'turn.failed', 'turn.cancelled'}:
                 self._terminal = True

@@ -215,8 +215,8 @@ class DashScopeParaformerSTT:
 
     def _wait_for(self, ws: Any, event: str, timeout: float) -> bool:
         ws.settimeout(timeout)
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
             frame = ws.recv()
             name = self._event_name(frame)
             if name == event:
@@ -229,8 +229,8 @@ class DashScopeParaformerSTT:
         ws.settimeout(timeout)
         sentences: list[str] = []
         last_partial = ''
-        deadline = time.time() + timeout + 10
-        while time.time() < deadline:
+        deadline = time.monotonic() + timeout + 10
+        while time.monotonic() < deadline:
             frame = ws.recv()
             if isinstance(frame, bytes):
                 continue

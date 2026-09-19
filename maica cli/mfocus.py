@@ -18,6 +18,7 @@ from response import response_format_instruction
 from response_planner import build_response_plan, format_response_plan_context
 from sfe import build_sfe_facts
 from store import Store
+from system_time import display_local_datetime, local_now, local_wall_time, parse_local_datetime
 from style import build_style_context
 from language_runtime import final_language_reminder as runtime_final_language_reminder
 from language_runtime import language_mismatch, language_rule as runtime_language_rule
@@ -49,7 +50,7 @@ def parse_iso_datetime(value: str) -> dt.datetime | None:
     if not value:
         return None
     try:
-        return dt.datetime.fromisoformat(value)
+        return parse_local_datetime(value)
     except ValueError:
         return None
 
@@ -58,7 +59,7 @@ def days_between(start: str, end: dt.datetime | None = None) -> int | None:
     started = parse_iso_datetime(start)
     if not started:
         return None
-    end = end or dt.datetime.now()
+    end = local_wall_time(end or dt.datetime.now())
     return max(0, (end.date() - started.date()).days)
 
 
@@ -207,7 +208,7 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
     language = str(config.get('language') or 'en').lower()
     english = language.startswith('en')
     stage = relationship_stage(affection, language)
-    now = dt.datetime.now()
+    now = local_now()
     events = special_events_for_today(profile, config, now.date())
     plan = heuristic_mfocus_plan(user_input, events)
 
@@ -257,9 +258,9 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
 
     if plan.get('use_time', False) or plan.get('use_events', False):
         facts.append(
-            f'Current local date/time: {now.strftime("%Y-%m-%d %H:%M")}.'
+            f'Current local date/time: {now.isoformat(timespec="minutes")}.'
             if english
-            else f'当前本地日期和时间: {now.strftime("%Y-%m-%d %H:%M")}.'
+            else f'当前本地日期和时间: {now.isoformat(timespec="minutes")}.'
         )
 
     if plan.get('use_session', True):
@@ -268,8 +269,9 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
         facts.append(f'Total chat turns: {store.int_profile_value("total_chat_turns")}.' if english else f'累计聊天轮数: {store.int_profile_value("total_chat_turns")}.')
         if days_together is not None:
             facts.append(f'Days since first local meeting: about {days_together}.' if english else f'距本地初次见面约 {days_together} 天.')
-        if profile.get('last_seen'):
-            facts.append(f'Last seen: {profile["last_seen"]}.' if english else f'上次见面时间: {profile["last_seen"]}.')
+        last_seen = display_local_datetime(profile.get('last_seen', ''))
+        if last_seen:
+            facts.append(f'Last seen: {last_seen}.' if english else f'上次见面时间: {last_seen}.')
 
     summaries = store.recent_summaries(4)
     if summaries:
@@ -527,9 +529,9 @@ def status_summary(store: Store, config: dict[str, Any]) -> dict[str, Any]:
         'relationship_stage': relationship_stage(affection),
         'session_count': store.int_profile_value('session_count'),
         'total_chat_turns': store.int_profile_value('total_chat_turns'),
-        'first_seen': profile.get('first_seen', ''),
-        'last_seen': profile.get('last_seen', ''),
-        'last_session_start': profile.get('last_session_start', ''),
+        'first_seen': display_local_datetime(profile.get('first_seen', '')),
+        'last_seen': display_local_datetime(profile.get('last_seen', '')),
+        'last_session_start': display_local_datetime(profile.get('last_session_start', '')),
         'days_together': days_between(profile.get('first_seen', '')),
         'today_events': events,
         'token_usage': store.token_usage_summary(),
