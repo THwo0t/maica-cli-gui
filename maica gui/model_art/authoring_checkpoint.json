@@ -5,7 +5,7 @@
   "host": "Wine 11.17, separate authenticated Xvfb display, TCP disabled",
   "original_component_count": 14,
   "parts_canvas": [2304, 3456],
-  "parts_status": "face and front hair initially aligned; face has a generated fine mesh; other parts remain hidden and unaligned",
+  "parts_status": "nine facial ArtMeshes initially positioned: face, front hair, two eye whites, two independently masked irises, two brows and closed mouth; eye symmetry, fine facial alignment, mouth interior, clothing and rig bindings remain unfinished",
   "post_save_verification": "Official editor reported Verify after save : SUCCESS",
   "local_checkpoint_directory": "maica gui/.live2d_models/original-authoring/checkpoint-2026-10-05",
   "saved_sources": [
@@ -22,6 +22,24 @@
       "scope": "Official verified automatic backup: face/front-hair geometry alignment and face mesh; no deformation parameter bindings"
     },
     {
+      "file": "monika-original-align01.cmo3",
+      "sha256": "2175a1480cbcaf829a9e9a39ddb0ea628100b86111b07c8df803d77c2e8db09f",
+      "bytes": 18160464,
+      "scope": "Official Save As at 02:43:13 SGT; face/front hair aligned, no parameter bindings"
+    },
+    {
+      "file": "monika-original-eyes-backup0323.cmo3",
+      "sha256": "5c8a321d234d8b22ecf50dd2cf006e557195c31af653668ff73358826cee65f6",
+      "bytes": 18164484,
+      "scope": "Official verified automatic backup at 03:23 SGT; two eye-white meshes positioned, first iris masked by ArtMesh11, second iris copied but not positioned; no rig bindings"
+    },
+    {
+      "file": "monika-original-face-align02.cmo3",
+      "sha256": "269d5c540fa5eeefc31999ed758c85d9282bca2669b7e0e502ca6d3702570fa9",
+      "bytes": 18165230,
+      "scope": "Official Save As at 03:54:14 SGT with successful post-save verification; nine facial meshes initially positioned, independent iris masks, brows and closed mouth; no parameter bindings or final appearance acceptance"
+    },
+    {
       "file": "monika-original-face-proof.cmo3",
       "sha256": "706c20cac9400c26c2c713d0b1f19b5da1c086d6636271c09a87123aa7bc2fcc",
       "bytes": 2315826,
@@ -33,6 +51,23 @@
     "face_draw_order": 500,
     "front_hair_draw_order": 600,
     "front_hair_initial_geometry_scale_percent": 70,
+    "eye_white_mesh_ids": ["ArtMesh11", "ArtMesh13"],
+    "eye_white_draw_order": 550,
+    "eye_white_initial_geometry_scale_percent": 10,
+    "iris_mesh_id": "ArtMesh6",
+    "iris_draw_order": 560,
+    "iris_initial_geometry_scale_percent": 10,
+    "iris_mask_id": "ArtMesh11",
+    "second_iris_mesh_id": "ArtMesh14",
+    "second_iris_mask_id": "ArtMesh13",
+    "brow_mesh_ids": ["ArtMesh10", "ArtMesh15"],
+    "brow_draw_order": 570,
+    "brow_initial_geometry_scale_percent": 10,
+    "closed_mouth_mesh_id": "ArtMesh12",
+    "closed_mouth_draw_order": 580,
+    "closed_mouth_initial_geometry_scale_percent": 10,
+    "eye_symmetry_visually_accepted": false,
+    "mirror_diagnostic": "Official flip moved the copied brow across the canvas; editor also logged an invert-target warning, so final symmetry remains unaccepted",
     "face_mesh_preset": "Deformation (Heavy)",
     "source_pixels_changed": false,
     "full_character_alignment_passed": false
@@ -43,6 +78,14 @@
     "model3_sha256": "e892bd789781b7c7b59166dc682edc1cc5184845c5309b2e0deed894705807cd",
     "texture_sha256": "c7e19482168688b2d7f85e7bd9a455a9c874d81c800918e62b63c496a7c4c2c3",
     "runtime_metadata_loaded": true,
+    "individual_endpoint_probe": {
+      "core_version": "5.1.0",
+      "parameter_count": 27,
+      "drawable_count": 1,
+      "bound_parameter_count": 0,
+      "tested": "Each declared minimum and maximum against authored defaults; vertices, opacity and render order",
+      "scope": "Unbound face proof only, not the newer editable eye checkpoint; not visual or combined-parameter acceptance"
+    },
     "visible_runtime_capture_passed": false,
     "diagnostic": "Virtual WebGL parsed the model, but Qt captured an empty image; not visual acceptance"
   },

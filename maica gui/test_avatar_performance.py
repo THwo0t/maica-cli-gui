@@ -73,7 +73,9 @@ class AvatarPerformanceTests(unittest.TestCase):
         directory = Path(__file__).parent / 'live2d_web'
         tests = sorted(str(path) for path in (directory / 'test').glob('*.test.js'))
         self.assertTrue(tests, 'Renderer regression suite must be included in a clean checkout')
-        subprocess.run(['node', '--test', *tests], cwd=directory, check=True, timeout=30)
+        # Run directly: restricted hosts may refuse Node's test-runner IPC workers.
+        for script in tests:
+            subprocess.run(['node', script], cwd=directory, check=True, timeout=30)
 
 
 if __name__ == '__main__':

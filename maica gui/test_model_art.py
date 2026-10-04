@@ -3,6 +3,7 @@
 from pathlib import Path
 import hashlib
 import json
+import shutil
 import struct
 import subprocess
 import sys
@@ -16,6 +17,35 @@ from psd_container import encode_parts_psd, encode_psd
 
 
 class PsdContainerTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node is only required for model-authoring tests')
+    def test_compiled_probe_cli_with_synthetic_sdk(self):
+        script = Path(__file__).parent / 'model_art' / 'rig_binding_probe.js'
+        with tempfile.TemporaryDirectory(prefix='maica-rig-probe-') as temporary:
+            core, model = Path(temporary) / 'synthetic core.js', Path(temporary) / 'synthetic model.moc3'
+            core.write_text("""console.log('Synthetic SDK only');
+                var Live2DCubismCore = {
+                    Moc: { fromArrayBuffer: () => ({ _release() {} }) },
+                    Model: { fromMoc: () => ({
+                        parameters: { ids: [], values: [], defaultValues: [], minimumValues: [], maximumValues: [] },
+                        drawables: { ids: [], vertexPositions: [], opacities: [], renderOrders: [] },
+                        update() {}, release() {}
+                    }) }
+                };""", encoding='utf-8')
+            model.write_bytes(b'Synthetic, not a compiled model')
+            result = subprocess.run(['node', str(script), str(core), str(model)],
+                                    capture_output=True, text=True, encoding='utf-8', timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)['parameter_count'], 0)
+            self.assertIn('Synthetic SDK only', result.stderr)
+            invalid = subprocess.run(['node', str(script)], capture_output=True, text=True,
+                                     encoding='utf-8', timeout=10)
+            self.assertEqual(invalid.returncode, 2)
+            self.assertIn('Usage:', invalid.stderr)
+            missing = subprocess.run(['node', str(script), str(core), str(Path(temporary) / 'missing.moc3')],
+                                     capture_output=True, text=True, encoding='utf-8', timeout=10)
+            self.assertEqual(missing.returncode, 1)
+            self.assertIn('Compiled binding inspection failed:', missing.stderr)
+
     def test_renderer_proof_rejects_blank_or_transparent_captures(self):
         from live2d_probe import has_visual_content
         self.assertFalse(has_visual_content(QImage()))

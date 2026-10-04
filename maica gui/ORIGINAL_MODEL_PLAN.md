@@ -74,3 +74,24 @@ distinguishes this mesh checkpoint from the earlier unbound runtime proof.
 The public external API exposes parameter control
 and document inspection, not mesh/deformer authoring; it is not a rig compiler.
 Source-art backups are checkpoints, not a substitute for model acceptance.
+
+## Nine-mesh facial checkpoint
+
+The face, front hair, two eye-white ArtMeshes, two emerald irises, two brows and
+the closed mouth now have an initial placement. Eye-white draw order is 550,
+iris order 560, brow order 570 and mouth order 580, behind the front hair at 600.
+The irises clip independently to `ArtMesh11` and `ArtMesh13`. Mirrored-eye
+symmetry and final facial appearance are not accepted yet. The official editor
+verified the new facial Save As at 03:54:14 SGT; it and earlier checkpoints are
+copied to the Git-ignored local checkpoint directory. No private runtime
+configuration selects these incomplete drafts. Mouth interior, clothing and
+deformation bindings still need work. FREE-only authoring temporarily hides
+overlapping unselected objects and restores their previous visibility; the
+PRO-only Solo feature is not used.
+
+A small, development-only compiled binding probe now checks minimum and maximum
+parameter endpoints, drawable opacity and render order as well as geometry.
+It confirms that the previously exported single-face proof is still unbound;
+the newer `.cmo3` head is not represented as compiled or accepted. This narrows
+the next checkpoint to finished facial assembly, then eyelid/gaze/mouth binding,
+before clothing, deformers, physics and runtime acceptance.
