@@ -12,10 +12,21 @@ import unittest
 from PySide6.QtGui import QImage
 
 sys.path.insert(0, str(Path(__file__).parent / 'model_art'))
-from psd_container import encode_psd
+from psd_container import encode_parts_psd, encode_psd
 
 
 class PsdContainerTests(unittest.TestCase):
+    def test_renderer_proof_rejects_blank_or_transparent_captures(self):
+        from live2d_probe import has_visual_content
+        self.assertFalse(has_visual_content(QImage()))
+        image = QImage(2, 2, QImage.Format.Format_RGBA8888)
+        image.fill(0)
+        self.assertFalse(has_visual_content(image))
+        image.fill(0xff000000)
+        self.assertFalse(has_visual_content(image))
+        image.setPixelColor(1, 1, 'red')
+        self.assertTrue(has_visual_content(image))
+
     def test_public_source_inventory_matches_original_files(self):
         root = Path(__file__).parent / 'model_art' / 'monika_original'
         catalog = json.loads((root / 'provenance.json').read_text(encoding='utf-8'))
@@ -74,6 +85,44 @@ class PsdContainerTests(unittest.TestCase):
                 encode_psd(image, name)
         with self.assertRaises(UnicodeEncodeError):
             encode_psd(image, '\u4e2d')
+
+    def test_parts_container_preserves_every_layer_without_alignment(self):
+        first = bytes([1, 2, 3, 0, 50, 60, 70, 128])
+        second = bytes([120, 130, 140, 255])
+        parts = [(QImage(first, 2, 1, 8, QImage.Format.Format_RGBA8888), 'wide'),
+                 (QImage(second, 1, 1, 4, QImage.Format.Format_RGBA8888), 'small')]
+        data = encode_parts_psd(parts, 3, 2)
+        self.assertEqual(struct.unpack_from('>4sH6sHIIHH', data),
+                         (b'8BPS', 1, b'\x00' * 6, 4, 2, 3, 8, 3))
+        resource_size = struct.unpack_from('>I', data, 30)[0]
+        layer_section = 34 + resource_size
+        section_size = struct.unpack_from('>I', data, layer_section)[0]
+        position = layer_section + 8
+        self.assertEqual(struct.unpack_from('>h', data, position)[0], -2)
+        position += 2
+        for _, name in parts:
+            width = 2 if name == 'wide' else 1
+            self.assertEqual(struct.unpack_from('>iiiiH', data, position), (0, 0, 1, width, 4))
+            self.assertEqual(data[position + 50:position + 54], b'\xff\x00\x02\x00')
+            extra_size = struct.unpack_from('>I', data, position + 54)[0]
+            self.assertIn(name.encode('ascii'), data[position + 58:position + 58 + extra_size])
+            position += 58 + extra_size
+        for pixels in (first, second):
+            for channel in range(4):
+                self.assertEqual(data[position:position + 2], b'\x00\x00')
+                size = len(pixels) // 4
+                self.assertEqual(data[position + 2:position + 2 + size], pixels[channel::4])
+                position += 2 + size
+        merged_start = layer_section + 4 + section_size
+        self.assertEqual(data[merged_start:], b'\x00\x00' + bytes(3 * 2 * 4))
+
+    def test_parts_container_rejects_missing_oversize_and_duplicate_layers(self):
+        image = QImage(2, 2, QImage.Format.Format_RGBA8888)
+        image.fill(0)
+        for parts, size in (([], (2, 2)), ([(image, 'a')], (1, 2)),
+                            ([(image, 'a'), (image, 'a')], (2, 2))):
+            with self.assertRaises(ValueError):
+                encode_parts_psd(parts, *size)
 
     def test_cli_never_overwrites_existing_authoring_source(self):
         with tempfile.TemporaryDirectory(prefix='maica-art-test-') as temporary:

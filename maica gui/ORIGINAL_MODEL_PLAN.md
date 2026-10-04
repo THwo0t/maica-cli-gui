@@ -53,9 +53,24 @@ assets and explicitly record generated-art provenance and rig/tool versions.
 Original concept plus fourteen independent component drafts are recorded under
 `model_art/monika_original/`. They have alpha channels but are not aligned yet.
 The lossless PSD container has been decoded by the official 5.3.04 FREE editor
-in an isolated Wine prefix. Manual confirmation created an editable face ArtMesh
-in the actual editor. A subsequent save was refused by its folder-access check;
-modal input automation remains unreliable. No saved `.cmo3`, compiled `.moc3`
-or complete rig is claimed. The public external API exposes parameter control
+in an isolated Wine prefix. A separate authenticated Xvfb display now supports
+reliable model confirmation, filename entry, saving and geometry transforms.
+Both the single-face proof and the fourteen-layer source document were saved as
+editable `.cmo3` files; the official post-save checks reported success. The face
+proof was exported to a real SDK4.0 `.moc3`, model JSON and 2048px texture.
+This proves the import/save/export pipeline, not complete deformation bindings.
+The virtual-display renderer read the model and reported frame callbacks, but
+its captured image was blank; visual runtime acceptance remains pending. The
+probe now rejects blank captures instead of treating metadata as proof.
+Source documents are preserved locally under `.live2d_models/original-authoring/`
+and are not added to the runtime resource list. Alignment is in progress; no
+complete rig, expressions, physics or authored gestures are claimed.
+The face and front hair now have an initial geometric alignment; hair draw order
+is above the face. The official heavy-deformation mesh preset generated a fine
+face mesh. A verified automatic `.cmo3` backup preserves this intermediate work
+locally. Eyes, mouth, garments and the deformation hierarchy remain unfinished.
+`model_art/authoring_checkpoint.json` records the exact local source hashes and
+distinguishes this mesh checkpoint from the earlier unbound runtime proof.
+The public external API exposes parameter control
 and document inspection, not mesh/deformer authoring; it is not a rig compiler.
 Source-art backups are checkpoints, not a substitute for model acceptance.

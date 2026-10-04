@@ -7,6 +7,7 @@ import time
 
 from PySide6.QtWidgets import QApplication, QLabel, QStackedWidget
 from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtGui import QImage
 from avatar_live2d import EmbeddedLive2DDriver
 
 
@@ -17,12 +18,24 @@ def pump(app, seconds):
         time.sleep(.005)
 
 
+def has_visual_content(image: QImage) -> bool:
+    if image.isNull():
+        return False
+    rgba = image.convertToFormat(QImage.Format.Format_RGBA8888)
+    pixels = bytes(rgba.constBits())
+    background = pixels[:4]
+    return any(pixels[offset + 3] and pixels[offset:offset + 4] != background
+               for offset in range(0, len(pixels), 4))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', required=True, type=Path)
     parser.add_argument('--core', required=True, type=Path)
     parser.add_argument('--mapping', type=Path)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--load-only', action='store_true',
+                        help='Check compiled source compatibility, not motion bindings or a finished rig')
     args = parser.parse_args()
     app = QApplication.instance() or QApplication([])
     stack = QStackedWidget()
@@ -55,7 +68,19 @@ def main():
             raise RuntimeError('Loaded model has no live parameters or rendered frames')
         if before.get('modelBounds', {}).get('width', 0) < 200:
             raise RuntimeError('Avatar does not fill its intended stage')
-        driver.view.grab().save(str(args.output / 'idle.png'))
+        frame = driver.view.grab().toImage()
+        if not frame.save(str(args.output / 'idle.png')):
+            raise RuntimeError('Could not save the isolated renderer capture')
+        if not has_visual_content(frame):
+            raise RuntimeError('Renderer capture is blank; loaded metadata is not visual acceptance')
+        if args.load_only:
+            report = {'loaded': True, 'capabilities': before, 'statuses': statuses,
+                      'scope': 'Compiled-model load only; no motion-binding or visual-completion acceptance'}
+            (args.output / 'report.json').write_text(
+                json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+            print(json.dumps({'loaded': True, 'load_only': True,
+                              'parameters': len(before['parameters'])}))
+            return 0
         driver.set_speaking(True)
         driver.set_mouth_open(.8)
         pump(app, .7)

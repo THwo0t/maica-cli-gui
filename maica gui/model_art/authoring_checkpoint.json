@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-05",
+  "editor": "Official Cubism Editor 5.3.04 FREE",
+  "host": "Wine 11.17, separate authenticated Xvfb display, TCP disabled",
+  "original_component_count": 14,
+  "parts_canvas": [2304, 3456],
+  "parts_status": "face and front hair initially aligned; face has a generated fine mesh; other parts remain hidden and unaligned",
+  "post_save_verification": "Official editor reported Verify after save : SUCCESS",
+  "local_checkpoint_directory": "maica gui/.live2d_models/original-authoring/checkpoint-2026-10-05",
+  "saved_sources": [
+    {
+      "file": "monika-original-parts.cmo3",
+      "sha256": "2a02d873504b6dfa9910ec8def07673e86819ba456cb72f498b67dcaa4173985",
+      "bytes": 18148334,
+      "scope": "Raw imported parts before geometry alignment, initially hidden"
+    },
+    {
+      "file": "monika-original-mesh-backup0208.cmo3",
+      "sha256": "674b97a55d9df8c42383f142450f65c494854c95d63e4a258508aaef5433723f",
+      "bytes": 18160458,
+      "scope": "Official verified automatic backup: face/front-hair geometry alignment and face mesh; no deformation parameter bindings"
+    },
+    {
+      "file": "monika-original-face-proof.cmo3",
+      "sha256": "706c20cac9400c26c2c713d0b1f19b5da1c086d6636271c09a87123aa7bc2fcc",
+      "bytes": 2315826,
+      "scope": "One original face ArtMesh, SDK4.0 target, 2048px atlas; no rig bindings"
+    }
+  ],
+  "initial_geometry": {
+    "face_mesh_id": "ArtMesh9",
+    "face_draw_order": 500,
+    "front_hair_draw_order": 600,
+    "front_hair_initial_geometry_scale_percent": 70,
+    "face_mesh_preset": "Deformation (Heavy)",
+    "source_pixels_changed": false,
+    "full_character_alignment_passed": false
+  },
+  "compiled_face_proof": {
+    "moc3_sha256": "90fea4698983ae417c04dcc19152ebe2e774bb8a8088b43760fc2dc192ced82f",
+    "moc3_bytes": 7360,
+    "model3_sha256": "e892bd789781b7c7b59166dc682edc1cc5184845c5309b2e0deed894705807cd",
+    "texture_sha256": "c7e19482168688b2d7f85e7bd9a455a9c874d81c800918e62b63c496a7c4c2c3",
+    "runtime_metadata_loaded": true,
+    "visible_runtime_capture_passed": false,
+    "diagnostic": "Virtual WebGL parsed the model, but Qt captured an empty image; not visual acceptance"
+  },
+  "runtime_ready": false,
+  "old_model_reused": false,
+  "private_state_used": false,
+  "published_model_binaries": false
+}
