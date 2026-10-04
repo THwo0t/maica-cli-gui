@@ -136,3 +136,23 @@ private state or Core binary is included. These checks are not real TTS/audio
 acceptance: eye proportions, full-character assembly, deformers, hair physics,
 expressions and authored motions still require work. The partial head is not a
 release-ready Monika model.
+
+## Upper-body checkpoint
+
+The official editor verified `body02` at 06:30:32 SGT. This separate editable
+source preserves the initial ponytail, white bow, jacket, mirrored sleeves and
+hands, and skirt assembly. Eye-white geometry was enlarged across its keyforms.
+All original component textures were packed into the atlas before SDK export;
+the separate runtime proof contains eighteen visible ArtMeshes and retains the
+five verified facial parameter bindings. Nine gaze combinations, nine mouth
+opening values, five eye poses and five amplitude captures were repeated against
+this export. Stopping speaking again restores the identical neutral mouth.
+
+The nonblank embedded render now shows an upper-body character rather than a
+floating head. It is still a draft: facial proportions/symmetry, ponytail length,
+back-head coverage and lower-body coverage need refinement. Head/body deformers,
+physics, automatic blinking, expressions and authored motions are not accepted.
+The source and test runtime remain local, separate from production configuration
+and public packages. This is synthetic renderer acceptance, not real audio or a
+finished, distributable Monika model. Next work is the actual deformation
+hierarchy and further artwork alignment, not a flat-image animation substitute.

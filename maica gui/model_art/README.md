@@ -66,6 +66,16 @@ Small eye proportions and the incomplete head/body assembly remain visible;
 these are functional partial-rig checks, not final artwork, automatic blinking,
 authored expressions, actual audio or full-character acceptance.
 
+The newer `body02` checkpoint assembles the ponytail, white bow, jacket, paired
+sleeves and hands, and skirt. The official editor verified its Save As at
+06:30:32 SGT. Repacked textures and eighteen visible runtime ArtMeshes passed
+the existing gaze/eyelid/mouth checks again in the actual embedded renderer.
+Its upper-body capture is nonblank, with distinct eye poses and five synthetic
+mouth amplitudes; stopping speaking returns to the identical closed image.
+This draft still lacks head/body deformers, finished hair coverage, lower legs,
+physics and authored motions. No private configuration selects it, and no Core,
+source rig or runtime model is added to the public resource allowlist.
+
 ## Lossless PSD container
 
 `psd_container.py` only converts file format. It preserves every decoded RGBA
