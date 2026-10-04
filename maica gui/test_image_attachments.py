@@ -275,6 +275,37 @@ class ImageTests(unittest.TestCase):
         composer._accept(composer._ticket, (self.image,), '')
         self.assertFalse(composer.images)
 
+    def test_composer_terminal_handoff_accepts_next_image_before_thread_returns(self):
+        composer = ImageComposer()
+        self.addCleanup(composer.deleteLater)
+        release = threading.Event()
+        original_thread = threading.Thread
+        workers = []
+
+        def finishing_thread(*, target, **kwargs):
+            def run():
+                target()
+                release.wait(3)
+            worker = original_thread(target=run, **kwargs)
+            workers.append(worker)
+            return worker
+
+        try:
+            with patch('image_composer.threading.Thread', side_effect=finishing_thread):
+                composer.add_paths([str(self.path)])
+                wait_until(lambda: not composer.loading)
+                self.assertTrue(workers[0].is_alive())
+                self.assertEqual(len(composer.images), 1)
+                composer.add_paths([str(self.path)])
+                self.assertTrue(composer.loading)
+                wait_until(lambda: not composer.loading)
+                self.assertEqual(len(composer.images), 2)
+        finally:
+            release.set()
+            for worker in workers:
+                worker.join(1)
+            composer.shutdown()
+
     def test_gui_image_only_two_turns_and_layout_keep_draft(self):
         from gui_app import MainWindow
         config_path = self.base / 'config.json'

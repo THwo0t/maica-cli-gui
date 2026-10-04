@@ -155,6 +155,9 @@ class ImageComposer(QWidget):
     def _accept(self, ticket, images, error):
         if self._closed or ticket != self._ticket:
             return
+        # This signal is terminal: the worker has no decoding left, even if its
+        # Python thread is still returning from emit when the queued slot runs.
+        self._preparation_thread = None
         self.loading = False
         if error:
             self.error.emit(error)
