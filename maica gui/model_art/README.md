@@ -36,8 +36,17 @@ none of its textures or meshes are used here.
   Two brows and the closed mouth now also have an initial placement. The new
   nine-mesh facial checkpoint was formally saved and verified at 03:54:14 SGT.
   Eye symmetry and final facial alignment are not yet visually accepted;
-  mouth interior and garments remain unaligned. This is not yet a deforming head
-  or a character rig. Solo editing is PRO-only in this tested editor, so FREE
+  mouth interior and garments remain unaligned. A newer verified 04:18:07 SGT
+  checkpoint adds three horizontal-gaze keyforms per iris and a single 2048px
+  atlas. Its SDK4.0 export has nine drawables; the compiled endpoint probe
+  confirms that `ParamEyeBallX` moves both `ArtMesh6` and `ArtMesh14` at -1 and 1.
+  The actual embedded Qt renderer also produced a nonblank idle head capture
+  using a temporary software scene graph and ANGLE SwiftShader. This is initial
+  runtime visibility, not animation or full-character visual acceptance. Front
+  hair obscures the eyes, facial proportions need work, and garments and ponytail
+  are still absent. No production rendering settings were changed. Vertical
+  gaze and blink authoring are in progress and not included in that compiled proof.
+  Solo editing is PRO-only in this tested editor, so FREE
   authoring uses hide-unselected and restore-previous-visibility instead.
   `authoring_checkpoint.json` records the saved source hashes and the acceptance
   scope without exposing private application state.
@@ -101,8 +110,9 @@ failure. Testing only the maximum would miss an eyelid whose default is already
 fully open. A declared parameter alone is not evidence that artwork responds.
 
 The original one-face proof has 27 parameters but no endpoint changes. This is
-the expected result before binding; it is not a test of the newer editable eye
-checkpoint. Passing endpoint checks still does **not** validate appearance,
+the expected result before binding. The newer nine-drawable gaze proof still has
+27 parameters, but only horizontal gaze is bound. The distinction is recorded
+with separate source and compiled hashes. Passing endpoint checks still does **not** validate appearance,
 texture seams, clipped visibility, combined poses, expressions, physics or
 authored motions. Those need separate functional and visual acceptance.
 

@@ -92,6 +92,20 @@ PRO-only Solo feature is not used.
 A small, development-only compiled binding probe now checks minimum and maximum
 parameter endpoints, drawable opacity and render order as well as geometry.
 It confirms that the previously exported single-face proof is still unbound;
-the newer `.cmo3` head is not represented as compiled or accepted. This narrows
-the next checkpoint to finished facial assembly, then eyelid/gaze/mouth binding,
-before clothing, deformers, physics and runtime acceptance.
+that earlier proof remains unchanged and is not confused with later exports.
+
+## First compiled gaze binding
+
+The new 04:18:07 SGT editable checkpoint has three horizontal-gaze keyforms on
+each independently masked iris and one 2048px atlas. Its separate SDK4.0 export
+contains nine facial drawables. The official Core endpoint probe confirms that
+both `ArtMesh6` and `ArtMesh14` respond at -1 and 1 of `ParamEyeBallX`; the other
+26 declared parameters remain unbound in this export. The actual embedded Qt
+renderer produced a nonblank idle head capture in the isolated software test
+environment, resolving the earlier blank-capture limitation without changing
+production graphics or relaxing browser security. It exposes unfinished hair
+overlap, eye/mouth proportions and the absent ponytail and garments; it is not
+final visual or animation acceptance. Source files, atlas, compiled model and
+capture are preserved in the Git-ignored checkpoint directory, not selected in
+private runtime configuration. Vertical gaze and eyelid work follow before
+mouth, clothing, deformer hierarchy, physics and full-character acceptance.

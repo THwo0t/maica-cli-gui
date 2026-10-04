@@ -5,7 +5,7 @@
   "host": "Wine 11.17, separate authenticated Xvfb display, TCP disabled",
   "original_component_count": 14,
   "parts_canvas": [2304, 3456],
-  "parts_status": "nine facial ArtMeshes initially positioned: face, front hair, two eye whites, two independently masked irises, two brows and closed mouth; eye symmetry, fine facial alignment, mouth interior, clothing and rig bindings remain unfinished",
+  "parts_status": "nine facial ArtMeshes initially positioned; horizontal gaze compiled and verified on both irises; vertical gaze and eyelids are being authored; hair overlap, eye symmetry, fine facial alignment, mouth interior and clothing remain unfinished",
   "post_save_verification": "Official editor reported Verify after save : SUCCESS",
   "local_checkpoint_directory": "maica gui/.live2d_models/original-authoring/checkpoint-2026-10-05",
   "saved_sources": [
@@ -38,6 +38,12 @@
       "sha256": "269d5c540fa5eeefc31999ed758c85d9282bca2669b7e0e502ca6d3702570fa9",
       "bytes": 18165230,
       "scope": "Official Save As at 03:54:14 SGT with successful post-save verification; nine facial meshes initially positioned, independent iris masks, brows and closed mouth; no parameter bindings or final appearance acceptance"
+    },
+    {
+      "file": "monika-original-face-gaze01.cmo3",
+      "sha256": "7e61a311eaec3fb0c648a766d97aa7432d7c1b859ada088ea0072cf9a8709370",
+      "bytes": 19258485,
+      "scope": "Official Save As at 04:18:07 SGT with successful post-save verification; nine facial ArtMeshes, horizontal gaze with three keyforms per iris and a single 2048px atlas; not final appearance acceptance"
     },
     {
       "file": "monika-original-face-proof.cmo3",
@@ -88,6 +94,23 @@
     },
     "visible_runtime_capture_passed": false,
     "diagnostic": "Virtual WebGL parsed the model, but Qt captured an empty image; not visual acceptance"
+  },
+  "compiled_gaze_proof": {
+    "directory": "gaze-runtime",
+    "moc3_sha256": "3746e967daae1a413283395115c5e5f1d1fb865543d7ba51421c383536d42102",
+    "moc3_bytes": 15168,
+    "model3_sha256": "a041f97e5a22313d7f5dc4d327f77c204623035fce660f29b082dd3fe6a3ec1c",
+    "texture_sha256": "5b59ccb2f46af448ba741ecbb9f443d890646fe9c464e7c5343c412a88b911b2",
+    "export_target": "SDK4.0/Cubism4.0",
+    "parameter_count": 27,
+    "drawable_count": 9,
+    "bound_parameter_ids": ["ParamEyeBallX"],
+    "changed_drawable_ids_at_both_endpoints": ["ArtMesh6", "ArtMesh14"],
+    "visible_runtime_capture_passed": true,
+    "capture_scope": "One nonblank idle head capture through the actual isolated embedded Qt renderer, not full-character appearance, animation or audio acceptance",
+    "test_render_environment": "Authenticated Xvfb, QT_QUICK_BACKEND=software, ANGLE SwiftShader, GPU compositing disabled; production settings and browser security unchanged",
+    "known_visual_issues": ["front hair obscures eyes", "eye and mouth scale need refinement", "no clothes or ponytail in this proof"],
+    "unaccepted": ["vertical gaze and diagonal combinations", "eyelids", "mouth", "head/body deformation", "physics", "expressions", "authored motions", "full-character framing", "real audio"]
   },
   "runtime_ready": false,
   "old_model_reused": false,
