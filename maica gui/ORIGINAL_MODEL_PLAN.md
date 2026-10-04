@@ -109,3 +109,30 @@ final visual or animation acceptance. Source files, atlas, compiled model and
 capture are preserved in the Git-ignored checkpoint directory, not selected in
 private runtime configuration. Vertical gaze and eyelid work follow before
 mouth, clothing, deformer hierarchy, physics and full-character acceptance.
+
+## Compiled eyes and mouth checkpoint
+
+The `eyes02` source adds independent eyelid opening and both iris axes, including
+official synthesized corner forms. Both irises pass a nine-pose gaze grid.
+Five actual embedded Qt captures verify neutral, up, diagonal, closed eyes and
+one-eye closure through a synthetic test mapping, not finished expressions.
+
+The newer `mouth03` source has ten facial ArtMeshes and five verified bound
+parameters: both eyelids, gaze X/Y and mouth opening. The mouth interior was
+explicitly placed in the single 2048px texture atlas; an official export warning
+prevented accidentally dropping this new part. The `mouth02` intermediate failed
+continuous geometry checks, so its inverted/trapezoid mouth forms were corrected
+in the editor before acceptance. Nine opening values now show correct opacity
+transitions and monotonically increasing interior height. The actual embedded
+driver also produces distinct images at five synthetic amplitude levels and
+returns to the pixel-identical closed mouth when speaking stops. Eye captures
+were repeated against the mouth export to check that mouth work did not regress
+the gaze or eyelids.
+
+Editable sources, compiled runtime data and synthetic acceptance captures are
+preserved in the Git-ignored checkpoint directory. Exact hashes and test scope
+are recorded in `model_art/authoring_checkpoint.json`. No production config,
+private state or Core binary is included. These checks are not real TTS/audio
+acceptance: eye proportions, full-character assembly, deformers, hair physics,
+expressions and authored motions still require work. The partial head is not a
+release-ready Monika model.

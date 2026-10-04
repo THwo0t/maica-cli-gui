@@ -55,6 +55,17 @@ Missing work includes concealed back-head coverage, lower-body coverage where
 needed for the final frame, finished aligned assembly, real mesh/deformer authoring, corner forms,
 physics, expressions, authored motions and actual runtime acceptance.
 
+The current `eyes02` and `mouth03` sources go beyond the historical gaze proof:
+both gaze axes, independent eyelids and mouth opening are now bound. Nine gaze
+combinations and nine mouth values passed compiled geometry/opacity checks.
+Actual embedded Qt captures show up/diagonal gaze, closed eyes, one-eye closure
+and five synthetic mouth amplitudes. Stopping speaking restores the identical
+closed-mouth image. The failed `mouth02` geometry was corrected before recording
+these results. All checkpoint binaries and captures remain local and Git-ignored.
+Small eye proportions and the incomplete head/body assembly remain visible;
+these are functional partial-rig checks, not final artwork, automatic blinking,
+authored expressions, actual audio or full-character acceptance.
+
 ## Lossless PSD container
 
 `psd_container.py` only converts file format. It preserves every decoded RGBA
@@ -111,7 +122,9 @@ fully open. A declared parameter alone is not evidence that artwork responds.
 
 The original one-face proof has 27 parameters but no endpoint changes. This is
 the expected result before binding. The newer nine-drawable gaze proof still has
-27 parameters, but only horizontal gaze is bound. The distinction is recorded
+27 parameters, but only horizontal gaze is bound. The newer mouth03 proof has
+ten drawables and five bound parameters. These historical and current results
+are recorded
 with separate source and compiled hashes. Passing endpoint checks still does **not** validate appearance,
 texture seams, clipped visibility, combined poses, expressions, physics or
 authored motions. Those need separate functional and visual acceptance.

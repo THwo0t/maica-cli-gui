@@ -5,7 +5,7 @@
   "host": "Wine 11.17, separate authenticated Xvfb display, TCP disabled",
   "original_component_count": 14,
   "parts_canvas": [2304, 3456],
-  "parts_status": "nine facial ArtMeshes initially positioned; horizontal gaze compiled and verified on both irises; vertical gaze and eyelids are being authored; hair overlap, eye symmetry, fine facial alignment, mouth interior and clothing remain unfinished",
+  "parts_status": "ten facial ArtMeshes; horizontal and vertical gaze including nine combined poses, independent eyelids and continuous mouth opening compiled and checked; final facial proportions, full-character assembly, deformers, physics and motions remain unfinished",
   "post_save_verification": "Official editor reported Verify after save : SUCCESS",
   "local_checkpoint_directory": "maica gui/.live2d_models/original-authoring/checkpoint-2026-10-05",
   "saved_sources": [
@@ -44,6 +44,18 @@
       "sha256": "7e61a311eaec3fb0c648a766d97aa7432d7c1b859ada088ea0072cf9a8709370",
       "bytes": 19258485,
       "scope": "Official Save As at 04:18:07 SGT with successful post-save verification; nine facial ArtMeshes, horizontal gaze with three keyforms per iris and a single 2048px atlas; not final appearance acceptance"
+    },
+    {
+      "file": "monika-original-face-eyes02.cmo3",
+      "sha256": "2becaa3f761e853716013a6372e7b64f1ede31abd451776c7aae7bc9b72a4474",
+      "bytes": 19260671,
+      "scope": "Nine facial ArtMeshes with independent eyelids and combined horizontal/vertical iris keyforms; compiled nine-pose checks and five actual embedded Qt captures; not final appearance acceptance"
+    },
+    {
+      "file": "monika-original-face-mouth03.cmo3",
+      "sha256": "348726c2633b795d8abfa353b11dc02f736c47b706433dda73050c727a5e9552",
+      "bytes": 19365642,
+      "scope": "Ten facial ArtMeshes with three mouth-opening keyforms and opacity transitions, corrected after the mouth02 intermediate failed interpolation checks; synthetic amplitude input passed in the actual embedded Qt driver"
     },
     {
       "file": "monika-original-face-proof.cmo3",
@@ -111,6 +123,31 @@
     "test_render_environment": "Authenticated Xvfb, QT_QUICK_BACKEND=software, ANGLE SwiftShader, GPU compositing disabled; production settings and browser security unchanged",
     "known_visual_issues": ["front hair obscures eyes", "eye and mouth scale need refinement", "no clothes or ponytail in this proof"],
     "unaccepted": ["vertical gaze and diagonal combinations", "eyelids", "mouth", "head/body deformation", "physics", "expressions", "authored motions", "full-character framing", "real audio"]
+  },
+  "compiled_mouth03_proof": {
+    "directory": "mouth03-runtime",
+    "moc3_sha256": "814df17368c473900b2a23e833f756f1f3e46953eafef1fc7ac3b1cab8f13c89",
+    "moc3_bytes": 16768,
+    "model3_sha256": "d9889f54b26db26c2e5ba45ec096ec54f373de39f225c8132db7a734a92e8ba3",
+    "texture_sha256": "95fd23661d59dc687dc015342cfd56b44add90cc69c3180546c698e641ddb12b",
+    "export_target": "SDK4.0/Cubism4.0",
+    "parameter_count": 27,
+    "drawable_count": 10,
+    "bound_parameter_ids": ["ParamEyeLOpen", "ParamEyeROpen", "ParamEyeBallX", "ParamEyeBallY", "ParamMouthOpenY"],
+    "gaze_combination_samples": 9,
+    "gaze_combination_scope": "Both iris centroid deltas checked across the three-by-three grid; separate actual Qt up/diagonal/closed/wink captures changed pixels",
+    "mouth_open_samples": [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1],
+    "mouth_closed_and_open_opacity_passed": true,
+    "mouth_height_monotonic_passed": true,
+    "visible_runtime_capture_passed": true,
+    "qt_eye_capture_count": 5,
+    "qt_mouth_amplitude_samples": [0, 0.25, 0.5, 0.75, 1],
+    "qt_mouth_changed_bytes": [0, 329, 409, 427, 574],
+    "qt_mouth_stop_returned_to_identical_neutral": true,
+    "capture_scope": "Synthetic poses and amplitude inputs through the real embedded Qt driver; no live API, private state, actual TTS or audio-device acceptance",
+    "test_render_environment": "Authenticated Xvfb, QT_QUICK_BACKEND=software, ANGLE SwiftShader, GPU compositing disabled; production graphics and browser security unchanged",
+    "known_visual_issues": ["eye proportions remain too small", "facial symmetry and hair overlap need refinement", "no clothing or ponytail in this proof"],
+    "unaccepted": ["final facial appearance", "automatic blink groups", "mouth form", "head/body deformation", "hair physics", "expressions", "authored motions", "full-character framing", "real audio"]
   },
   "runtime_ready": false,
   "old_model_reused": false,
