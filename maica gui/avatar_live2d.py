@@ -15,6 +15,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QLabel, QStackedWidget
 
 from avatar_mapping import AvatarMappingError, load_avatar_mapping
+from avatar_updates import AvatarVisibility, MouthUpdates
 from live2d_model import validate_cubism_core, validate_live2d_model
 from live2d_access import Live2DResourcePolicy, Live2DRequestInterceptor
 
@@ -58,6 +59,13 @@ class Live2DBridge(QObject):
     @Slot(str)
     def rendererError(self, error: str) -> None:
         self.owner._renderer_error(str(error or 'Live2D renderer failed'))
+
+    @Slot(str)
+    def rendererCapabilities(self, report: str) -> None:
+        if self.owner._running and not self.owner._disposed and len(report) <= 262144:
+            value = json.loads(report)
+            if isinstance(value, dict):
+                self.owner.capabilities = value
 
     @Slot(str)
     def hitArea(self, area: str) -> None:
@@ -119,6 +127,9 @@ class EmbeddedLive2DDriver:
         self._running = False
         self._disposed = False
         self._renderer_restarts = 0
+        self.capabilities: dict[str, Any] = {}
+        self._mouth_updates = MouthUpdates(lambda value: self._send('mouth', {'value': value}), self.view)
+        self._visibility = AvatarVisibility(self.view, lambda value: self._send('visible', {'value': value}))
 
     def can_start(self) -> bool:
         ready, error, entry_point = self.validate_config(self.config)
@@ -169,6 +180,7 @@ class EmbeddedLive2DDriver:
             'emotion': self._emotion,
             'speaking': self._speaking,
             'mouthOpen': self._mouth_open,
+            'visible': self.view.isVisible() and not self.view.window().isMinimized(),
             'mouthAttackMs': max(10, min(1000, int(self.config.get('live2d_mouth_attack_ms', 60) or 60))),
             'mouthReleaseMs': max(10, min(1000, int(self.config.get('live2d_mouth_release_ms', 120) or 120))),
             'avatarMapping': mapping,
@@ -182,6 +194,7 @@ class EmbeddedLive2DDriver:
 
     def stop(self) -> None:
         self._running = False
+        self._mouth_updates.reset()
         self._set_status('stopped')
         self.stack.setCurrentWidget(self.png_widget)
         self.view.stop()
@@ -195,10 +208,14 @@ class EmbeddedLive2DDriver:
         self._disposed = True
         self.stop()
         self.stack.removeWidget(self.view)
+        self.page.deleteLater()
         self.view.deleteLater()
 
     def set_emotion(self, emotion: str) -> None:
-        self._emotion = str(emotion or 'neutral')
+        value = str(emotion or 'neutral')
+        if value == self._emotion:
+            return
+        self._emotion = value
         self._send('emotion', {'value': self._emotion})
 
     def play_action(self, action: dict[str, Any] | str | None) -> None:
@@ -209,17 +226,25 @@ class EmbeddedLive2DDriver:
             self._send('action', {'value': gesture})
 
     def set_speaking(self, speaking: bool) -> None:
-        self._speaking = bool(speaking)
+        value = bool(speaking)
+        if value == self._speaking:
+            return
+        self._speaking = value
         self._send('speaking', {'value': self._speaking})
         if not self._speaking:
             self.set_mouth_open(0.0)
 
     def set_mouth_open(self, value: float) -> None:
         self._mouth_open = max(0.0, min(1.0, float(value or 0.0)))
-        self._send('mouth', {'value': self._mouth_open})
+        if self.bridge is not None:
+            self.bridge.state['mouthOpen'] = self._mouth_open
+        self._mouth_updates.push(self._mouth_open)
 
     def refresh(self) -> None:
         self._send('refresh', {})
+
+    def inspect(self) -> None:
+        self._send('inspect', {})
 
     def tick(self) -> None:
         return
@@ -230,7 +255,7 @@ class EmbeddedLive2DDriver:
     def _send(self, kind: str, payload: dict[str, Any]) -> None:
         if self.bridge is None:
             return
-        state_key = {'emotion': 'emotion', 'speaking': 'speaking', 'mouth': 'mouthOpen'}.get(kind)
+        state_key = {'emotion': 'emotion', 'speaking': 'speaking', 'mouth': 'mouthOpen', 'visible': 'visible'}.get(kind)
         if state_key:
             self.bridge.state[state_key] = payload.get('value')
         command = {'kind': kind, 'payload': dict(payload)}
@@ -243,6 +268,7 @@ class EmbeddedLive2DDriver:
         self._set_status(normalized)
         if normalized == 'model.loaded':
             self.stack.setCurrentWidget(self.view)
+            self._visibility.refresh()
 
     def _renderer_error(self, error: str) -> None:
         if not self._running or self._disposed:

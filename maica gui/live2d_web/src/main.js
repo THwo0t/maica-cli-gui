@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js'
+import { ModelPerformance, expressionMatch } from './performance.js'
 
 window.PIXI = PIXI
 
@@ -10,12 +11,33 @@ let state = null
 let modelNaturalWidth = 1
 let modelNaturalHeight = 1
 let currentEmotion = 'neutral'
-let emotionParameters = {}
+let performanceController = null
 let speaking = false
 let mouthTarget = 0
-let mouthCurrent = 0
 let lastParameterUpdate = performance.now()
 let emotionGeneration = 0
+let visible = true
+let resizePending = false
+let frameCount = 0
+
+function reportCapabilities() {
+  if (!bridge || !performanceController)
+    return
+  const core = model.internalModel.coreModel
+  const capabilities = performanceController.capabilities()
+  bridge.rendererCapabilities(JSON.stringify({
+    ...capabilities,
+    parameters: capabilities.parameters.map(entry => ({
+      ...entry, value: performanceController.lastValues.get(entry.id) ?? core.getParameterValueByIndex(entry.index),
+    })),
+    expressions: availableExpressionNames().map(entry => entry.name),
+    motions: Object.keys(model.internalModel.motionManager.definitions || {}),
+    physics: Boolean(model.internalModel.physics),
+    frames: frameCount,
+    modelBounds: { width: model.width, height: model.height, x: model.x, y: model.y },
+    visible: visible && !document.hidden,
+  }))
+}
 
 function status(value) {
   if (bridge)
@@ -41,24 +63,13 @@ function loadScript(url) {
 function fitModel() {
   if (!model || !app)
     return
-  const width = Math.max(1, app.renderer.width / app.renderer.resolution)
-  const height = Math.max(1, app.renderer.height / app.renderer.resolution)
+  app.resize()
+  const width = Math.max(1, window.innerWidth)
+  const height = Math.max(1, window.innerHeight)
   const scale = Math.min(width / modelNaturalWidth, height / modelNaturalHeight) * 0.92
   model.scale.set(scale)
   model.anchor.set(0.5, 0.5)
   model.position.set(width / 2, height / 2 + modelNaturalHeight * scale * 0.04)
-}
-
-function setParameter(id, value) {
-  const core = model?.internalModel?.coreModel
-  if (!core)
-    return
-  try {
-    core.setParameterValueById(id, Number(value) || 0)
-  }
-  catch {
-    // Models may omit optional standard parameters.
-  }
 }
 
 function availableExpressionNames() {
@@ -76,12 +87,7 @@ async function applyEmotion(value) {
   currentEmotion = String(value || 'neutral').toLowerCase()
   const mapping = state?.avatarMapping?.emotions || {}
   const rule = mapping[currentEmotion] || mapping.neutral || { expressions: [], parameters: {} }
-  const core = model?.internalModel?.coreModel
-  for (const parameter of Object.keys(emotionParameters)) {
-    const index = core?.getParameterIndex(parameter)
-    setParameter(parameter, index >= 0 ? core.getParameterDefaultValue(index) : 0)
-  }
-  emotionParameters = rule.parameters || {}
+  performanceController?.setEmotion(rule.parameters || {})
   const manager = model?.internalModel?.motionManager?.expressionManager
   if (manager) {
     manager.reserveExpressionIndex = -1
@@ -90,14 +96,9 @@ async function applyEmotion(value) {
     manager.resetExpression()
   }
   const available = availableExpressionNames()
-  for (const candidate of rule.expressions || []) {
-    const wanted = String(candidate).toLowerCase()
-    const found = available.find((entry) => {
-      const actual = entry.name.toLowerCase()
-      return actual === wanted || actual.split(/[\\/]/).pop()?.replace(/\.exp3\.json$/i, '') === wanted
-    })
-    if (!found)
-      continue
+  const found = expressionMatch(available, rule.expressions)
+    || expressionMatch(available, mapping.neutral?.expressions)
+  if (found) {
     try {
       // Load without starting; a slower old request must not overwrite a new face.
       await manager?.loadExpression(found.index)
@@ -108,13 +109,6 @@ async function applyEmotion(value) {
     catch {
       // Missing or malformed expressions fall back to model-neutral rendering.
     }
-    return
-  }
-  if (currentEmotion !== 'neutral') {
-    emotionParameters = mapping.neutral?.parameters || {}
-    const neutral = available.find(entry => entry.name.toLowerCase().replace(/\.exp3\.json$/i, '') === 'neutral')
-    if (neutral)
-      await model?.expression(neutral.index)
   }
 }
 
@@ -130,8 +124,8 @@ async function applyAction(value) {
     if (!group)
       continue
     try {
-      await model?.motion(group, 0, 3)
-      return
+      if (await model?.motion(group, undefined, 3))
+        return
     }
     catch {
       // Try the next configured motion group.
@@ -141,20 +135,21 @@ async function applyAction(value) {
 }
 
 function updatePerformanceParameters() {
+  frameCount++
   const now = performance.now()
-  const elapsed = Math.max(1, Math.min(100, now - lastParameterUpdate))
+  const elapsed = now - lastParameterUpdate
   lastParameterUpdate = now
-  const target = speaking ? mouthTarget : 0
-  const tau = target > mouthCurrent
-    ? Math.max(10, Number(state?.mouthAttackMs) || 60)
-    : Math.max(10, Number(state?.mouthReleaseMs) || 120)
-  const alpha = 1 - Math.exp(-elapsed / tau)
-  mouthCurrent += (target - mouthCurrent) * alpha
-  if (Math.abs(mouthCurrent - target) < 0.002)
-    mouthCurrent = target
-  setParameter('ParamMouthOpenY', mouthCurrent)
-  for (const [parameter, value] of Object.entries(emotionParameters))
-    setParameter(parameter, value)
+  performanceController?.update(elapsed)
+}
+
+function updateVisibility() {
+  if (!app)
+    return
+  lastParameterUpdate = performance.now()
+  if (visible && !document.hidden)
+    app.start()
+  else
+    app.stop()
 }
 
 function handleCommand(raw) {
@@ -167,12 +162,15 @@ function handleCommand(raw) {
   }
   const kind = String(command?.kind || '')
   const payload = command?.payload || {}
-  if (kind === 'mouth')
+  if (kind === 'mouth') {
     mouthTarget = Math.max(0, Math.min(1, Number(payload.value) || 0))
+    performanceController?.setMouth(mouthTarget)
+  }
   else if (kind === 'speaking') {
     speaking = Boolean(payload.value)
     if (!speaking)
       mouthTarget = 0
+    performanceController?.setSpeaking(speaking)
   }
   else if (kind === 'emotion')
     applyEmotion(payload.value).catch(fail)
@@ -180,6 +178,12 @@ function handleCommand(raw) {
     applyAction(payload.value).catch(fail)
   else if (kind === 'refresh')
     fitModel()
+  else if (kind === 'visible') {
+    visible = Boolean(payload.value)
+    updateVisibility()
+  }
+  else if (kind === 'inspect')
+    reportCapabilities()
 }
 
 async function start(initialState) {
@@ -206,6 +210,10 @@ async function start(initialState) {
   modelNaturalWidth = Math.max(1, model.width)
   modelNaturalHeight = Math.max(1, model.height)
   app.stage.addChild(model)
+  performanceController = new ModelPerformance(model.internalModel.coreModel, model.internalModel.lipSyncIds)
+  performanceController.attackMs = Math.max(10, Number(state.mouthAttackMs) || 60)
+  performanceController.releaseMs = Math.max(10, Number(state.mouthReleaseMs) || 120)
+  // This hook runs after motions, expressions and physics, immediately before draw.
   model.internalModel?.on('beforeModelUpdate', updatePerformanceParameters)
   model.on('hit', (areas) => {
     if (bridge && Array.isArray(areas) && areas.length)
@@ -218,20 +226,29 @@ async function start(initialState) {
   if (state.eyeTracking) {
     canvas.addEventListener('pointermove', (event) => {
       const rect = canvas.getBoundingClientRect()
-      const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1
-      const y = -(((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1)
-      model?.focus(x, y)
+      model?.focus(event.clientX - rect.left, event.clientY - rect.top)
     })
   }
   fitModel()
   speaking = Boolean(state.speaking)
   mouthTarget = Math.max(0, Math.min(1, Number(state.mouthOpen) || 0))
+  performanceController.setSpeaking(speaking)
+  performanceController.setMouth(mouthTarget)
   currentEmotion = String(state.emotion || 'neutral')
   await applyEmotion(currentEmotion)
   status('model.loaded')
+  visible = state.visible !== false
+  updateVisibility()
+  reportCapabilities()
 }
 
-window.addEventListener('resize', fitModel)
+window.addEventListener('resize', () => {
+  if (resizePending)
+    return
+  resizePending = true
+  requestAnimationFrame(() => { resizePending = false; fitModel() })
+})
+document.addEventListener('visibilitychange', updateVisibility)
 window.addEventListener('error', (event) => fail(event.error || event.message))
 window.addEventListener('unhandledrejection', (event) => fail(event.reason))
 

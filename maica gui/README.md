@@ -1,4 +1,18 @@
-# MAICA GUI v0.14.2
+# MAICA GUI v0.15.0
+
+## Responsive Live2D
+
+The renderer now caches real Cubism parameter IDs, supports declared lip-sync
+parameters and legacy mouth IDs, blends facial changes, and releases the mouth
+back to authored idle behavior after speech. Audio bursts are coalesced on a
+17 ms display clock. Hidden or minimized avatars stop unnecessary rendering.
+Initial fitting uses the actual stage size and mouse focus uses stage pixels.
+
+`live2d_probe.py --model <model3.json> --core <Core.js> --output <directory>`
+validates a real local rig without opening chat configuration or a database.
+It checks stage fitting, live mouth changes and hide/show recovery. Development
+parameter tests run with `npm test` in `live2d_web`; users only need the prebuilt
+renderer, not Node. See `RELEASE_NOTES_v0.15.0.md` for verified scope.
 
 ## System-local timestamps
 

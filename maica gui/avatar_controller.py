@@ -149,7 +149,10 @@ class AvatarController(QObject):
             self._set_vts_status(text)
 
     def set_emotion(self, emotion: str) -> None:
-        self.current_emotion = normalize_emotion(emotion)
+        value = normalize_emotion(emotion)
+        if value == self.current_emotion:
+            return
+        self.current_emotion = value
         self.png.set_emotion(self.current_emotion)
         if self.embedded is not None:
             self.embedded.set_emotion(self.current_emotion)

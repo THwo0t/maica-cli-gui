@@ -2,7 +2,10 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.14.1 - Image messages**. See
+Current preview: **v0.15.0 - Responsive Live2D**. See
+[`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
+[`RELEASE_NOTES_v0.15.0.md`](maica%20gui/RELEASE_NOTES_v0.15.0.md) for renderer changes
+and genuine Monika model acceptance. Previous image-message support is described in
 [`RELEASE_NOTES_v0.14.1.md`](maica%20gui/RELEASE_NOTES_v0.14.1.md) for explicit
 image uploads through the configured vision-capable chat API. See
 [`RELEASE_NOTES_v0.14.0.md`](maica%20gui/RELEASE_NOTES_v0.14.0.md) and
