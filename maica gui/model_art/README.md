@@ -76,6 +76,16 @@ This draft still lacks head/body deformers, finished hair coverage, lower legs,
 physics and authored motions. No private configuration selects it, and no Core,
 source rig or runtime model is added to the public resource allowlist.
 
+`head01` adds a real neck-pivot rotation deformer with three restrained tilt
+forms. All twelve visible head meshes respond to `ParamAngleZ`, while all six
+body meshes remain fixed. Its six compiled parameter bindings pass 243 combined
+tilt/gaze/blink/mouth poses and five actual embedded Qt captures. Synthetic
+mouth-stop comparison now pins unrelated idle pose parameters, because the
+newly bound head makes natural idle movement visible; this test adjustment does
+not freeze production behavior. Source/runtime artifacts and exact acceptance
+scope remain local and are recorded in `authoring_checkpoint.json`. Head X/Y,
+body motion, physics, expressions, gestures and final artwork are still pending.
+
 ## Lossless PSD container
 
 `psd_container.py` only converts file format. It preserves every decoded RGBA

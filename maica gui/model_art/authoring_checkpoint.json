@@ -5,7 +5,7 @@
   "host": "Wine 11.17, separate authenticated Xvfb display, TCP disabled",
   "original_component_count": 14,
   "parts_canvas": [2304, 3456],
-  "parts_status": "eighteen visible upper-body ArtMeshes, including ponytail, bow, jacket, paired sleeves and hands, and skirt; five facial bindings rechecked after texture repacking; final proportions, lower-body coverage, deformers, physics and motions remain unfinished",
+  "parts_status": "eighteen visible upper-body ArtMeshes with a real head-rotation deformer and six compiled bindings; 243 combined head/gaze/blink/mouth poses checked; final proportions, lower-body coverage, X/Y head and body deformers, physics and motions remain unfinished",
   "post_save_verification": "Official editor reported Verify after save : SUCCESS",
   "local_checkpoint_directory": "maica gui/.live2d_models/original-authoring/checkpoint-2026-10-05",
   "saved_sources": [
@@ -62,6 +62,12 @@
       "sha256": "421a33dd20efea209443823adf7ccec61cfcd6bca2d4869f20cb3864faf4cac1",
       "bytes": 19628936,
       "scope": "Official Save As at 06:30:32 SGT with successful post-save verification; upper-body assembly and repacked atlas, enlarged eye-white geometry, mirrored sleeves and hands; no final appearance or complete rig acceptance"
+    },
+    {
+      "file": "monika-original-head01.cmo3",
+      "sha256": "bdaff545fea427ce785f65712ff9974d41253a6f17bdcd789bd231778a8af2dd",
+      "bytes": 19631164,
+      "scope": "Official Save As at 06:47:20 SGT with successful verification; head rotation pivot at the neck, three ParamAngleZ forms mapping -30/0/30 to -8/0/8 degrees; twelve visible head meshes follow, six body meshes stay fixed"
     },
     {
       "file": "monika-original-face-proof.cmo3",
@@ -178,6 +184,34 @@
     "capture_scope": "Synthetic poses and amplitude inputs through the actual embedded Qt driver; no API, private state, real TTS or audio-device acceptance",
     "known_visual_issues": ["facial proportions and symmetry still need refinement", "ponytail length and back-head coverage unfinished", "no lower legs", "no body or head deformation"],
     "unaccepted": ["final artwork", "automatic blink groups", "mouth form", "head/body deformers", "hair physics", "expressions", "authored motions", "real audio"]
+  },
+  "compiled_head01_proof": {
+    "directory": "head01-runtime",
+    "moc3_sha256": "d2e10c01f88b8c0661f09632d6e3c1496cfb9a59c03791bbf7cbc6d9df94146e",
+    "moc3_bytes": 20992,
+    "model3_sha256": "44d3fb0848bad4ae2071739562cd81b23b39a928bc015d2c3fcf5bf15ca21749",
+    "texture_sha256": "b852bc58851c37c3a4eaaf402a983076b87755d2c8e4c42b6695c0a0af9e2787",
+    "export_target": "SDK4.0/Cubism4.0",
+    "drawable_count": 18,
+    "bound_parameter_ids": ["ParamAngleZ", "ParamEyeLOpen", "ParamEyeROpen", "ParamEyeBallX", "ParamEyeBallY", "ParamMouthOpenY"],
+    "rotation_deformer_id": "Rotation",
+    "visible_head_child_count": 12,
+    "unaffected_body_count": 6,
+    "head_tilt_parameter_samples": [-30, -22.5, -15, -7.5, 0, 7.5, 15, 22.5, 30],
+    "head_gaze_blink_mouth_combination_count": 243,
+    "combined_geometry_finite_passed": true,
+    "combined_body_invariance_passed": true,
+    "combined_mouth_opacity_passed": true,
+    "visible_runtime_capture_passed": true,
+    "qt_mapped_pose_count": 5,
+    "qt_mapped_pose_changed_bytes": [120393, 119046, 120536, 119196],
+    "qt_mouth_amplitude_samples": [0, 0.25, 0.5, 0.75, 1],
+    "qt_mouth_changed_bytes": [0, 326, 352, 494, 533],
+    "qt_mouth_stop_returned_to_identical_neutral": true,
+    "mouth_test_pose_parameters_fixed": true,
+    "mouth_test_diagnostic": "An initial whole-image equality assertion failed because the newly bound head also responds to unrelated natural idle motion; the repeated deterministic test pins idle pose parameters only, without changing production behavior",
+    "capture_scope": "Synthetic poses and amplitudes through the actual embedded Qt driver; no API, private state, actual TTS or audio-device acceptance",
+    "unaccepted": ["final artwork", "head X/Y", "body sway and breathing", "automatic blink groups", "mouth form", "hair physics", "expressions", "authored motions", "real audio"]
   },
   "runtime_ready": false,
   "old_model_reused": false,

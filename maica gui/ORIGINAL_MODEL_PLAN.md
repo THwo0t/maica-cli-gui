@@ -156,3 +156,26 @@ The source and test runtime remain local, separate from production configuration
 and public packages. This is synthetic renderer acceptance, not real audio or a
 finished, distributable Monika model. Next work is the actual deformation
 hierarchy and further artwork alignment, not a flat-image animation substitute.
+
+## First head deformer
+
+The official editor verified the separate `head01` source at 06:47:20 SGT.
+Its real rotation deformer has a neck pivot and three `ParamAngleZ` keyforms:
+parameter -30/0/30 maps to a restrained -8/0/8 degree tilt. Twelve visible head
+meshes move together, including the independent masks/irises, brows, mouth,
+hair and bow; the six clothing/hand meshes stay fixed. Existing eye and mouth
+bindings are retained, bringing the compiled binding count to six.
+
+Nine tilt samples and 243 combined tilt/gaze/blink/mouth poses pass finite
+geometry, body invariance and mouth-opacity checks. Five actual embedded Qt
+captures show both tilt directions and combined eye/mouth poses. An initial
+whole-image mouth-stop assertion failed once head idle movement became visible;
+pinning only unrelated pose parameters in the synthetic test restores
+deterministic comparison. Mouth amplitudes still produce distinct images and
+stop back at the identical closed-mouth pose. Production idle behavior is not
+disabled to pass this test.
+
+This is still a partial original rig. Head X/Y perspective, body breathing/sway,
+hair physics, finished blink artwork, expression/motion authoring and final
+framing remain ahead. Local source/runtime backups remain separate from private
+configuration and distributable assets; no release claims complete acceptance.
