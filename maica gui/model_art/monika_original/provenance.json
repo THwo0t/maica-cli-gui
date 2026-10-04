@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-10-05",
+  "production_status": "component_drafts_unaligned",
+  "runtime_ready": false,
+  "tool": "built-in image generation",
+  "reference_policy": "New original concept only; no old rig textures or private conversations",
+  "assets": [
+    {
+      "path": "concept/monika-original-v1.png",
+      "generation_id": "42427e28-c4b9-4598-917b-b67e8ca9aa0b",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "024c71172575a918980261bf5d5f895b53fea329d28e42c1b6ad506eee5535be",
+      "role": "Design anchor; assembled illustration, not rigged source",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/face-skin-v1.png",
+      "generation_id": "e1154d07-de38-423b-a092-c0c2587f64cc",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "f908cf00f1a6f9c9c230322dc3367a8bb1f030d525082724de35cdeb839c1087",
+      "role": "Full blank face, ears and neck under independent features",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/jacket-v1.png",
+      "generation_id": "aa392651-6623-4cf0-85ae-b23586e97f44",
+      "width": 1213,
+      "height": 1297,
+      "sha256": "ee7d365429aa21a2f8a0f8de3a6d884146999682d3b4766364c206fe67ff345a",
+      "role": "Torso garment with vest, collar and red neck ribbon; sleeves pending",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/front-hair-v1.png",
+      "generation_id": "b693b6eb-26ed-40da-8689-f30b8b352fc7",
+      "width": 1312,
+      "height": 1199,
+      "sha256": "5092fb7943f84329b91d1e19aa255ca598c84a005e5857d25119d64adc263fee",
+      "role": "Front hair cap and bangs; alignment and mesh separation pending",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/iris-v1.png",
+      "generation_id": "eca57ff1-0e9d-4f8e-8a85-1c836b89ea1e",
+      "width": 1230,
+      "height": 1278,
+      "sha256": "b658d80f82255d0b961aa3b58fae0f37d799f2f955d2a3cb569bc22da2aa899b",
+      "role": "Complete emerald iris and pupil; separate clipped ArtMeshes for both eyes",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/ponytail-v1.png",
+      "generation_id": "89d93176-5fc6-49f7-a86a-5466e4da5898",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "8ac79fe822c3609d8fe89a40c0a7ed1f1c0199241a13be413d8139650bae75fc",
+      "role": "Continuous ponytail with restored hidden root for physics deformation",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/eye-white-v1.png",
+      "generation_id": "11848d4f-3ec9-4b6d-92be-b03452f98aa7",
+      "width": 1774,
+      "height": 887,
+      "sha256": "06ac4c53850c50c05e12d49d35baa692330aaac92a94b390f76e63ea9e53fb4c",
+      "role": "White and lash outline without iris; outer lashes on image right",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/white-bow-v1.png",
+      "generation_id": "05e4b21d-ad91-4052-9ae2-8b6f80c531bf",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "abbb5762c0574f7c9eac63dbe01d74209799989d7d8f36cf9e540c0055daf4a0",
+      "role": "Complete white hair bow with long tails; separate tail meshes pending",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/closed-mouth-v1.png",
+      "generation_id": "d7915268-5ecf-4f1f-9d10-fc6cf1ae8a9c",
+      "width": 1774,
+      "height": 887,
+      "sha256": "8f369182cae218f117f6c24758fd0d2f9f8847a2c1b7fc492bcee773e2168f8a",
+      "role": "Closed smile line and lip shading; mouth-open form pending",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/mouth-interior-v1.png",
+      "generation_id": "a93df0d1-352b-4dc4-895d-b9b9ffa22d9b",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "404194a7d864982658e049754971a5874de6758288c21af016d4ae4c1b98c7b8",
+      "role": "Speaking-mouth cavity, upper tooth strip and tongue behind lip outline",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/eyebrow-v1.png",
+      "generation_id": "2fd369fb-35f1-4cd5-8764-9eadac62ce14",
+      "width": 2172,
+      "height": 724,
+      "sha256": "047ff4af70b4b18a9a3e425cfb5716dd525244ef7f20e47c7c089fab029c9e1f",
+      "role": "Fine chestnut eyebrow; independent left and right ArtMeshes pending",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/sleeve-v1.png",
+      "generation_id": "f251a646-ebed-410f-9388-cfdc628a4709",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "a65765419b6c274434cb4379a222dc4c085c5a01ec36e7a157f3af40a224833d",
+      "role": "Complete gray blazer sleeve and shirt cuff; arm articulation pending",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/hand-v1.png",
+      "generation_id": "df14afdd-2654-43d1-b524-f5d8a51fa26b",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "ea72f6f1f9e6122ec4e412466c58758edd74a2fb0ebc36ee2c307e8ffc398053",
+      "role": "Relaxed hand and concealed wrist attachment; geometry placement pending",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/skirt-v1.png",
+      "generation_id": "d05da5e0-f683-44f0-ac51-af9c4243190c",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "78c121ccc7124bd2d574d9a25a24041dbf1a2f83b83bf698ab97857413e1efcf",
+      "role": "Navy pleated skirt and restored concealed waistband; body attachment pending",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/side-lock-v1.png",
+      "generation_id": "411942a2-1a39-41f9-ad1b-4cd5768b5498",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "1085b093119f6170aa3c0bbe351da2b47eb99dd5217138af9e81533623bb4913",
+      "role": "Continuous cheek-side chestnut lock for independent sway and physics",
+      "has_alpha": true,
+      "transparent_corner": true
+    }
+  ]
+}

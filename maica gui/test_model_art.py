@@ -1,0 +1,95 @@
+"""PSD container regressions using synthetic pixels, never personal files."""
+
+from pathlib import Path
+import hashlib
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from PySide6.QtGui import QImage
+
+sys.path.insert(0, str(Path(__file__).parent / 'model_art'))
+from psd_container import encode_psd
+
+
+class PsdContainerTests(unittest.TestCase):
+    def test_public_source_inventory_matches_original_files(self):
+        root = Path(__file__).parent / 'model_art' / 'monika_original'
+        catalog = json.loads((root / 'provenance.json').read_text(encoding='utf-8'))
+        self.assertFalse(catalog['runtime_ready'])
+        listed = [row['path'] for row in catalog['assets']]
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(set(listed), {p.relative_to(root).as_posix()
+                                      for p in root.rglob('*.png')})
+        for row in catalog['assets']:
+            with self.subTest(asset=row['path']):
+                path = root / row['path']
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), row['sha256'])
+                image = QImage(str(path))
+                self.assertFalse(image.isNull())
+                self.assertEqual((image.width(), image.height()), (row['width'], row['height']))
+                self.assertEqual(image.hasAlphaChannel(), row['has_alpha'])
+                self.assertEqual(image.pixelColor(0, 0).alpha() == 0, row['transparent_corner'])
+
+    def test_preserves_layer_and_merged_rgba_exactly(self):
+        pixels = bytes([1, 2, 3, 0, 50, 60, 70, 128, 120, 130, 140, 255,
+                        21, 22, 23, 200, 80, 90, 100, 255, 220, 230, 240, 10])
+        image = QImage(pixels, 3, 2, 12, QImage.Format.Format_RGBA8888)
+        data = encode_psd(image, 'synthetic-eye')
+        self.assertEqual(struct.unpack_from('>4sH6sHIIHH', data),
+                         (b'8BPS', 1, b'\x00' * 6, 4, 2, 3, 8, 3))
+        resource_size = struct.unpack_from('>I', data, 30)[0]
+        resources = data[34:34 + resource_size]
+        self.assertEqual(resources[:6], b'8BIM\x03\xed')
+        position = 34 + resource_size
+        layers_size = struct.unpack_from('>I', data, position)[0]
+        layer_start = position + 8
+        self.assertEqual(struct.unpack_from('>h', data, layer_start)[0], -1)
+        self.assertEqual(struct.unpack_from('>iiiiH', data, layer_start + 2), (0, 0, 2, 3, 4))
+        position = layer_start + 20
+        self.assertEqual([struct.unpack_from('>hI', data, position + i * 6)
+                          for i in range(4)], [(0, 8), (1, 8), (2, 8), (-1, 8)])
+        position += 24
+        self.assertEqual(data[position:position + 12], b'8BIMnorm\xff\x00\x00\x00')
+        extra_size = struct.unpack_from('>I', data, position + 12)[0]
+        position += 16 + extra_size
+        for channel in range(4):
+            self.assertEqual(data[position:position + 2], b'\x00\x00')
+            self.assertEqual(data[position + 2:position + 8], pixels[channel::4])
+            position += 8
+        merged_start = 34 + resource_size + 4 + layers_size
+        self.assertEqual(data[merged_start:merged_start + 2], b'\x00\x00')
+        self.assertEqual(data[merged_start + 2:], b''.join(pixels[i::4] for i in range(4)))
+
+    def test_rejects_invalid_image_and_layer_names(self):
+        with self.assertRaises(ValueError):
+            encode_psd(QImage(), 'empty')
+        image = QImage(1, 1, QImage.Format.Format_RGBA8888)
+        image.fill(0)
+        for name in ('', 'x' * 256):
+            with self.assertRaises(ValueError):
+                encode_psd(image, name)
+        with self.assertRaises(UnicodeEncodeError):
+            encode_psd(image, '\u4e2d')
+
+    def test_cli_never_overwrites_existing_authoring_source(self):
+        with tempfile.TemporaryDirectory(prefix='maica-art-test-') as temporary:
+            source, output = Path(temporary) / 'test.png', Path(temporary) / 'test.psd'
+            image = QImage(1, 1, QImage.Format.Format_RGBA8888)
+            image.fill(0)
+            self.assertTrue(image.save(str(source)))
+            script = Path(__file__).parent / 'model_art' / 'psd_container.py'
+            subprocess.run([sys.executable, '-B', str(script), str(source), str(output)],
+                           check=True, capture_output=True, timeout=15)
+            original = output.read_bytes()
+            result = subprocess.run([sys.executable, '-B', str(script), str(source), str(output)],
+                                    capture_output=True, timeout=15)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(output.read_bytes(), original)
+
+
+if __name__ == '__main__':
+    unittest.main()

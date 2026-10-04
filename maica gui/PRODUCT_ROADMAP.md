@@ -20,13 +20,15 @@ after each increment and adjust the next step from evidence.
    controls from procedural idle movement, interpolate facial controls, coalesce
    high-rate mouth updates, and pause unnecessary work when hidden. Exercise the
    actual renderer rather than only the Python adapter.
-2. **v0.15.1 - A real model, a usable setup.** Inspect model parameters and feature
-   coverage, expose missing expression/action/physics capabilities in an Avatar
-   preview, and test against a genuine Cubism model. Find a Monika model through
-   its creator, check its character design and usage terms, then create a local
-   integration profile. Preserve a clear separation between locally usable model
-   files and assets approved for redistribution. If new artwork is required,
-   prepare the rig's layers and character sheet before claiming a finished model.
+2. **v0.15.1 - An original, refined Monika model.** Do not use or adapt an old
+   Monika model as the final avatar. Create a fresh character-art baseline with
+   the established ponytail, ribbon, emerald eyes and school outfit. Prepare
+   aligned, occlusion-complete layers and a genuine Cubism rig with head XYZ,
+   separate eyes/brows, mouth shapes, hair/ribbon physics, breath and gestures.
+   Verify the authoring/export toolchain before promising a finished `.moc3`.
+   Expose model capability coverage and an independent Avatar preview. Previously
+   downloaded creator rigs are renderer test fixtures only and are not product
+   assets, character-design sources or a shortcut to this milestone.
 3. **v0.15.2 - First meeting.** Make a clean checkout understandable: a focused
    first-run flow, usable offline scene, concise provider setup, clearer loading
    feedback, short release instructions and coherent current-version information.
@@ -73,5 +75,7 @@ Use UTF-8 throughout. Maintain the established sandbox and file permissions.
   rig, drove its legacy mouth, and paused/resumed the renderer. Visual inspection
   caught and corrected initial viewport fitting. The rig has no authored motion
   or expression assets and uses legacy IDs for eyes, head and breath. v0.15.1
-  therefore needs a verified legacy performance profile, not more generic aliases.
-  Keep downloaded assets local until redistribution permission is established.
+  initially suggested legacy compatibility, but the user explicitly changed the
+  acceptance criterion: a newly built refined model, not an old rig. Stop the
+  legacy-model product integration and proceed with original art and rig tooling.
+  Keep test assets out of Git, releases and the final model's source layers.
