@@ -58,8 +58,9 @@ class SystemTimeTests(unittest.TestCase):
                 now = local_now()
                 after = time.time()
                 self.assertEqual(now.utcoffset(), dt.timedelta(hours=offset))
-                self.assertLessEqual(before, now.timestamp())
-                self.assertLessEqual(now.timestamp(), after)
+                # datetime stores microseconds; time.time may retain finer precision.
+                self.assertLessEqual(before - 1e-6, now.timestamp())
+                self.assertLessEqual(now.timestamp(), after + 1e-6)
                 self.assertEqual(dt.datetime.fromisoformat(local_timestamp()).utcoffset(), now.utcoffset())
 
     def test_imported_dates_are_converted_but_naive_legacy_dates_stay_local(self):
