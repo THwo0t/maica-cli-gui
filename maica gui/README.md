@@ -1,4 +1,4 @@
-# MAICA GUI v0.16.3
+# MAICA GUI v0.16.4
 
 ## Voice readiness review
 
@@ -66,6 +66,8 @@ composer. Press **Finish** to complete the utterance early. Bailian Paraformer
 captures and transmits 16 kHz mono audio while receiving text, instead of recording
 the whole clip before connecting. Completed recognition is appended to your draft,
 never replacing text edited while listening. The live preview is not chat history.
+Sending a typed message, image or topic cancels any active dictation first, so the
+microphone does not keep recording the reply. Late recognition is discarded.
 
 **Voice > Voice conversation** opts into spoken turn-taking for this session. It
 enables playback, sends complete recognized phrases, and resumes listening only
@@ -73,6 +75,8 @@ after both the reply and actual speech playback finish. Clicking **Listen** duri
 a reply interrupts generation/playback and starts a new utterance. Disable Voice
 conversation to stop recording. It never records at startup. Empty recognition,
 provider failures, or a typed draft pause automatic turn-taking, without retries.
+If an utterance is waiting for an interrupted reply to finish, automatic sending
+also pauses when the draft or attachments change. It never sends those edits for you.
 
 Use **Settings > Voice** for the microphone name, automatic phrase finishing,
 silence duration and detection threshold. A blank microphone uses the system
@@ -81,6 +85,8 @@ reuse the Bailian TTS key; a separate STT key remains supported. Microphone audi
 is sent to the configured recognition provider, not saved as user memory.
 
 Windows Speech remains a compatibility adapter, not an interim streaming provider.
+Cancel stops its owned PowerShell process. Finish stops waiting; an unfinished
+phrase cannot be recovered by this adapter and is not invented or auto-sent.
 Native microphone/provider acceptance is separate from the deterministic no-API
 tests in `test_voice_input.py`. Original model authoring is paused; see the separate
 `live2d-checkpoint-2026-10-05` release, which is explicitly unfinished.

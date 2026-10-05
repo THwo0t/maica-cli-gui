@@ -69,16 +69,42 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   feature-complete for preview, not native acceptance; defer echo cancellation,
   automatic always-listening and Rust until real device/provider measurements exist.
   Continue with small measured product improvements rather than unplanned modules.
+- v0.16.4: Microphone cancellation now precedes every GUI Engine request; auto-send
+  owns the exact recognized draft rather than a boolean permission. Twenty-one
+  recognition tests, including eleven new draft/process regressions, and the full
+  clean-copy/offscreen suite pass. The pinned resource list remains at 197, with
+  no new runtime module or dependency. Keep Windows Finish explicitly limited to
+  completed phrases; native acceptance is still pending. Next work should improve
+  voice status clarity and interruption evidence, not add always-listening or Rust.
+
+## Next bounded increment: v0.16.4 - Draft-safe voice controls
+
+The v0.16.3 commit `4b29e9a`, rollback tag and audited source asset have now been
+pushed and published as a preview. Keep the original model checkpoint paused.
+
+1. Cancel any active microphone session before sending typed/image/topic requests;
+   single-shot dictation must not accidentally capture the generated speech.
+2. Auto-send only the exact recognized draft. If text or attachments change while
+   waiting for an interrupted turn, pause voice conversation and preserve the draft.
+3. Give the Windows compatibility recognizer owned, cancellable process lifetime.
+   Finish stops waiting; this adapter cannot recover an unfinished phrase.
+4. Keep smoke tests microphone/speaker-free even on Windows, cover the races using
+   fake recognition/processes, then repeat clean-copy, committed and resource audits.
+
+No extra controls, dependency, network feature, memory migration or Live2D work.
+Review this scope after deterministic tests; native Windows recognition and actual
+microphone/audio acceptance remain explicit manual checks, not automated claims.
 
 ## Submission review
 
-v0.16.0-v0.16.2 are committed, tagged, pushed and published as previews. GitHub
+v0.16.0-v0.16.3 are committed, tagged, pushed and published as previews. GitHub
 CI passed their Linux Python 3.13/3.14 and Windows package jobs. This is build and
 test evidence, not microphone, cloud latency or acoustic acceptance.
 
-v0.16.3 passes the clean-copy suite, isolated offscreen startup, 197-resource
-manifest, UTF-8/diff checks and source credential audit. Submission must pass the
-normal Git permission gate, committed-snapshot regression and a tagged-source
-package audit before publication. A working-preview ZIP is not an official release
-asset. Do not start the next increment until this checkpoint is submitted, tested
-and published. No private state or model was edited.
+v0.16.3 passed the clean-copy suite, isolated offscreen startup, 197-resource
+manifest, UTF-8/diff checks, committed-snapshot regression and source credential
+audit. Its release asset digest was verified against the local archive. Approval
+service overload was resolved through a normal reviewed retry, not a permission
+change. For each next increment repeat the same checks before publication; a
+working-preview ZIP is not an official release asset. No private state or model
+was edited. Native voice acceptance remains separate from CI and fake tests.

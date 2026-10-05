@@ -4,19 +4,20 @@ import json
 import os
 from pathlib import Path
 import queue
+import subprocess
 import sys
 import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'maica cli'))
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QPushButton, QTextEdit
 from runtime_events import CancellationToken
-from stt import DashScopeParaformerSTT
+from stt import DashScopeParaformerSTT, WindowsSpeechSTT
 from streaming_stt import ParaformerStream, RecognitionTranscript, pcm_level
 from voice_input import VoiceInputController
 from runtime_settings import RuntimeSettingsController
@@ -189,16 +190,68 @@ class OwnershipTests(unittest.TestCase):
     def harness(self):
         from gui_app import MainWindow
         target = SimpleNamespace(voice_conversation=True, _voice_turn='turn',
-            _voice_result_ready=False, _voice_audio_done=False, _voice_pending_send=False,
+            _voice_result_ready=False, _voice_audio_done=False, _voice_pending_text='',
             _voice_draft='', _shutdown_started=False, voice_resume_timer=QTimer(),
             root_widget=Mock(), presentation=Mock(), avatar_controller=Mock(),
-            listen_button=QPushButton(), input_box=QTextEdit(), image_composer=SimpleNamespace(images=[]),
+            voice_input=Mock(), dialogue=Mock(), tts_enabled=True,
+            chat_requested=Mock(), image_chat_requested=Mock(), spire_requested=Mock(),
+            listen_button=QPushButton(), input_box=QTextEdit(),
+            image_composer=SimpleNamespace(images=[], loading=False),
             last_tts_error='', add_system_message=Mock(), send_chat=Mock(), _stop_avatar_speaking=Mock())
         target.voice_resume_timer.setSingleShot(True)
         for name in ('_maybe_resume_voice', '_end_voice_conversation', '_send_voice_pending',
-                     '_handle_stt_finished', '_handle_speech_event'):
+                     '_handle_stt_finished', '_handle_speech_event', '_request_turn'):
             setattr(target, name, getattr(MainWindow, name).__get__(target))
         return target
+
+    def test_every_request_stops_single_shot_capture_before_engine_submission(self):
+        for source, images in (('chat', ()), ('chat', ('synthetic image',)), ('spire', ())):
+            with self.subTest(source=source, images=images):
+                h = self.harness()
+                h.voice_conversation = False
+                calls = []
+                h.voice_input.cancel.side_effect = lambda: calls.append('stop microphone')
+                for signal in (h.chat_requested, h.image_chat_requested, h.spire_requested):
+                    signal.emit.side_effect = lambda *_a: calls.append('engine request')
+                h.voice_resume_timer.start(1000)
+                h._request_turn(source, 'Synthetic input', images)
+                self.assertEqual(calls, ['stop microphone', 'engine request'])
+                self.assertFalse(h.voice_resume_timer.isActive())
+
+    def test_pending_recognition_is_sent_once_only_if_unchanged(self):
+        h = self.harness()
+        h.input_box.setEnabled(False)
+        h._handle_stt_finished({'ok': True, 'text': 'Recognized phrase'})
+        h.send_chat.assert_not_called()
+        self.assertEqual(h._voice_pending_text, 'Recognized phrase')
+        h.input_box.setEnabled(True)
+        h._send_voice_pending()
+        h._send_voice_pending()
+        h.send_chat.assert_called_once()
+
+    def test_pending_recognition_preserves_new_draft_and_pauses(self):
+        for text, images, loading in (('Edited draft', [], False),
+                                      ('Recognized phrase', ['image'], False),
+                                      ('Recognized phrase', [], True), ('', [], False)):
+            with self.subTest(text=text, images=images, loading=loading):
+                h = self.harness()
+                h._voice_pending_text = 'Recognized phrase'
+                h.input_box.setPlainText(text)
+                h.image_composer.images = images
+                h.image_composer.loading = loading
+                h._send_voice_pending()
+                h.send_chat.assert_not_called()
+                self.assertEqual(h.input_box.toPlainText(), text)
+                self.assertFalse(h.voice_conversation)
+                self.assertEqual(h._voice_pending_text, '')
+
+    def test_queued_send_cannot_start_request_after_shutdown(self):
+        h = self.harness()
+        h._shutdown_started = True
+        h._voice_pending_text = 'Recognized phrase'
+        h.input_box.setPlainText('Recognized phrase')
+        h._send_voice_pending()
+        h.send_chat.assert_not_called()
 
     def test_partial_or_changed_draft_is_never_auto_sent(self):
         h = self.harness()
@@ -226,6 +279,100 @@ class OwnershipTests(unittest.TestCase):
         h._handle_speech_event({'kind': 'speech.failed', 'payload': {'turn_id': 'turn', 'error': 'Unavailable'}})
         self.assertFalse(h.voice_conversation)
         self.assertFalse(h.voice_resume_timer.isActive())
+
+
+class FakeProcess:
+    def __init__(self, stdout='Hello.', stderr='', code=0, stubborn=False):
+        self.returncode = None
+        self.stdout, self.stderr, self.code = stdout, stderr, code
+        self.stubborn = stubborn
+        self.terminated = self.killed = False
+        self.before_result = lambda: None
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.terminated = True
+        if not self.stubborn:
+            self.returncode = -15
+
+    def kill(self):
+        self.killed = True
+        self.returncode = -9
+
+    def communicate(self, timeout=None):
+        if self.stubborn and self.returncode is None:
+            raise subprocess.TimeoutExpired('synthetic recognizer', timeout)
+        if self.returncode is None:
+            self.returncode = self.code
+            self.before_result()
+        return self.stdout, self.stderr
+
+
+class WindowsRecognitionTests(unittest.TestCase):
+    def recognize(self, process, update=None, token=None, stop=None, config=None):
+        with patch('stt.platform.system', return_value='Windows'), \
+                patch('stt.subprocess.Popen', return_value=process) as launch:
+            result = WindowsSpeechSTT(config or {}).listen_stream(update, stop, token)
+        return result, launch
+
+    def test_utf8_completed_phrase_and_no_shell(self):
+        process = FakeProcess(stdout='你好，今天怎么样？')
+        result, launch = self.recognize(process)
+        self.assertEqual(result['text'], '你好，今天怎么样？')
+        self.assertTrue(result['ok'])
+        self.assertEqual(launch.call_args.kwargs['encoding'], 'utf-8')
+        self.assertFalse(launch.call_args.kwargs.get('shell', False))
+        self.assertFalse(process.terminated)
+
+    def test_pre_cancel_or_finish_does_not_launch_recorder(self):
+        token, stop = CancellationToken(), threading.Event()
+        token.cancel()
+        stop.set()
+        for cancelled, finished in ((token, None), (None, stop)):
+            result, launch = self.recognize(FakeProcess(), token=cancelled, stop=finished)
+            launch.assert_not_called()
+            self.assertTrue(result['cancelled'])
+
+    def test_cancel_terminates_owned_recorder_and_discards_text(self):
+        token = CancellationToken()
+        process = FakeProcess()
+        result, _ = self.recognize(process, lambda _event: token.cancel(), token)
+        self.assertTrue(process.terminated)
+        self.assertTrue(result['cancelled'])
+        self.assertEqual(result['text'], '')
+
+    def test_late_cancel_does_not_publish_completed_phrase(self):
+        token, process = CancellationToken(), FakeProcess()
+        process.before_result = token.cancel
+        result, _ = self.recognize(process, token=token)
+        self.assertTrue(result['cancelled'])
+        self.assertEqual(result['text'], '')
+
+    def test_finish_reaps_recorder_and_does_not_invent_partial_phrase(self):
+        stop, process = threading.Event(), FakeProcess()
+        result, _ = self.recognize(process, lambda _event: stop.set(), stop=stop)
+        self.assertTrue(process.terminated)
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['text'], '')
+        self.assertIn('completed phrase', result['error'])
+
+    def test_timeout_escalates_cleanup_only_for_owned_process(self):
+        process = FakeProcess(stubborn=True)
+        with patch('stt.time.monotonic', side_effect=[0, 100]):
+            result, _ = self.recognize(process)
+        self.assertFalse(result['ok'])
+        self.assertIn('timed out', result['error'])
+        self.assertTrue(process.terminated)
+        self.assertTrue(process.killed)
+
+    def test_failed_process_does_not_expose_configured_credential(self):
+        key = 'sk-test-credential-123456789'
+        result, _ = self.recognize(FakeProcess(stderr='Failure: ' + key, code=1),
+                                   config={'stt_bailian_api_key': key})
+        self.assertFalse(result['ok'])
+        self.assertNotIn(key, result['error'])
 
 
 if __name__ == '__main__':

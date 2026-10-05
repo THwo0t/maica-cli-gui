@@ -272,7 +272,7 @@ class MainWindow(QMainWindow):
         self._voice_turn = ''
         self._voice_result_ready = False
         self._voice_audio_done = False
-        self._voice_pending_send = False
+        self._voice_pending_text = ''
         self._voice_draft = ''
         self.voice_resume_timer = QTimer(self)
         self.voice_resume_timer.setSingleShot(True)
@@ -716,9 +716,10 @@ class MainWindow(QMainWindow):
 
     def _request_turn(self, source: str, text: str, images=()) -> None:
         turn_id = str(uuid.uuid4())
+        self.voice_resume_timer.stop()
+        self.voice_input.cancel()
+        self._voice_pending_text = ''
         if self.voice_conversation:
-            self.voice_resume_timer.stop()
-            self.voice_input.cancel()
             self._voice_turn = turn_id
             self._voice_result_ready = False
             self._voice_audio_done = not self.tts_enabled
@@ -796,7 +797,7 @@ class MainWindow(QMainWindow):
         self.voice_resume_timer.stop()
         self.last_user_activity = dt.datetime.now()
         self._voice_turn = ''
-        self._voice_pending_send = False
+        self._voice_pending_text = ''
         if not self.input_box.isEnabled():
             self.cancel_active_turn()
         else:
@@ -833,7 +834,7 @@ class MainWindow(QMainWindow):
     def _end_voice_conversation(self) -> None:
         self.voice_conversation = False
         self._voice_turn = ''
-        self._voice_pending_send = False
+        self._voice_pending_text = ''
         self.voice_resume_timer.stop()
         self.root_widget.set_voice_conversation(False)
 
@@ -853,9 +854,16 @@ class MainWindow(QMainWindow):
         self.listen_once()
 
     def _send_voice_pending(self) -> None:
-        if self._voice_pending_send and self.voice_conversation and self.input_box.isEnabled():
-            self._voice_pending_send = False
-            self.send_chat()
+        if (self._shutdown_started or not self._voice_pending_text or not self.voice_conversation
+                or not self.input_box.isEnabled()):
+            return
+        expected, self._voice_pending_text = self._voice_pending_text, ''
+        if (self.input_box.toPlainText().strip() != expected or self.image_composer.images
+                or self.image_composer.loading):
+            self._end_voice_conversation()
+            self.add_system_message('Your draft changed. Review it before sending.')
+            return
+        self.send_chat()
 
     def _handle_stt_finished(self, result: dict[str, Any]) -> None:
         self.listen_button.setEnabled(True)
@@ -870,7 +878,7 @@ class MainWindow(QMainWindow):
                     self._end_voice_conversation()
                     self.add_system_message('Recognition added to your draft. Review it before sending.')
                 else:
-                    self._voice_pending_send = True
+                    self._voice_pending_text = text
                     self._send_voice_pending()
             self.input_box.setFocus()
         elif not result.get('cancelled'):
@@ -1094,7 +1102,7 @@ class MainWindow(QMainWindow):
             return
         self.presentation.finish_result(result)
         self.set_busy(False)
-        if self._voice_pending_send:
+        if self._voice_pending_text:
             QTimer.singleShot(0, self._send_voice_pending)
         self.last_user_activity = dt.datetime.now()
         if result.get('cancelled'):

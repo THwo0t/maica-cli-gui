@@ -48,6 +48,10 @@ credentials. Never attach private memories, audio recordings or keys to an issue
 4. Interrupt a spoken response by clicking Listen. The old playback must stop, late
    audio must not restart, and the next phrase must own the draft/reply. Then cancel
    recording, change reply language with Apply and repeat once.
+   Also send a typed draft while single-shot dictation is active: capture must stop
+   before generation. Edit or attach an image to a waiting recognized draft and
+   verify that automatic sending pauses without losing the edits. On Windows,
+   Cancel must stop the owned recognizer process; Finish cannot recover partial text.
 5. Simulate unavailable recognition/output and disable Streaming audio for file
    compatibility. The GUI must stay usable; failures must not silently retry paid
    services or start another recording. Restore your settings deliberately.

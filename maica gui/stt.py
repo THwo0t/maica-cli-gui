@@ -6,10 +6,12 @@ from __future__ import annotations
 import json
 import platform
 import subprocess
+import threading
 import time
 from typing import Any
 
-from tts import redact_secret
+from runtime_events import CancellationToken, TurnCancelled
+from tts import compact_tts_error
 
 
 class WindowsSpeechSTT:
@@ -19,6 +21,9 @@ class WindowsSpeechSTT:
         self.config = config
 
     def listen(self) -> dict[str, Any]:
+        return self.listen_stream()
+
+    def listen_stream(self, on_update=None, stop_event=None, cancel_token=None):
         if platform.system().lower() != 'windows':
             return {
                 'ok': False,
@@ -26,6 +31,10 @@ class WindowsSpeechSTT:
                 'error': 'Windows Speech STT is only available on Windows. '
                          'Set stt_provider to off on this OS, or use a cross-platform STT.',
             }
+        token = cancel_token or CancellationToken()
+        stop = stop_event or threading.Event()
+        if token.cancelled or stop.is_set():
+            return {'ok': False, 'text': '', 'error': '', 'cancelled': True}
         timeout = int(self.config.get('stt_timeout', 8) or 8)
         timeout = max(2, min(30, timeout))
         language = str(self.config.get('stt_language') or self.config.get('language') or 'en').lower()
@@ -44,29 +53,59 @@ class WindowsSpeechSTT:
         creation_flags = 0
         if hasattr(subprocess, 'CREATE_NO_WINDOW'):
             creation_flags = subprocess.CREATE_NO_WINDOW
-        process = subprocess.run(
-            [
-                'powershell',
-                '-NoProfile',
-                '-ExecutionPolicy',
-                'Bypass',
-                '-Command',
-                script,
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            creationflags=creation_flags,
-            timeout=timeout + 8,
-        )
-        if process.returncode != 0:
-            return {'ok': False, 'text': '', 'error': (process.stderr or process.stdout or '').strip()}
-        text = (process.stdout or '').strip()
-        if not text:
-            return {'ok': False, 'text': '', 'error': 'No speech recognized.'}
-        return {'ok': True, 'text': text, 'error': ''}
+        process = None
+
+        def terminate():
+            # The Qt cancellation callback must not wait for process cleanup.
+            if process is not None and process.poll() is None:
+                process.terminate()
+
+        try:
+            token.check()
+            process = subprocess.Popen(
+                ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                encoding='utf-8', errors='replace', creationflags=creation_flags,
+            )
+            token.add_cancel_callback(terminate)
+            token.check()
+            if on_update:
+                on_update({'kind': 'listening'})
+            deadline = time.monotonic() + timeout + 8
+            while True:
+                token.check()
+                if stop.is_set():
+                    return {'ok': False, 'text': '',
+                            'error': 'No completed phrase was recognized before Finish.'}
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError('Windows recognition timed out.')
+                try:
+                    stdout, stderr = process.communicate(timeout=min(.1, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            token.check()
+            if process.returncode != 0:
+                raise RuntimeError((stderr or stdout or '').strip() or 'Windows recognition failed.')
+            text = (stdout or '').strip()
+            return {'ok': bool(text), 'text': text, 'error': '' if text else 'No speech recognized.'}
+        except TurnCancelled:
+            return {'ok': False, 'text': '', 'error': '', 'cancelled': True}
+        except Exception as exc:
+            if token.cancelled:
+                return {'ok': False, 'text': '', 'error': '', 'cancelled': True}
+            return {'ok': False, 'text': '', 'error': compact_tts_error(
+                str(exc), self.config.get('stt_bailian_api_key'), self.config.get('tts_bailian_api_key'))}
+        finally:
+            token.remove_cancel_callback(terminate)
+            if process is not None:
+                terminate()
+                try:
+                    process.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.communicate(timeout=1)
 
 
 class DashScopeParaformerSTT:

@@ -235,6 +235,7 @@ def test_gui_controllers() -> None:
 def test_text_helpers() -> None:
     sys.path.insert(0, str(GUI_DIR))
     import platform as _platform
+    from unittest.mock import patch
 
     from stt import DashScopeParaformerSTT, WindowsSpeechSTT, create_stt, resolve_stt_provider
     from tts import SubprocessAudioPlayer, WindowsSapiTTS, clean_tts_text, compact_tts_error, create_tts, redact_secret, resolve_tts_provider
@@ -246,8 +247,8 @@ def test_text_helpers() -> None:
     player = SubprocessAudioPlayer({'tts_playback_backend': 'off'})
     check(player._command(ROOT_DIR / 'missing.wav') == [], 'TTS off backend should not select a player')
     sapi = WindowsSapiTTS({})
-    sapi.speak('hello')
-    if sys.platform != 'win32':
+    with patch('tts.platform.system', return_value='Linux'):
+        sapi.speak('hello')
         check('only available on Windows' in sapi.last_error, 'Windows SAPI should report a clear non-Windows error')
     result = create_stt({'stt_provider': 'off'}).listen()
     check(not result['ok'], 'Null STT should not recognize speech')
@@ -259,8 +260,8 @@ def test_text_helpers() -> None:
     check(resolve_stt_provider({'stt_provider': 'auto'}) == ('windows_speech' if is_windows else 'off'),
           'auto STT provider should resolve per platform')
     # The Windows STT engine must degrade gracefully off-Windows instead of raising.
-    win_stt_result = WindowsSpeechSTT({}).listen()
-    if not is_windows:
+    with patch('stt.platform.system', return_value='Linux'):
+        win_stt_result = WindowsSpeechSTT({}).listen()
         check(not win_stt_result['ok'], 'Windows STT should return a failure dict off-Windows')
         check('only available on Windows' in win_stt_result['error'], 'Windows STT should explain the platform limit')
     # create_tts must never raise for any known provider value.
