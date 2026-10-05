@@ -1,4 +1,22 @@
-# MAICA GUI v0.16.7
+# MAICA GUI v0.16.8
+
+## Dictation without lost composition
+
+If recognition finishes while you are composing with an input method, your
+draft, cursor and preedit remain unchanged. The recognized text is held locally
+and voice conversation pauses. Finish typing, then choose **Voice > Insert
+recognized text** to append it to the draft, or **Discard recognized text**.
+These two actions appear only while text is waiting; no permanent button is
+added. Committing a candidate does not automatically insert or send dictation.
+
+Insertion waits for an enabled editor with no preedit. It is an ordinary undoable
+draft edit, never a request. Ordinary dictation also preserves typed whitespace
+and undo history. New recording waits until held text is resolved; insertion or
+discard never resumes capture on its own. Esc can stop active interaction without
+discarding the completed text. Held text is not persisted and is discarded on
+window close. Idle topics and voice resumption respect pending input; topic hints
+cannot send unfinished composition. See `RELEASE_NOTES_v0.16.8.md` for evidence
+and native-input-method/voice acceptance boundaries.
 
 ## Intentional keyboard interruption
 

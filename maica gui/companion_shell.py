@@ -167,6 +167,9 @@ class CompanionShell(QWidget):
         voice_menu.addAction('Cancel recording', owner.cancel_voice_input)
         voice_menu.addAction('Stop playback', owner.stop_tts)
         voice_menu.addAction('Stop voice and reply (Esc)', owner.interrupt_interaction)
+        self.insert_dictation_action = voice_menu.addAction('Insert recognized text', owner.insert_recognized_text)
+        self.discard_dictation_action = voice_menu.addAction('Discard recognized text', owner.discard_recognized_text)
+        self.set_dictation_pending(False)
         self.voice_button.setMenu(voice_menu)
         footer.addWidget(self.voice_button)
         footer.addStretch()
@@ -224,6 +227,11 @@ class CompanionShell(QWidget):
     def set_voice_status(self, text):
         self.voice_status.setText(text[-240:])
         self.voice_status.setVisible(bool(text))
+
+    def set_dictation_pending(self, pending):
+        self.insert_dictation_action.setVisible(pending)
+        self.insert_dictation_action.setEnabled(pending and self.input_box.isEnabled())
+        self.discard_dictation_action.setVisible(pending)
 
     def set_connection_hint(self, text):
         self.setup_hint.setText(text)

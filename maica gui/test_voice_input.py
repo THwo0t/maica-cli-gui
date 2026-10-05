@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'maica cli'))
 from PySide6.QtCore import QTimer
-from PySide6.QtGui import QInputMethodEvent
+from PySide6.QtGui import QInputMethodEvent, QTextCursor
 from PySide6.QtWidgets import QApplication, QPushButton, QTextEdit
 from runtime_events import CancellationToken
 from stt import DashScopeParaformerSTT, WindowsSpeechSTT
@@ -230,10 +230,10 @@ class OwnershipTests(unittest.TestCase):
         from gui_app import MainWindow
         target = SimpleNamespace(voice_conversation=True, _voice_turn='turn',
             _voice_result_ready=False, _voice_audio_done=False, _voice_pending_text='',
-            _voice_draft='', _shutdown_started=False, voice_resume_timer=QTimer(),
+            _voice_draft='', _held_dictation='', _shutdown_started=False, voice_resume_timer=QTimer(),
             _voice_output_turn='', _voice_output_phase='',
             root_widget=Mock(), presentation=Mock(), avatar_controller=Mock(),
-            voice_input=SimpleNamespace(busy=False, phase='idle', transcript='', cancel=Mock()),
+            voice_input=SimpleNamespace(busy=False, phase='idle', transcript='', cancel=Mock(), start=Mock(), finish=Mock()),
             dialogue=Mock(), speech=Mock(), tts_enabled=True, tts_button=Mock(),
             chat_requested=Mock(), image_chat_requested=Mock(), spire_requested=Mock(),
             listen_button=QPushButton(), input_box=QTextEdit(),
@@ -243,7 +243,9 @@ class OwnershipTests(unittest.TestCase):
         for name in ('_maybe_resume_voice', '_end_voice_conversation', '_send_voice_pending',
                      '_handle_stt_finished', '_handle_speech_event', '_request_turn',
                      '_handle_voice_input_event', '_refresh_voice_status',
-                     'cancel_voice_input', 'stop_tts', '_apply_speech_settings', '_composer_is_composing'):
+                     'cancel_voice_input', 'stop_tts', '_apply_speech_settings', '_composer_is_composing',
+                     '_append_dictation', 'insert_recognized_text', 'discard_recognized_text',
+                     '_resume_voice_input', 'toggle_voice_conversation', 'listen_once'):
             setattr(target, name, getattr(MainWindow, name).__get__(target))
         return target
 
@@ -316,6 +318,146 @@ class OwnershipTests(unittest.TestCase):
         self.assertEqual(h.input_box.toPlainText(), 'Edited while listening\nRecognized phrase')
         h.send_chat.assert_not_called()
         self.assertFalse(h.voice_conversation)
+
+    def test_completed_dictation_preserves_preedit_cursor_and_draft(self):
+        h = self.harness()
+        h.input_box.setPlainText('  Synthetic draft  ')
+        APP.sendEvent(h.input_box, QInputMethodEvent('正在选字', []))
+        cursor = h.input_box.textCursor()
+        position, anchor = cursor.position(), cursor.anchor()
+        h.voice_resume_timer.start(10_000)
+        h._handle_stt_finished({'ok': True, 'text': 'Completed dictation / 识别完成'})
+        self.assertEqual(h.input_box.toPlainText(), '  Synthetic draft  ')
+        self.assertEqual(h.input_box.textCursor().block().layout().preeditAreaText(), '正在选字')
+        self.assertEqual((h.input_box.textCursor().position(), h.input_box.textCursor().anchor()), (position, anchor))
+        self.assertEqual(h._held_dictation, 'Completed dictation / 识别完成')
+        self.assertFalse(h.voice_conversation)
+        self.assertFalse(h.voice_resume_timer.isActive())
+        self.assertEqual(h._voice_pending_text, '')
+        h.root_widget.set_dictation_pending.assert_called_with(True)
+        self.assertIn('waiting for review', h.root_widget.set_voice_status.call_args.args[0])
+        h.send_chat.assert_not_called()
+        h.voice_input.start.assert_not_called()
+
+    def test_empty_committed_draft_does_not_erase_composition_or_auto_send(self):
+        h = self.harness()
+        APP.sendEvent(h.input_box, QInputMethodEvent('未提交', []))
+        h._handle_stt_finished({'ok': True, 'text': 'Recognized phrase'})
+        self.assertEqual(h.input_box.toPlainText(), '')
+        self.assertTrue(h._composer_is_composing())
+        h.insert_recognized_text()
+        self.assertEqual(h._held_dictation, 'Recognized phrase')
+        self.assertTrue(h._composer_is_composing())
+        h.send_chat.assert_not_called()
+
+    def test_committing_ime_does_not_insert_or_send_without_manual_action(self):
+        h = self.harness()
+        h.input_box.setPlainText('  Before  ')
+        cursor = h.input_box.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        h.input_box.setTextCursor(cursor)
+        APP.sendEvent(h.input_box, QInputMethodEvent('你好', []))
+        h._handle_stt_finished({'ok': True, 'text': 'Recognized phrase'})
+        commit = QInputMethodEvent()
+        commit.setCommitString('你好')
+        APP.sendEvent(h.input_box, commit)
+        committed = h.input_box.toPlainText()
+        self.assertEqual(committed, '  Before  你好')
+        self.assertEqual(h._held_dictation, 'Recognized phrase')
+        h._send_voice_pending()
+        h.send_chat.assert_not_called()
+        h.insert_recognized_text()
+        h.insert_recognized_text()
+        self.assertEqual(h.input_box.toPlainText(), committed + '\nRecognized phrase')
+        self.assertEqual(h._held_dictation, '')
+        h.root_widget.set_dictation_pending.assert_called_with(False)
+        h.input_box.undo()
+        self.assertEqual(h.input_box.toPlainText(), committed)
+        h.input_box.undo()
+        self.assertEqual(h.input_box.toPlainText(), '  Before  ')
+        h.send_chat.assert_not_called()
+        h.voice_input.start.assert_not_called()
+
+    def test_discard_preserves_active_composition_without_recording_or_sending(self):
+        h = self.harness()
+        h.input_box.setPlainText('Keep the draft')
+        APP.sendEvent(h.input_box, QInputMethodEvent('保留组字', []))
+        h._handle_stt_finished({'ok': True, 'text': 'Do not insert'})
+        h.discard_recognized_text()
+        self.assertEqual(h._held_dictation, '')
+        self.assertEqual(h.input_box.toPlainText(), 'Keep the draft')
+        self.assertEqual(h.input_box.textCursor().block().layout().preeditAreaText(), '保留组字')
+        h.send_chat.assert_not_called()
+        h.voice_input.start.assert_not_called()
+
+    def test_manual_insert_waits_for_enabled_editor_and_is_undoable(self):
+        h = self.harness()
+        h.voice_conversation = False
+        h._held_dictation = 'Recognized phrase'
+        h.input_box.setPlainText('Keep trailing spaces  \n')
+        h.input_box.setEnabled(False)
+        h.insert_recognized_text()
+        self.assertEqual(h._held_dictation, 'Recognized phrase')
+        self.assertEqual(h.input_box.toPlainText(), 'Keep trailing spaces  \n')
+        h.input_box.setEnabled(True)
+        h.insert_recognized_text()
+        self.assertEqual(h.input_box.toPlainText(), 'Keep trailing spaces  \nRecognized phrase')
+        h.input_box.undo()
+        self.assertEqual(h.input_box.toPlainText(), 'Keep trailing spaces  \n')
+        h.send_chat.assert_not_called()
+
+    def test_ordinary_dictation_preserves_whitespace_and_previous_undo(self):
+        h = self.harness()
+        h.voice_conversation = False
+        h.input_box.insertPlainText('  Typed draft  ')
+        h._handle_stt_finished({'ok': True, 'text': 'Recognized phrase'})
+        self.assertEqual(h.input_box.toPlainText(), '  Typed draft  \nRecognized phrase')
+        h.input_box.undo()
+        self.assertEqual(h.input_box.toPlainText(), '  Typed draft  ')
+        h.input_box.undo()
+        self.assertEqual(h.input_box.toPlainText(), '')
+        h.send_chat.assert_not_called()
+
+    def test_new_capture_waits_for_held_dictation_to_be_resolved(self):
+        h = self.harness()
+        h.voice_conversation = False
+        h._held_dictation = 'Review me'
+        h.listen_once()
+        h.voice_input.start.assert_not_called()
+        self.assertEqual(h._held_dictation, 'Review me')
+        h.discard_recognized_text()
+        h.voice_input.start.assert_not_called()
+        h.listen_once()  # Explicit gesture, mocked provider; no microphone.
+        h.voice_input.start.assert_called_once()
+
+    def test_voice_conversation_and_resume_respect_uncommitted_or_held_text(self):
+        for mode in ('preedit', 'held', 'image_loading'):
+            with self.subTest(mode=mode):
+                h = self.harness()
+                h.voice_conversation = False
+                h.listen_once = Mock()
+                if mode == 'preedit':
+                    APP.sendEvent(h.input_box, QInputMethodEvent('尚未完成', []))
+                elif mode == 'held':
+                    h._held_dictation = 'Waiting text'
+                else:
+                    h.image_composer.loading = True
+                h.toggle_voice_conversation()
+                self.assertFalse(h.voice_conversation)
+                h.voice_conversation = True
+                h._resume_voice_input()
+                self.assertFalse(h.voice_conversation)
+                h.listen_once.assert_not_called()
+                h.send_chat.assert_not_called()
+
+    def test_empty_result_does_not_modify_editor_or_auto_send(self):
+        h = self.harness()
+        h.input_box.insertPlainText('Keep this')
+        h._handle_stt_finished({'ok': True, 'text': '   '})
+        self.assertEqual(h.input_box.toPlainText(), 'Keep this')
+        self.assertTrue(h.input_box.document().isUndoAvailable())
+        self.assertFalse(h.voice_conversation)
+        h.send_chat.assert_not_called()
 
     def test_resume_requires_reply_and_actual_owned_speech_finish(self):
         h = self.harness()

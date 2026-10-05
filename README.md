@@ -2,8 +2,10 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.16.7 - Intentional keyboard interruption**. See
+Current preview: **v0.16.8 - Dictation without lost composition**. See
 [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
+[`RELEASE_NOTES_v0.16.8.md`](maica%20gui/RELEASE_NOTES_v0.16.8.md) for manual
+dictation review and undoable insertion during input-method composition. See
 [`RELEASE_NOTES_v0.16.7.md`](maica%20gui/RELEASE_NOTES_v0.16.7.md) for window-scoped
 Esc interruption and IME-aware sending. See
 [`RELEASE_NOTES_v0.16.6.md`](maica%20gui/RELEASE_NOTES_v0.16.6.md) for compact voice

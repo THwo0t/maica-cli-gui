@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QFont, QPixmap
+from PySide6.QtGui import QDesktopServices, QFont, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -274,6 +274,7 @@ class MainWindow(QMainWindow):
         self._voice_result_ready = False
         self._voice_audio_done = False
         self._voice_pending_text = ''
+        self._held_dictation = ''
         self._voice_draft = ''
         self._voice_output_turn = ''
         self._voice_output_phase = ''
@@ -443,6 +444,7 @@ class MainWindow(QMainWindow):
                 event.accept()
             return
         self._shutdown_started = True
+        self._held_dictation = ''
         self._voice_output_turn = self._voice_output_phase = ''
         self._refresh_voice_status()
         self.image_composer.shutdown()
@@ -815,6 +817,11 @@ class MainWindow(QMainWindow):
         return True
 
     def send_spire(self) -> None:
+        if not self.input_box.isEnabled():
+            return
+        if self._composer_is_composing():
+            self.add_system_message('Finish composing your text before starting a topic.')
+            return
         if self.image_composer.images or self.image_composer.loading:
             self.add_system_message('Use Send to discuss attached images, or clear them before starting a topic.')
             return
@@ -869,6 +876,9 @@ class MainWindow(QMainWindow):
         if self.voice_input.busy:
             self.voice_input.finish()
             return
+        if self._held_dictation:
+            self.add_system_message('Insert or discard the waiting dictation in Voice before recording again.')
+            return
         self.voice_resume_timer.stop()
         self.last_user_activity = dt.datetime.now()
         self._voice_turn = ''
@@ -910,8 +920,11 @@ class MainWindow(QMainWindow):
                 text = 'Thinking... Voice input is paused.'
             elif self._voice_output_phase == 'preparing':
                 text = 'Preparing voice... Voice input is paused.'
+            elif self._held_dictation:
+                text = 'Dictation is waiting for review. Voice > Insert or Discard.  ' + self._held_dictation[-160:]
             elif self.voice_conversation and self.voice_resume_timer.isActive():
                 text = 'Listening resumes shortly...'
+        self.root_widget.set_dictation_pending(bool(self._held_dictation))
         self.root_widget.set_voice_status(text)
 
     def cancel_voice_input(self) -> None:
@@ -924,8 +937,10 @@ class MainWindow(QMainWindow):
             self._end_voice_conversation()
             self.voice_input.cancel()
             return
-        if self.input_box.toPlainText().strip() or self.image_composer.images:
-            self.add_system_message('Send or clear your draft before starting voice conversation.')
+        if (self._composer_is_composing() or self._held_dictation
+                or self.input_box.toPlainText().strip() or self.image_composer.images
+                or self.image_composer.loading):
+            self.add_system_message('Finish composing and review any waiting dictation or draft before starting voice conversation.')
             self.root_widget.set_voice_conversation(False)
             return
         self.voice_conversation = True
@@ -953,7 +968,9 @@ class MainWindow(QMainWindow):
             return
         if not self.input_box.isEnabled() or self.voice_input.busy:
             return
-        if self.input_box.toPlainText().strip() or self.image_composer.images:
+        if (self._composer_is_composing() or self._held_dictation
+                or self.input_box.toPlainText().strip() or self.image_composer.images
+                or self.image_composer.loading):
             self._end_voice_conversation()
             return
         self.listen_once()
@@ -976,8 +993,16 @@ class MainWindow(QMainWindow):
         self._refresh_voice_status()
         if result.get('ok'):
             text = str(result.get('text') or '').strip()
+            if not text:
+                self._end_voice_conversation()
+                return
+            if self._composer_is_composing():
+                self._held_dictation = text
+                self._end_voice_conversation()
+                self.add_system_message('Dictation kept for review. Finish typing, then use Voice > Insert recognized text.')
+                return
             current = self.input_box.toPlainText().strip()
-            self.input_box.setPlainText('\n'.join(filter(None, (current, text))))
+            self._append_dictation(text)
             if self.voice_conversation:
                 if self._voice_draft.strip() or current or self.image_composer.images:
                     self._end_voice_conversation()
@@ -989,6 +1014,35 @@ class MainWindow(QMainWindow):
         elif not result.get('cancelled'):
             self._end_voice_conversation()
             self.add_system_message(f'STT failed: {result.get("error", "unknown error")}')
+
+    def _append_dictation(self, text: str) -> None:
+        cursor = self.input_box.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        cursor.beginEditBlock()
+        if not self.input_box.document().isEmpty() and not self.input_box.toPlainText().endswith('\n'):
+            cursor.insertText('\n')
+        cursor.insertText(text)
+        cursor.endEditBlock()
+        self.input_box.setTextCursor(cursor)
+
+    def insert_recognized_text(self) -> None:
+        if self._shutdown_started or not self._held_dictation:
+            return
+        if not self.input_box.isEnabled() or self._composer_is_composing():
+            self.add_system_message('Wait for the reply and finish composing before inserting dictation.')
+            return
+        text, self._held_dictation = self._held_dictation, ''
+        self._append_dictation(text)
+        self.last_user_activity = dt.datetime.now()
+        self.input_box.setFocus()
+        self._refresh_voice_status()
+
+    def discard_recognized_text(self) -> None:
+        if self._shutdown_started or not self._held_dictation:
+            return
+        self._held_dictation = ''
+        self.last_user_activity = dt.datetime.now()
+        self._refresh_voice_status()
 
     def open_data_manager(self) -> None:
         if self.data_dialog is None:
@@ -1306,6 +1360,7 @@ class MainWindow(QMainWindow):
         if not self.current_config.get('gui_idle_spire_enabled', False):
             return
         if (self.idle_spire_sent or not self.input_box.isEnabled() or self.input_box.toPlainText().strip()
+                or self._composer_is_composing() or self._held_dictation
                 or self.image_composer.images or self.image_composer.loading
                 or self.voice_conversation or self.voice_input.busy):
             return

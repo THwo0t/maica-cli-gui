@@ -105,26 +105,40 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   preserving preedit when a recognition result arrives: keyboard protection does
   not make replacing an actively composed draft safe. Keep that change bounded
   and locally reviewed, without forced IME commit or automatic provider calls.
+  The committed snapshot and GitHub run `37357512971` subsequently passed all
+  three jobs; the published preview's source asset digest matches the local
+  audit. Original model authoring and private state remain untouched.
+- v0.16.8: The reproduced preedit loss now has a local holding state and manual
+  Voice-menu resolution. Nine new recognition/draft regressions and four new
+  offscreen menu/window checks pass: 41 voice tests, 26 presentation tests and
+  the full clean-copy suite. The isolated launcher, 197 pinned resources and
+  323-file working source audit pass. No polling, forced candidate commit,
+  clipboard replacement, new module or microphone/provider use was added.
+  Committed-snapshot tests, exact-revision CI and remote asset verification remain
+  publication gates. Preserve the half-duplex boundary until native acceptance;
+  do not add always-listening, echo cancellation, Rust or model work on the basis
+  of synthetic checks. Future scope should prioritize measured product friction,
+  not grow another state store or an unbounded list of voice controls.
 
-## Next bounded increment: v0.16.7 - Intentional keyboard interruption
+## Next bounded increment: v0.16.8 - Dictation without lost composition
 
-The v0.16.6 preview is published, with green committed-snapshot/CI gates and an
-audited asset. Keyboard handling still sends Ctrl+Enter without checking IME
-preedit, so an unfinished Chinese composition can be omitted from a request.
-Voice interruption also requires locating individual controls rather than one
-deliberate keyboard action.
+The v0.16.7 preview is published with verified committed-snapshot, CI and asset
+gates. A synthetic Qt reproduction confirms completed recognition currently
+replaces the editor document and loses its pending Chinese preedit. Keyboard
+send protection alone cannot preserve this text.
 
-1. Read the QTextEdit layout's actual preedit text instead of keeping a duplicate
-   IME flag. Never send Ctrl+Enter or a button request while composition is pending.
-2. Handle unmodified Esc within the companion window to stop active recognition,
-   opt-in listening resumption, playback and the current generation. Preserve draft,
-   attachments and committed history; an idle Esc performs no new operation.
-3. Respect IME composition, popup menus and separate dialogs. Expose the same stop
-   operation in the existing Voice menu and a tooltip, not another visible button
-   or global desktop hotkey. No keyboard action starts recording or contacts a
-   provider.
-4. Add deterministic offscreen keyboard/IME/owned-cancellation tests; repeat clean
-   and committed tests, manifest/source audits and CI before publication.
+1. Hold completed dictation locally when preedit is active. Leave the document,
+   cursor and input method untouched and end automatic turn-taking. Never force
+   a candidate commit, poll for automatic insertion, or upload a held draft.
+2. Add conditional Insert / Discard actions to the existing Voice menu and a
+   compact status. Insertion requires committed, enabled input and remains a
+   manual draft edit, not a send. Block new capture until held text is resolved;
+   shutdown discards it without persistence.
+3. Append ordinary dictation with an undoable QTextCursor edit, preserving typed
+   whitespace and the document's undo history. Respect preedit and held text
+   before voice resumption or idle topics, and protect the topic-hint send path.
+4. Add synthetic recognition/IME/undo and actual offscreen menu/window tests.
+   Repeat clean-copy, committed snapshot, manifest/source audit and CI gates.
 
 No new module, dependency, provider call, memory migration or Live2D work.
 Native voice/device acceptance remains a separate explicit user-session check.

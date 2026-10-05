@@ -30,7 +30,8 @@ class Owner(QMainWindow):
     def __init__(self):
         super().__init__()
         for name in ('listen_once', 'cancel_voice_input', 'send_or_cancel', 'send_spire', 'toggle_tts', 'stop_tts', 'toggle_voice_conversation',
-                     'interrupt_interaction', 'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
+                     'interrupt_interaction', 'insert_recognized_text', 'discard_recognized_text',
+                     'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
                      'toggle_pet', 'toggle_debug_panel', 'open_pressed_page', 'open_connection_setup'):
             setattr(self, name, Mock())
         self.voice_input = Mock()
@@ -191,6 +192,26 @@ class LayoutTests(unittest.TestCase):
         self.window.voice_input.cancel.assert_not_called()
         next(action for action in actions if action.text() == 'Stop voice and reply (Esc)').trigger()
         self.window.interrupt_interaction.assert_called_once()
+
+    def test_dictation_actions_are_conditional_and_use_existing_voice_menu(self):
+        shell = self.window.shell
+        self.assertFalse(shell.insert_dictation_action.isVisible())
+        self.assertFalse(shell.discard_dictation_action.isVisible())
+        shell.set_dictation_pending(True)
+        self.assertTrue(shell.insert_dictation_action.isVisible())
+        self.assertTrue(shell.insert_dictation_action.isEnabled())
+        self.assertTrue(shell.discard_dictation_action.isVisible())
+        shell.insert_dictation_action.trigger()
+        shell.discard_dictation_action.trigger()
+        self.window.insert_recognized_text.assert_called_once()
+        self.window.discard_recognized_text.assert_called_once()
+        shell.input_box.setEnabled(False)
+        shell.set_dictation_pending(True)
+        self.assertFalse(shell.insert_dictation_action.isEnabled())
+        self.assertTrue(shell.discard_dictation_action.isEnabled())
+        shell.set_dictation_pending(False)
+        self.assertFalse(shell.insert_dictation_action.isVisible())
+        self.assertFalse(shell.discard_dictation_action.isVisible())
 
     def test_layout_preserves_single_input_history_draft_and_scroll(self):
         shell = self.window.shell
@@ -417,6 +438,72 @@ class MainWindowTests(unittest.TestCase):
             self.assertFalse(dialog.isVisible())
             self.assertEqual(window.speech.active_turn_id, 'popup-voice')
             dialog.deleteLater()
+
+    def test_actual_window_keeps_ime_and_manual_dictation_is_not_a_request(self):
+        with self.keyboard_window() as window:
+            window._request_turn = Mock()
+            window.voice_input.start = Mock()
+            window.input_box.insertPlainText('Synthetic typed draft')
+            window.input_box.setFocus()
+            APP.sendEvent(window.input_box, QInputMethodEvent('尚未完成', []))
+            window._handle_stt_finished({'ok': True, 'text': 'Recognized phrase'})
+            self.assertTrue(window._composer_is_composing())
+            self.assertEqual(window.input_box.toPlainText(), 'Synthetic typed draft')
+            self.assertTrue(window.root_widget.insert_dictation_action.isVisible())
+            self.assertIn('waiting for review', window.root_widget.voice_status.text())
+            window.root_widget.insert_dictation_action.trigger()
+            self.assertTrue(window._composer_is_composing())
+            self.assertEqual(window._held_dictation, 'Recognized phrase')
+            commit = QInputMethodEvent()
+            commit.setCommitString('你好')
+            APP.sendEvent(window.input_box, commit)
+            committed = window.input_box.toPlainText()
+            QTest.qWait(20)
+            self.assertEqual(window._held_dictation, 'Recognized phrase')
+            window.root_widget.insert_dictation_action.trigger()
+            self.assertEqual(window.input_box.toPlainText(), committed + '\nRecognized phrase')
+            self.assertFalse(window.root_widget.insert_dictation_action.isVisible())
+            self.assertEqual(window.root_widget.voice_status.text(), '')
+            window.input_box.undo()
+            self.assertEqual(window.input_box.toPlainText(), committed)
+            window._request_turn.assert_not_called()
+            window.voice_input.start.assert_not_called()
+
+    def test_topic_and_idle_work_do_not_consume_pending_input(self):
+        with self.keyboard_window() as window:
+            window._request_turn = Mock()
+            window.current_config['gui_idle_spire_enabled'] = True
+            window.last_user_activity = dt.datetime(2000, 1, 1)
+            APP.sendEvent(window.input_box, QInputMethodEvent('尚未完成', []))
+            window.send_spire()
+            window.check_idle_spire()
+            self.assertTrue(window._composer_is_composing())
+            self.assertEqual(window.input_box.toPlainText(), '')
+            window._request_turn.assert_not_called()
+            APP.sendEvent(window.input_box, QInputMethodEvent())
+            window._held_dictation = 'Review before idle talk'
+            window.check_idle_spire()
+            window.discard_recognized_text()
+            self.assertGreater(window.last_user_activity, dt.datetime(2000, 1, 1))
+            window.check_idle_spire()
+            window._request_turn.assert_not_called()
+
+    def test_focused_editor_escape_does_not_discard_waiting_dictation(self):
+        with self.keyboard_window() as window:
+            window._held_dictation = 'Review this later'
+            window.input_box.insertPlainText('Keep the draft')
+            window.input_box.setFocus()
+            window.speech.begin('focused-editor-voice')
+            QTest.keyClick(window.input_box, Qt.Key.Key_Escape)
+            self.assertEqual(window.speech.active_turn_id, '')
+            self.assertEqual(window.input_box.toPlainText(), 'Keep the draft')
+            self.assertEqual(window._held_dictation, 'Review this later')
+            window.close()
+            self.assertEqual(window._held_dictation, '')
+            window._handle_stt_finished({'ok': True, 'text': 'Late phrase'})
+            window.insert_recognized_text()
+            self.assertEqual(window._held_dictation, '')
+            self.assertEqual(window.input_box.toPlainText(), 'Keep the draft')
 
     def test_idle_modified_and_closed_escape_do_not_create_work(self):
         with self.keyboard_window() as window:
