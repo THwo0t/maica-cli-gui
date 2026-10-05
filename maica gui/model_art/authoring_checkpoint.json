@@ -5,7 +5,7 @@
   "host": "Wine 11.17, separate authenticated Xvfb display, TCP disabled",
   "original_component_count": 14,
   "parts_canvas": [2304, 3456],
-  "parts_status": "eighteen visible upper-body ArtMeshes with nested head X/Y warp and Z rotation, eight compiled bindings and 13500 checked combined poses; anatomical head perspective, final proportions, lower-body coverage, body deformers, physics and motions remain unfinished",
+  "parts_status": "eighteen visible upper-body ArtMeshes with head X/Y warp, head/body Z rotation and independent ponytail rotation; ten compiled bindings and 72900 checked combined poses; anatomical perspective, breathing, final artwork, lower-body coverage, physics and motions remain unfinished",
   "post_save_verification": "Official editor reported Verify after save : SUCCESS",
   "local_checkpoint_directory": "maica gui/.live2d_models/original-authoring/checkpoint-2026-10-05",
   "saved_sources": [
@@ -74,6 +74,18 @@
       "sha256": "8102af8d9461f281e821febcdbea40359a958875cbf86dd427d16104fdca2c1d",
       "bytes": 19634918,
       "scope": "Official Save As at 07:44:45 SGT with successful verification; parent head X/Y warp, anchored lower control row and four synthesized corners; neutral geometry preserved, not complete anatomical perspective"
+    },
+    {
+      "file": "monika-original-body-sway03.cmo3",
+      "sha256": "0bf6d0ef8790508c19659b8618d6d8640d83c8e460f515103aad686d5ea03146",
+      "bytes": 19636273,
+      "scope": "Official Save As at 08:17:10 SGT with successful verification; common body parent with waist pivot, ParamBodyAngleZ -10/0/10 maps to -3/0/3 degrees; older head source preserved"
+    },
+    {
+      "file": "monika-original-hair-sway04.cmo3",
+      "sha256": "410d372da0a6667006ea63e90234ed3d7496cd82779e407fed4c736ceb2681c2",
+      "bytes": 19636725,
+      "scope": "Official Save As at 08:22:44 SGT with successful verification; independent ponytail parent under the head rotation, pivot near ribbon attachment, ParamHairBack -1/0/1 maps to -5/0/5 degrees; no physics settings yet"
     },
     {
       "file": "monika-original-face-proof.cmo3",
@@ -252,6 +264,34 @@
     "capture_scope": "Synthetic poses and amplitudes in isolated actual Qt rendering, not real audio or final appearance acceptance",
     "known_visual_issues": ["head X/Y uses basic warp posing, not independent feature parallax", "eye proportions need refinement", "ponytail length and back-head coverage unfinished", "no lower legs"],
     "unaccepted": ["final artwork", "anatomical head perspective", "body sway and breathing", "automatic blink groups", "mouth form", "hair physics", "expressions", "authored motions", "real audio"]
+  },
+  "compiled_hair_sway04_proof": {
+    "directory": "hair-sway04-runtime",
+    "moc3_sha256": "e5320544998cc479a6b5beb9ad271f701362ea61775015a8f0f26e896c37b3e2",
+    "moc3_bytes": 24768,
+    "model3_sha256": "1ba85cfe2b74891dd97d9dfa1b15d941fc87fd9b0a4de95a736e6fa293026951",
+    "texture_sha256": "b852bc58851c37c3a4eaaf402a983076b87755d2c8e4c42b6695c0a0af9e2787",
+    "export_target": "SDK4.0/Cubism4.0",
+    "drawable_count": 18,
+    "bound_parameter_ids": ["ParamAngleX", "ParamAngleY", "ParamAngleZ", "ParamEyeLOpen", "ParamEyeROpen", "ParamEyeBallX", "ParamEyeBallY", "ParamMouthOpenY", "ParamBodyAngleZ", "ParamHairBack"],
+    "body_rotation_deformer_id": "Rotation2",
+    "ponytail_rotation_deformer_id": "Rotation3",
+    "body_sway_child_count": 18,
+    "independent_ponytail_mesh_id": "ArtMesh3",
+    "head_only_child_count": 12,
+    "endpoint_hierarchy_checks_passed": true,
+    "neutral_geometry_maximum_difference_from_head02": 2.9802322387695312e-8,
+    "head_gaze_blink_mouth_body_hair_combination_count": 72900,
+    "combined_geometry_finite_passed": true,
+    "visible_runtime_capture_passed": true,
+    "qt_body_hair_pose_count": 9,
+    "qt_body_hair_pose_changed_bytes": [313594, 313747, 50701, 45936, 314709, 308211, 315474, 321830],
+    "qt_mouth_amplitude_samples": [0, 0.25, 0.5, 0.75, 1],
+    "qt_mouth_changed_bytes": [0, 326, 352, 494, 533],
+    "qt_mouth_stop_returned_to_identical_neutral": true,
+    "capture_scope": "Synthetic body/ponytail poses through the actual isolated Qt renderer, not physics, real audio or final appearance acceptance",
+    "known_visual_issues": ["basic head warp without feature parallax", "eye proportions and closed-lid artwork need refinement", "ponytail length and back-head coverage unfinished", "no lower legs"],
+    "unaccepted": ["final artwork", "anatomical head perspective", "breathing", "automatic blink groups", "mouth form", "hair physics", "expressions", "authored motions", "real audio"]
   },
   "runtime_ready": false,
   "old_model_reused": false,

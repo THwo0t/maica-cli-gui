@@ -198,3 +198,22 @@ hair movement, followed by eyelid/face proportions and longer ponytail coverage.
 Partial sources and proof runtime files remain local and Git-ignored. No old
 rig, private state or production configuration is used, and no finished-model
 Release is warranted yet.
+
+## Body and ponytail checkpoint
+
+The editor verified the separate `body-sway03` and `hair-sway04` sources at
+08:17:10 and 08:22:44 SGT. A body rotation parent uses a waist pivot and restrained
+-3/0/3 degree forms. An independent ponytail rotation under the existing head
+parent uses -5/0/5 degree forms around the ribbon attachment. Core inspection
+confirms ten functional parameters: body sway changes all eighteen meshes,
+head-only parameters change twelve and ponytail sway changes only `ArtMesh3`.
+Neutral geometry is preserved within `1e-5` of `head02`. The larger finite
+geometry grid passes 72,900 head/gaze/eyelid/mouth/body/hair combinations, and
+nine actual Qt captures verify body/hair posing separately and together.
+
+These are authored sway channels, not a completed physics simulation. Next work
+is breathing, blink-group/closed-lid quality, physics response and expression
+authoring, plus the still-needed facial proportions and longer ponytail. Sources,
+raw SDK exports, generated reports and synthetic captures remain in the ignored
+local checkpoint directory. No production model selection or private data has
+changed, and the unfinished model remains excluded from Releases.
