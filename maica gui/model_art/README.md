@@ -277,6 +277,38 @@ regression still pass. This improves the formerly small eyes but is not final
 symmetry or appearance acceptance; bangs, head perspective, back-head coverage,
 complete framing, finished expressions and gestures still require work.
 
+## Original SDK expression checkpoint
+
+`expression_recipe.py` creates ten original `.exp3.json` drafts and a separate
+sibling model JSON, preserving the source export, physics and older checkpoints.
+It requires seven **actually bound** facial controls in the Core endpoint report
+and verifies all draft values against the compiled ranges. It never includes
+mouth opening, head/body pose, breathing or hair controls in expression files.
+`original_expressions.json` is the reviewed parameter recipe, not a complete new
+rig or a substitute for visual acceptance. Its neutral preset resets every
+expression-owned parameter. `test_expression_recipe.py` covers invalid/unbound
+controls, exclusive files, existing expressions and cleanup after write failure.
+
+```sh
+~/.venvs/maica-cli-gui/bin/python -B "maica gui/model_art/expression_recipe.py" \
+  /path/to/derived-runtime.model3.json /path/to/core-endpoints.json \
+  /path/to/original-expressions.model3.json
+```
+
+The format follows the [official expression documentation](https://docs.live2d.com/en/cubism-sdk-manual/expression-cocos/)
+and the SDK's [Overwrite blend implementation](https://github.com/Live2D/CubismWebFramework/blob/develop/src/motion/cubismexpressionmotion.ts).
+These are newly authored parameter combinations, not copied sample expressions.
+
+Actual testing caught a renderer issue: automatic blink replaced the expression's
+eye openings after the SDK had applied them. A small detachable public-API adapter
+now multiplies blink openness, retaining independent winks and partial eye closure.
+Ten expressions were loaded through the real restricted Qt renderer, without
+facial parameter overrides in the test mapping. An eight-second wink check kept
+the closed eye at zero while the other spanned zero to one. Five synthetic audio
+levels, stop and rapid expression-to-neutral reset also passed. Final artwork,
+blush, brow shape, gestures and live audio remain unaccepted. All binary models
+and rendered evidence stay in the ignored local `expressions14-*` directories.
+
 ## Publication boundary
 
 These original generated source images may be backed up with project source.

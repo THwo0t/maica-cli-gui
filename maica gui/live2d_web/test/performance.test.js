@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ModelPerformance, attachPerformance, parameterBank, expressionMatch } from '../src/performance.js'
+import { ModelPerformance, attachPerformance, attachRelativeBlink, parameterBank, expressionMatch } from '../src/performance.js'
 
 function fixture(ids = ['ParamMouthOpenY', 'ParamBrowLY']) {
   const parameters = {
@@ -132,4 +132,48 @@ test('detaching does not overwrite a newer natural-movement extension', () => {
   internal.updateNaturalMovements = newer
   detach()
   assert.equal(internal.updateNaturalMovements, newer)
+})
+
+test('automatic blink preserves expression openness and independent winks', () => {
+  const values = new Map([['left', 0], ['right', 0.8]])
+  const core = {
+    setParameterValueById(id, value) { values.set(id, value) },
+    multiplyParameterValueById(id, value, weight) {
+      assert.equal(this, core)
+      values.set(id, values.get(id) * (1 + (value - 1) * weight))
+    },
+  }
+  const blink = { updateParameters(model, elapsed) {
+    assert.equal(this, blink)
+    assert.equal(elapsed, 0.016)
+    model.setParameterValueById('left', 0.5)
+    model.setParameterValueById('right', 0.5)
+  } }
+  const original = blink.updateParameters
+  const setter = core.setParameterValueById
+  const detach = attachRelativeBlink({ eyeBlink: blink, coreModel: core })
+  blink.updateParameters(core, 0.016)
+  assert.equal(values.get('left'), 0)
+  assert.equal(values.get('right'), 0.4)
+  assert.equal(core.setParameterValueById, setter)
+  values.set('left', 1)
+  values.set('right', 1)
+  blink.updateParameters(core, 0.016)
+  assert.equal(values.get('left'), 0.5)
+  assert.equal(values.get('right'), 0.5)
+  detach()
+  detach()
+  assert.equal(blink.updateParameters, original)
+})
+
+test('blink adapter detaches without replacing a newer extension and propagates errors', () => {
+  const core = { multiplyParameterValueById() { throw new Error('Synthetic blink error') } }
+  const blink = { updateParameters(model) { model.setParameterValueById('eye', 1) } }
+  const detach = attachRelativeBlink({ eyeBlink: blink, coreModel: core })
+  assert.throws(() => blink.updateParameters(core, 0.016), /Synthetic blink error/)
+  const newer = () => {}
+  blink.updateParameters = newer
+  detach()
+  assert.equal(blink.updateParameters, newer)
+  assert.doesNotThrow(attachRelativeBlink({}))
 })

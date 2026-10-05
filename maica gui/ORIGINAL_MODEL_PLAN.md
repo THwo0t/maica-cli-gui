@@ -3,14 +3,15 @@
 Updated: 2026-10-05. This is a new asset production effort, not a conversion of
 the creator rig previously used to test the renderer.
 
-Latest accepted alignment checkpoint: `face-refine13`, fourteen compiled bindings.
-Separate static eye frames enlarge and lower each eye's white, iris-visibility
-parent and closed lash together, leaving their gaze/blink keyforms intact.
-Compiled affine/mask checks across 729 poses and seven settled actual Qt eye
-captures pass, with mouth/combination regression retained. The dense curved
-mouth and synthetic amplitude/stop still work. Bangs still obscure much of the
-brows; final symmetry, anatomical perspective and complete artwork/framing
-remain unaccepted. Next: expression/motion authoring and remaining artwork.
+Latest functional checkpoint: `expressions14`, using the unchanged `face-refine13`
+compiled rig and fourteen actual bindings. Ten separately authored SDK expression
+drafts now combine gaze, eye opening, vertical brows and curved mouth form. Actual
+Qt testing verifies their parameter values, an independent wink with automatic
+blink on the other eye, five synthetic audio-mouth levels, stop and rapid neutral
+reset. The renderer now multiplies blink openness rather than erasing expressions.
+Bangs still obscure much of the brows; final symmetry, anatomical perspective and
+complete artwork/framing remain unaccepted. Next: remaining artwork and authored
+gestures, with expression aesthetics revisited after the brow/face refinement.
 These are partial-rig checkpoints, not a finished model or real-audio acceptance.
 
 ## Visual baseline

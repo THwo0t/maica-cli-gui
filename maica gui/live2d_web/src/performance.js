@@ -108,9 +108,30 @@ export class ModelPerformance {
   }
 }
 
+export function attachRelativeBlink(internal) {
+  const blink = internal.eyeBlink
+  const core = internal.coreModel
+  if (!blink || typeof core?.multiplyParameterValueById !== 'function')
+    return () => {}
+  const original = blink.updateParameters
+  // The SDK blinks after expressions. Multiply the authored eye opening instead
+  // of replacing it, so a wink remains closed while the other eye can blink.
+  const model = Object.create(core)
+  model.setParameterValueById = (id, value, weight = 1) => core.multiplyParameterValueById(id, value, weight)
+  function updateBlink(_model, elapsed) {
+    return original.call(this, model, elapsed)
+  }
+  blink.updateParameters = updateBlink
+  return () => {
+    if (blink.updateParameters === updateBlink)
+      blink.updateParameters = original
+  }
+}
+
 // Cubism 4's public natural-movement extension point precedes physics evaluation.
 // Pose belongs there; audio mouth overrides and diagnostics belong before draw.
 export function attachPerformance(internal, controller, onFrame = () => {}) {
+  const detachBlink = attachRelativeBlink(internal)
   const natural = internal.updateNaturalMovements
   let elapsed = 0
   function updateNatural(dt, now) {
@@ -126,6 +147,7 @@ export function attachPerformance(internal, controller, onFrame = () => {}) {
   internal.updateNaturalMovements = updateNatural
   internal.on('beforeModelUpdate', beforeDraw)
   return () => {
+    detachBlink()
     internal.off('beforeModelUpdate', beforeDraw)
     if (internal.updateNaturalMovements === updateNatural)
       internal.updateNaturalMovements = natural
