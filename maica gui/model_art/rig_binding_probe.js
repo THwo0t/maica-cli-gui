@@ -60,16 +60,83 @@ function probeBindings(model, epsilon = 0.00001) {
   }
 }
 
-module.exports = { probeBindings }
+function probePoseGrid(model, spec) {
+  const epsilon = spec.epsilon ?? 0.00001
+  if (!Number.isFinite(epsilon) || epsilon < 0)
+    throw new Error('Pose tolerance must be finite and nonnegative')
+  const axes = Object.entries(spec.axes ?? {})
+  if (!axes.length) throw new Error('Pose grid requires at least one parameter axis')
+  const parameters = model.parameters
+  const indices = Array.from(parameters.ids)
+  const indexedAxes = axes.map(([id, values]) => {
+    const index = indices.indexOf(id)
+    if (index < 0) throw new Error('Missing pose parameter: ' + id)
+    if (!Array.isArray(values) || !values.length || values.some(value =>
+      !Number.isFinite(value) || value < parameters.minimumValues[index] ||
+      value > parameters.maximumValues[index]))
+      throw new Error('Invalid pose samples: ' + id)
+    return { id, index, values: [...new Set(values)] }
+  })
+  const count = indexedAxes.reduce((total, axis) => total * axis.values.length, 1)
+  if (count > 100000) throw new Error('Pose grid exceeds 100000 combinations')
+  const invariantIds = new Set(spec.invariant_drawables ?? [])
+  const drawableIds = Array.from(model.drawables.ids)
+  for (const id of invariantIds)
+    if (!drawableIds.includes(id)) throw new Error('Missing invariant drawable: ' + id)
+  const original = Array.from(parameters.values)
+  const defaults = Array.from(parameters.defaultValues)
+  const reset = values => values.forEach((value, index) => { parameters.values[index] = value })
+  let tested = 0
+  try {
+    reset(defaults)
+    model.update()
+    const baseline = snapshot(model)
+    const evaluate = depth => {
+      if (depth < indexedAxes.length) {
+        const axis = indexedAxes[depth]
+        for (const value of axis.values) {
+          parameters.values[axis.index] = value
+          evaluate(depth + 1)
+        }
+        return
+      }
+      model.update()
+      for (const [index, drawable] of snapshot(model).entries()) {
+        if (!drawable.vertices.every(Number.isFinite) || !Number.isFinite(drawable.opacity) ||
+          drawable.opacity < 0 || drawable.opacity > 1 || !Number.isFinite(drawable.order))
+          throw new Error('Invalid evaluated drawable: ' + drawable.id)
+        const before = baseline[index]
+        if (invariantIds.has(drawable.id) && (drawable.vertices.length !== before.vertices.length ||
+          drawable.vertices.some((value, position) => Math.abs(value - before.vertices[position]) > epsilon) ||
+          Math.abs(drawable.opacity - before.opacity) > epsilon || drawable.order !== before.order))
+          throw new Error('Pose unexpectedly changed invariant drawable: ' + drawable.id)
+      }
+      tested++
+    }
+    evaluate(0)
+    return {
+      scope: 'Compiled parameter grid, finite geometry and invariants; not visual, physics or audio acceptance',
+      axes: Object.fromEntries(indexedAxes.map(axis => [axis.id, axis.values])),
+      combination_count: tested,
+      invariant_drawables: [...invariantIds],
+      passed: true,
+    }
+  } finally {
+    reset(original)
+    model.update()
+  }
+}
+
+module.exports = { probeBindings, probePoseGrid }
 
 if (require.main === module) {
   const fs = require('node:fs')
   const vm = require('node:vm')
   const path = require('node:path')
   const { createRequire } = require('node:module')
-  const [corePath, mocPath] = process.argv.slice(2)
-  if (!corePath || !mocPath || process.argv.length !== 4) {
-    console.error('Usage: node rig_binding_probe.js <trusted official Cubism Core JS> <local model.moc3>')
+  const [corePath, mocPath, poseSpecPath] = process.argv.slice(2)
+  if (!corePath || !mocPath || ![4, 5].includes(process.argv.length)) {
+    console.error('Usage: node rig_binding_probe.js <trusted official Cubism Core JS> <local model.moc3> [pose-grid.json]')
     process.exitCode = 2
   } else {
     try {
@@ -89,7 +156,10 @@ if (require.main === module) {
           if (!moc) throw new Error('Cubism Core rejected the compiled model')
           model = core.Model.fromMoc(moc)
           if (!model) throw new Error('Cubism Core could not create the model')
-          console.log(JSON.stringify(probeBindings(model), null, 2))
+          const report = poseSpecPath
+            ? probePoseGrid(model, JSON.parse(fs.readFileSync(poseSpecPath, 'utf8')))
+            : probeBindings(model)
+          console.log(JSON.stringify(report, null, 2))
         } catch (error) {
           console.error('Compiled binding inspection failed: ' + error.message)
           process.exitCode = 1

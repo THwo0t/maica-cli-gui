@@ -140,6 +140,26 @@ render order are compared, and the caller's original pose is restored even on
 failure. Testing only the maximum would miss an eyelid whose default is already
 fully open. A declared parameter alone is not evidence that artwork responds.
 
+An optional UTF-8 pose-grid JSON evaluates parameter combinations using the same
+compiled model. `axes` maps actual parameter IDs to in-range sample lists;
+`invariant_drawables` lists body/garment IDs that must remain unchanged. This
+checks finite geometry, valid opacity/order and unchanged invariant geometry,
+opacity and order across the Cartesian grid, then restores the caller pose.
+It rejects unknown IDs and limits the grid to 100,000 combinations. For example:
+
+```json
+{"axes": {"ParamAngleX": [-30, 0, 30], "ParamAngleY": [-30, 0, 30]},
+ "invariant_drawables": ["ArtMesh5"]}
+```
+
+```sh
+node "maica gui/model_art/rig_binding_probe.js" /path/to/live2dcubismcore.min.js \
+  /path/to/new-model.moc3 /path/to/pose-grid.json
+```
+
+Finite geometry is not proof of a beautiful or anatomically correct turn.
+Combined poses still need actual renderer captures and visual inspection.
+
 The original one-face proof has 27 parameters but no endpoint changes. This is
 the expected result before binding. The newer nine-drawable gaze proof still has
 27 parameters, but only horizontal gaze is bound. The newer mouth03 proof has

@@ -75,3 +75,59 @@ test('tolerance suppresses numerical noise without hiding actual bindings', () =
   for (const epsilon of [-1, Infinity, NaN])
     assert.throws(() => probe.probeBindings(model, epsilon), /Binding tolerance/)
 })
+
+test('pose grid evaluates all combinations and restores the caller pose', () => {
+  const model = fixture()
+  const before = structuredClone({ parameters: model.parameters.values, drawables: model.drawables })
+  const report = probe.probePoseGrid(model, { axes: { EyeOpen: [0, .5, 1], MouthOpen: [0, .5, 1] } })
+  assert.equal(report.combination_count, 9)
+  assert.equal(report.passed, true)
+  assert.deepEqual(model.parameters.values, before.parameters)
+  assert.deepEqual(model.drawables, before.drawables)
+})
+
+test('pose grid rejects a broken combination even when endpoints work individually', () => {
+  const model = fixture()
+  const before = [...model.parameters.values]
+  const update = model.update
+  model.update = function () {
+    update.call(this)
+    if (this.parameters.values[0] === 0 && this.parameters.values[1] === 1)
+      this.drawables.vertexPositions[0][1] = NaN
+  }
+  assert.throws(() => probe.probePoseGrid(model, { axes: { EyeOpen: [0, 1], MouthOpen: [0, 1] } }),
+    /Invalid evaluated drawable: Eye/)
+  assert.deepEqual(model.parameters.values, before)
+  assert.ok(model.drawables.vertexPositions.every(vertices => vertices.every(Number.isFinite)))
+})
+
+test('pose grid verifies invariant geometry, opacity and render order', () => {
+  for (const id of ['Eye', 'Mouth']) {
+    const model = fixture()
+    const before = [...model.parameters.values]
+    assert.throws(() => probe.probePoseGrid(model, {
+      axes: { EyeOpen: [0, 1], MouthOpen: [0, 1] }, invariant_drawables: [id],
+    }), /Pose unexpectedly changed invariant drawable/)
+    assert.deepEqual(model.parameters.values, before)
+  }
+  const model = fixture()
+  assert.equal(probe.probePoseGrid(model, {
+    axes: { Unused: [0, 1] }, invariant_drawables: ['Eye', 'Mouth'],
+  }).combination_count, 2)
+  for (const id of ['Fade', 'LayerOrder'])
+    assert.throws(() => probe.probePoseGrid(model, {
+      axes: { [id]: [0, 1] }, invariant_drawables: ['Eye'],
+    }), /Pose unexpectedly changed invariant drawable/)
+})
+
+test('pose grid validates axes, tolerances and drawable identities', () => {
+  const model = fixture()
+  for (const axes of [{}, { Unknown: [0] }, { EyeOpen: [] }, { EyeOpen: [NaN] }, { EyeOpen: [2] }])
+    assert.throws(() => probe.probePoseGrid(model, { axes }), /Pose grid|pose parameter|pose samples/)
+  for (const epsilon of [-1, Infinity, NaN])
+    assert.throws(() => probe.probePoseGrid(model, { axes: { Unused: [0] }, epsilon }), /Pose tolerance/)
+  assert.throws(() => probe.probePoseGrid(model, {
+    axes: { Unused: [0] }, invariant_drawables: ['Missing'],
+  }), /Missing invariant drawable/)
+  assert.equal(probe.probePoseGrid(model, { axes: { Unused: [0, 0, 1] } }).combination_count, 2)
+})

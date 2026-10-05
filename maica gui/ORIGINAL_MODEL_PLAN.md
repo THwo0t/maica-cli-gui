@@ -179,3 +179,22 @@ This is still a partial original rig. Head X/Y perspective, body breathing/sway,
 hair physics, finished blink artwork, expression/motion authoring and final
 framing remain ahead. Local source/runtime backups remain separate from private
 configuration and distributable assets; no release claims complete acceptance.
+
+## Head X/Y checkpoint and next scope
+
+The official editor verified `head02` at 07:44:45 SGT. A parent warp now has
+three X and three Y forms, an anchored lower control row and four official
+synthesized corners. Its default compiled geometry differs from `head01` by
+less than `1e-5`, and eight parameters actually affect the eighteen drawables.
+The Core grid checks 13,500 head/gaze/eyelid/mouth combinations and confirms
+the six body meshes stay unchanged. Nine actual embedded Qt head poses produce
+nonblank, distinct images. Mouth interpolation and five amplitude/stop checks
+also pass after unrelated pose transitions settle before the test baseline;
+the initial failing captures are retained, not silently reported as passing.
+
+This is basic warp posing, not finished anatomical head perspective or feature
+parallax. The next bounded authoring work is body sway/breathing and independent
+hair movement, followed by eyelid/face proportions and longer ponytail coverage.
+Partial sources and proof runtime files remain local and Git-ignored. No old
+rig, private state or production configuration is used, and no finished-model
+Release is warranted yet.

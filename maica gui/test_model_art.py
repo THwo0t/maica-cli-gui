@@ -45,6 +45,12 @@ class PsdContainerTests(unittest.TestCase):
                                      capture_output=True, text=True, encoding='utf-8', timeout=10)
             self.assertEqual(missing.returncode, 1)
             self.assertIn('Compiled binding inspection failed:', missing.stderr)
+            spec = Path(temporary) / 'pose-grid.json'
+            spec.write_text('{"axes": {"Missing": [0]}}', encoding='utf-8')
+            invalid_grid = subprocess.run(['node', str(script), str(core), str(model), str(spec)],
+                                          capture_output=True, text=True, encoding='utf-8', timeout=10)
+            self.assertEqual(invalid_grid.returncode, 1)
+            self.assertIn('Missing pose parameter: Missing', invalid_grid.stderr)
 
     def test_renderer_proof_rejects_blank_or_transparent_captures(self):
         from live2d_probe import has_visual_content
