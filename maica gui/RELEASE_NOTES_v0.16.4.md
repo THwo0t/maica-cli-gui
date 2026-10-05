@@ -24,3 +24,10 @@ No extra button, dependency, provider call, privilege, database migration, real
 memory edit or Live2D integration. Native Windows recognition/real-device silence
 and cloud latency remain unverified. This is a source preview, not hardware
 acceptance or a Windows binary. Roll back code with `v0.16.3`.
+
+## Post-publication CI status
+
+The uploaded source asset is verified against its local SHA-256. GitHub run
+`37329674977` passed Python 3.13 and Windows packaging, but Python 3.14 timed out
+waiting for the GUI's initialization/history in `test_presentation.py`. This
+preview is not fully CI-accepted; v0.16.5 scopes the startup handoff repair.

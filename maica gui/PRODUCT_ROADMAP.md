@@ -76,24 +76,33 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   no new runtime module or dependency. Keep Windows Finish explicitly limited to
   completed phrases; native acceptance is still pending. Next work should improve
   voice status clarity and interruption evidence, not add always-listening or Rust.
+- v0.16.5: Deterministic early-close and delayed-observation tests pass, alongside
+  all 17 presentation tests, the full clean-copy suite, isolated startup/history
+  check and 197 pinned resources. Readiness is durable and each startup phase is
+  awaited independently. No runtime module or dependency was added. Wait for the
+  committed snapshot and both Linux CI versions/Windows package gate before
+  publication; only then resume small voice status/product improvements.
 
-## Next bounded increment: v0.16.4 - Draft-safe voice controls
+## Next bounded increment: v0.16.5 - Reliable startup handoff
 
-The v0.16.3 commit `4b29e9a`, rollback tag and audited source asset have now been
-pushed and published as a preview. Keep the original model checkpoint paused.
+The v0.16.4 commit `607bd9a`, rollback tag and audited source asset are pushed and
+published as a preview. Its GitHub Python 3.13 and Windows jobs passed, but the
+Python 3.14 window test timed out waiting for initial readiness/history. The test
+listens after construction while the worker can already emit its one-shot signal;
+fix the startup contract rather than ignore CI or repeat blind retries.
 
-1. Cancel any active microphone session before sending typed/image/topic requests;
-   single-shot dictation must not accidentally capture the generated speech.
-2. Auto-send only the exact recognized draft. If text or attachments change while
-   waiting for an interrupted turn, pause voice conversation and preserve the draft.
-3. Give the Windows compatibility recognizer owned, cancellable process lifetime.
-   Finish stops waiting; this adapter cannot recover an unfinished phrase.
-4. Keep smoke tests microphone/speaker-free even on Windows, cover the races using
-   fake recognition/processes, then repeat clean-copy, committed and resource audits.
+1. Start the backend on the next Qt event-loop cycle, after window construction
+   and signal wiring. Closing before that cycle must not open any database.
+2. Keep the frontend's last initialization result so late observers can query
+   readiness without depending on a missed signal. Ignore readiness after close.
+3. Make isolated startup verification wait for actual readiness/history and safe
+   shutdown, not an arbitrary two-second lifetime. Include useful failure state.
+4. Exercise early close and delayed observation, then repeat clean-copy, committed
+   and resource audits. Verify both Linux CI versions and Windows packaging before
+   publishing the repair checkpoint.
 
-No extra controls, dependency, network feature, memory migration or Live2D work.
-Review this scope after deterministic tests; native Windows recognition and actual
-microphone/audio acceptance remain explicit manual checks, not automated claims.
+No extra controls, dependency, provider call, memory migration or Live2D work.
+Native voice/device acceptance remains a separate explicit user-session check.
 
 ## Submission review
 
@@ -108,3 +117,8 @@ service overload was resolved through a normal reviewed retry, not a permission
 change. For each next increment repeat the same checks before publication; a
 working-preview ZIP is not an official release asset. No private state or model
 was edited. Native voice acceptance remains separate from CI and fake tests.
+
+v0.16.4 publication and asset digest are verified. The workstation's direct/HTTP
+GitHub route timed out; its existing proxy's remote-DNS route worked without any
+system setting, permission or certificate-verification change. Python 3.14 CI
+initialization remains a verified failure until repaired; do not call it green.

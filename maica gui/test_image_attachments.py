@@ -311,12 +311,11 @@ class ImageTests(unittest.TestCase):
         config_path = self.base / 'config.json'
         config_path.write_text(json.dumps(test_config(jsonl_logs_enabled=False)), encoding='utf-8')
         window = MainWindow(config_path, self.base / 'gui.db', safe_test_mode=True)
-        ready = []
-        window.worker.ready.connect(ready.append)
         window.show()
         try:
-            wait_until(lambda: bool(ready) and getattr(window, '_recent_loaded', False))
-            self.assertTrue(ready[0]['ok'])
+            wait_until(lambda: window.backend_ready_result is not None)
+            self.assertTrue(window.backend_ready_result['ok'], window.backend_ready_result.get('error'))
+            wait_until(lambda: getattr(window, '_recent_loaded', False))
             client = CapturingClient()
             window.worker.engine.client = client
             window.image_composer.add_paths([str(self.path)])

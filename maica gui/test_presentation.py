@@ -330,12 +330,11 @@ class MainWindowTests(unittest.TestCase):
             path.write_text(json.dumps(config), encoding='utf-8')
             with patch('urllib.request.urlopen', side_effect=AssertionError('No network during GUI tests')):
                 window = MainWindow(path, base / 'test.db', safe_test_mode=True)
-                initialized = []
-                window.worker.ready.connect(initialized.append)
                 window.show()
                 try:
-                    self.wait_until(lambda: bool(initialized) and getattr(window, '_recent_loaded', False))
-                    self.assertTrue(initialized[0]['ok'])
+                    self.wait_until(lambda: window.backend_ready_result is not None)
+                    self.assertTrue(window.backend_ready_result['ok'], window.backend_ready_result.get('error'))
+                    self.wait_until(lambda: getattr(window, '_recent_loaded', False))
                     window.worker.engine.client = Client()
                     window.speech.configure = Mock(side_effect=AssertionError('Appearance restarted speech'))
                     window.avatar_controller.configure = Mock(side_effect=AssertionError('Appearance restarted avatar'))
@@ -355,6 +354,56 @@ class MainWindowTests(unittest.TestCase):
                     self.wait_until(lambda: not window.thread.isRunning())
                     window.deleteLater()
                     APP.processEvents()
+
+    def test_backend_starts_after_observers_and_result_survives_late_observation(self):
+        from gui_app import MainWindow
+
+        def initialize(worker):
+            worker.ready.emit({'ok': True, 'error': ''})
+
+        with tempfile.TemporaryDirectory(prefix='maica-startup-') as temporary:
+            with (patch('gui_app.GuiEngineWorker.initialize', autospec=True, side_effect=initialize) as started,
+                  patch('gui_app.GuiEngineWorker.data_snapshot', autospec=True)):
+                window = MainWindow(db_path=Path(temporary) / 'test.db', safe_test_mode=True)
+                observed = []
+                window.worker.ready.connect(observed.append)
+                self.assertFalse(window.thread.isRunning())
+                started.assert_not_called()
+                try:
+                    self.wait_until(lambda: window.backend_ready_result is not None and bool(observed))
+                    self.assertEqual(window.backend_ready_result, observed[0])
+                    late_observer = []
+                    window.worker.ready.connect(late_observer.append)
+                    QTest.qWait(30)
+                    self.assertEqual(late_observer, [])
+                    self.assertTrue(window.backend_ready_result['ok'])
+                    started.assert_called_once()
+                finally:
+                    window.close()
+                    self.wait_until(lambda: not window.thread.isRunning())
+                    window.deleteLater()
+                    APP.processEvents()
+
+    def test_close_before_event_loop_does_not_initialize_or_open_database(self):
+        from gui_app import MainWindow
+        with tempfile.TemporaryDirectory(prefix='maica-close-before-start-') as temporary:
+            db_path = Path(temporary) / 'must-not-open.db'
+            with patch('gui_app.GuiEngineWorker.initialize', autospec=True) as started:
+                window = MainWindow(db_path=db_path, safe_test_mode=True)
+                self.assertFalse(window.thread.isRunning())
+                window.close()
+                QTest.qWait(40)
+                started.assert_not_called()
+                self.assertFalse(window.thread.isRunning())
+                self.assertIsNone(window.backend_ready_result)
+                self.assertFalse(db_path.exists())
+                window._handle_ready({'ok': True, 'error': ''})
+                self.assertIsNone(window.backend_ready_result)
+                window.runtime_settings.apply = Mock()
+                window._handle_config_ready({'tts_enabled': True})
+                window.runtime_settings.apply.assert_not_called()
+                window.deleteLater()
+                APP.processEvents()
 
 
 def screenshots(directory):

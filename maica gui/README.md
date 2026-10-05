@@ -1,4 +1,16 @@
-# MAICA GUI v0.16.4
+# MAICA GUI v0.16.5
+
+## Startup handoff
+
+The backend starts on the next Qt event-loop cycle, after the window has finished
+wiring its observers. The frontend retains the initialization result; observing
+it late does not require catching a one-shot worker signal. Closing before startup
+does not open a database, and late initialization/configuration is ignored after
+shutdown. The isolated `--self-test` waits for readiness, history and safe shutdown
+rather than closing the window after an arbitrary two seconds.
+
+See `RELEASE_NOTES_v0.16.5.md` for the repair prompted by a Python 3.14 CI startup
+timeout. Offscreen/synthetic validation is not microphone or native acceptance.
 
 ## Voice readiness review
 

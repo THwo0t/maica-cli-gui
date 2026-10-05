@@ -2,8 +2,10 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.16.4 - Draft-safe voice controls**. See
+Current preview: **v0.16.5 - Reliable startup handoff**. See
 [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
+[`RELEASE_NOTES_v0.16.5.md`](maica%20gui/RELEASE_NOTES_v0.16.5.md) for startup
+ownership, persistent readiness and early-close checks. See
 [`RELEASE_NOTES_v0.16.4.md`](maica%20gui/RELEASE_NOTES_v0.16.4.md) for microphone
 cancellation and draft-safe sending. See
 [`RELEASE_NOTES_v0.16.3.md`](maica%20gui/RELEASE_NOTES_v0.16.3.md) and

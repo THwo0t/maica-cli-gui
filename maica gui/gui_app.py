@@ -247,6 +247,7 @@ class MainWindow(QMainWindow):
         self.assets = AssetManager(MANIFEST_PATH)
         self.thread = QThread(self)
         self._shutdown_started = False
+        self.backend_ready_result: dict[str, Any] | None = None
         app_dir = Path(db_path).resolve().parent if safe_test_mode and db_path else STATE_DIR
         self.worker = GuiEngineWorker(config_path=config_path, db_path=db_path, app_dir=app_dir)
         self.worker.moveToThread(self.thread)
@@ -335,9 +336,14 @@ class MainWindow(QMainWindow):
         self.add_system_message('MAICA GUI started. CLI is available as a debugger.')
         if self.safe_test_mode:
             self.add_system_message('Safe test DB mode is active. Real memories/profile are not being modified.')
-        self.thread.start()
+        # Let callers finish wiring observers before the worker can report ready.
+        QTimer.singleShot(0, self._start_backend)
         self.idle_timer.start()
         self.scene_timer.start()
+
+    def _start_backend(self) -> None:
+        if not self._shutdown_started and not self.thread.isRunning():
+            self.thread.start()
 
     def _connect_worker(self) -> None:
         self.thread.started.connect(self.worker.initialize)
@@ -439,6 +445,9 @@ class MainWindow(QMainWindow):
             self.avatar_controller.stop()
         if self.pet_window is not None:
             self.pet_window.close()
+        if not self.thread.isRunning():
+            event.accept()
+            return
         self.shutdown_requested.emit()
         self.setEnabled(False)
         self.setWindowTitle('MAICA is closing safely...')
@@ -761,6 +770,9 @@ class MainWindow(QMainWindow):
         self._request_turn('spire', hint)
 
     def _handle_ready(self, result: dict[str, Any]) -> None:
+        if self._shutdown_started:
+            return
+        self.backend_ready_result = dict(result)
         if result.get('ok'):
             self.add_system_message('Backend engine is ready.')
             self.request_data_snapshot()
@@ -768,6 +780,8 @@ class MainWindow(QMainWindow):
             self.add_system_message(f'Backend initialization failed: {result.get("error", "unknown error")}')
 
     def _handle_config_ready(self, config: dict[str, Any]) -> None:
+        if self._shutdown_started:
+            return
         self.runtime_settings.apply(config, force_avatar=True, force_all=True)
         provider = str(config.get('tts_provider') or 'auto')
         self.add_system_message(f'TTS provider: {provider} · {"on" if self.tts_enabled else "off"}')
@@ -1242,7 +1256,6 @@ def main() -> int:
         from package_manifest import validate_manifest
         validated = validate_manifest(ROOT_DIR, GUI_DIR / 'package_manifest.json')
         app = QApplication([sys.argv[0], *qt_args])
-        observed = []
         with tempfile.TemporaryDirectory(prefix='maica-native-smoke-') as temporary:
             base = Path(temporary)
             config = base / 'config.json'
@@ -1252,13 +1265,32 @@ def main() -> int:
                 'avatar_backend': 'png', 'gui_startup_greeting_enabled': False, 'gui_idle_spire_enabled': False}),
                 encoding='utf-8')
             window = MainWindow(config_path=config, db_path=base / 'test.db', safe_test_mode=True)
-            window.worker.ready.connect(lambda payload: observed.append(True))
+            timed_out = []
+
+            def close_when_ready():
+                result = window.backend_ready_result
+                if result is not None and (not result.get('ok') or getattr(window, '_recent_loaded', False)):
+                    window.close()
+
+            def startup_timeout():
+                timed_out.append(True)
+                window.close()
+
+            readiness_timer = QTimer(window)
+            readiness_timer.setInterval(20)
+            readiness_timer.timeout.connect(close_when_ready)
+            readiness_timer.start()
+            deadline_timer = QTimer(window)
+            deadline_timer.setSingleShot(True)
+            deadline_timer.timeout.connect(startup_timeout)
+            deadline_timer.start(15_000)
             window.show()
-            QTimer.singleShot(2000, window.close)
-            QTimer.singleShot(15000, app.quit)
             app.exec()
-            if not observed or window.thread.isRunning():
-                raise RuntimeError('Isolated native GUI startup/shutdown did not complete')
+            readiness_timer.stop()
+            deadline_timer.stop()
+            if (timed_out or not (window.backend_ready_result or {}).get('ok')
+                    or not getattr(window, '_recent_loaded', False) or window.thread.isRunning()):
+                raise RuntimeError('Isolated native GUI startup/history/shutdown did not complete')
         print(json.dumps({'version': APP_VERSION, 'public_resources': len(validated),
                           'qt_platform': app.platformName(), 'isolated_gui': 'passed'}, ensure_ascii=False))
         return 0
