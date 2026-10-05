@@ -218,6 +218,13 @@ Windows binaries must be built/tested on Windows. Linux packaging on this Arch
 host is not a portable Linux compatibility guarantee. CI defines Python 3.13/3.14
 Linux regression and a native Windows package check; pending CI is not acceptance.
 
+CI keeps the Linux jobs on `ubuntu-24.04` and pins the official checkout/Python/
+Node actions to reviewed commit SHAs. Their internal Node 24 runtime is separate
+from Node 22 used by the renderer tests. Checkout does not persist credentials,
+automatic npm caching is disabled, and the workflow retains read-only repository
+permissions. See `maica gui/PRODUCT_ROADMAP.md` for the upstream revision review.
+This build-maintenance checkpoint does not change the desktop product version.
+
 ## Diagnostics
 
 Create a local troubleshooting report without exposing API keys, memories, logs,

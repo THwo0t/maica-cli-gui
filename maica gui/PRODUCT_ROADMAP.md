@@ -132,8 +132,19 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   activity. Wait for committed-snapshot, CI and remote asset gates. The next
   scope should be evidence-led product friction, not another always-listening
   mode, unbounded control list or automatic keepsake library.
+  The committed snapshot and all three jobs in GitHub run `37382569762`
+  subsequently passed; the published source asset's SHA-256 and size match the
+  local audit. Nonblocking action-runtime and runner-migration warnings are a
+  separate maintenance task, not a defect in the keepsake or voice runtime.
+- 2026-10-06 CI maintenance: Three new policy checks reject the old unpinned
+  workflow and pass the reviewed one. The full clean-copy regression/smoke
+  suite, isolated launcher, 197-resource manifest, UTF-8/compilation/JSON and
+  credential audit pass. Only workflow, test and documentation files changed;
+  product version, runtime resources and the published v0.16.9 archive remain
+  unchanged. Committed-snapshot tests and exact-revision hosted CI are still
+  required before describing the new workflow as verified on both platforms.
 
-## Next bounded increment: v0.16.9 - Pressed Pages that fit
+## Completed increment: v0.16.9 - Pressed Pages that fit
 
 The v0.16.8 preview is published with verified CI and source-asset gates. Review
 the existing selected-text keepsake rather than adding another voice control.
@@ -158,6 +169,43 @@ also replaces an existing synthetic export with incomplete bytes.
 No new module, dependency, permanent control, provider call, memory migration or
 Live2D work. Native visual/voice/device acceptance remains a separate check.
 
+## Next bounded increment: CI maintenance, 2026-10-06
+
+Keep product version `0.16.9` and its already published archive unchanged. This
+increment addresses warnings from the verified release workflow, not new voice
+features. No duplicate product Release is justified by a CI-only change.
+
+1. Review official action releases and their exact `action.yml` before changing
+   the workflow. Pin checkout `v7.0.1`, setup-python `v7.0.0` and setup-node
+   `v7.0.0` to immutable commits; all three use Node 24 internally. Keep Node 22
+   for the renderer regression tests. No application dependency update.
+2. Select `ubuntu-24.04` explicitly so the upcoming `ubuntu-latest` image migration
+   is not an unreviewed change to the sandbox/Qt regression environment. Retain
+   both Python versions, strict service tests and the native Windows package job.
+3. Disable persistent checkout credentials and automatic npm caching. Continue
+   using read-only repository permissions; do not introduce privileged PR events
+   or weaken a test gate. Add tests for the existing workflow's policy contract.
+4. Run clean-copy and committed-snapshot tests, UTF-8/source/resource/credential
+   audit and exact-revision hosted CI. Commit and push a separate rollback tag;
+   do not rebuild or replace the already published `v0.16.9` source ZIP.
+
+Official releases reviewed on 2026-10-06:
+
+- [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1):
+  `3d3c42e5aac5ba805825da76410c181273ba90b1`.
+- [setup-python v7.0.0](https://github.com/actions/setup-python/releases/tag/v7.0.0):
+  `5fda3b95a4ea91299a34e894583c3862153e4b97`.
+- [setup-node v7.0.0](https://github.com/actions/setup-node/releases/tag/v7.0.0):
+  `820762786026740c76f36085b0efc47a31fe5020`.
+- [Runner image migration](https://github.com/actions/runner-images/issues/14748):
+  the announced Ubuntu 26.04 rollout begins 2026-10-19.
+
+The selected action releases require Actions Runner `2.327.1` or newer. This
+workflow uses hosted GitHub runners, not the user's Arch interpreter or a
+self-hosted runner. Native recording, acoustic latency, Chinese IME and actual
+voice-provider acceptance remain pending explicit user interaction; do not infer
+them from CI or add always-listening, echo cancellation or Rust without evidence.
+
 ## Submission review
 
 v0.16.0-v0.16.3 are committed, tagged, pushed and published as previews. GitHub
@@ -175,4 +223,5 @@ was edited. Native voice acceptance remains separate from CI and fake tests.
 v0.16.4 publication and asset digest are verified. The workstation's direct/HTTP
 GitHub route timed out; its existing proxy's remote-DNS route worked without any
 system setting, permission or certificate-verification change. Python 3.14 CI
-initialization remains a verified failure until repaired; do not call it green.
+initialization initially failed and was repaired in v0.16.5; its exact-revision
+CI subsequently passed. Preserve that distinction in historical release notes.

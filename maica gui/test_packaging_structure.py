@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -21,6 +22,57 @@ from source_inventory import maintained_files, python_sources
 
 
 class PackagingTests(unittest.TestCase):
+    def test_ci_actions_are_reviewed_immutable_revisions(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        expected = {
+            'actions/checkout': '3d3c42e5aac5ba805825da76410c181273ba90b1',
+            'actions/setup-python': '5fda3b95a4ea91299a34e894583c3862153e4b97',
+            'actions/setup-node': '820762786026740c76f36085b0efc47a31fe5020',
+        }
+        actions = re.findall(r'^\s+- uses: ([^@\s]+)@([^\s]+)', workflow, re.MULTILINE)
+        self.assertEqual(len(actions), 5)
+        self.assertEqual({name for name, _ in actions}, set(expected))
+        for name, revision in actions:
+            self.assertRegex(revision, r'^[0-9a-f]{40}$')
+            self.assertEqual(revision, expected[name])
+
+    def test_ci_retains_all_regression_and_native_package_gates(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        core, windows = workflow.split('  windows-package:\n', 1)
+        for requirement in (
+            'runs-on: ubuntu-24.04', "python: ['3.13', '3.14']",
+            'fail-fast: false', 'QT_QPA_PLATFORM: offscreen', "PYTHONUTF8: '1'",
+            "MAICA_REQUIRE_SERVICE_TESTS: '1'", "node-version: '22'",
+            "python -B 'maica gui/run_isolated_tests.py' --committed",
+            'git diff --check',
+        ):
+            self.assertIn(requirement, core)
+        for requirement in (
+            'runs-on: windows-latest', "python-version: '3.13'",
+            'QT_QPA_PLATFORM: offscreen', "PYTHONUTF8: '1'",
+            'test_frozen_service_with_no_home_uses_explicit_state_directory',
+            'test_configured_state_base_does_not_eagerly_resolve_home',
+            'test_real_subprocess_bootstrap_is_ephemeral_and_apply_restarts_instance',
+            "python 'maica gui/build_package.py'",
+        ):
+            self.assertIn(requirement, windows)
+        self.assertNotIn('continue-on-error:', workflow)
+        self.assertNotIn('|| true', workflow)
+
+    def test_ci_uses_readonly_permissions_without_persistent_git_credentials(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        self.assertIn('permissions:\n  contents: read\njobs:\n', workflow)
+        self.assertNotIn('pull_request_target:', workflow)
+        self.assertNotIn('workflow_run:', workflow)
+        self.assertNotIn('secrets.', workflow)
+        self.assertNotIn('allow-unsafe-pr-checkout:', workflow)
+        checkouts = re.findall(
+            r'- uses: actions/checkout@[^\n]+\n        with:\n'
+            r'          persist-credentials: false\n', workflow,
+        )
+        self.assertEqual(len(checkouts), 2)
+        self.assertIn('package-manager-cache: false', workflow)
+
     def test_chat_never_interprets_model_html_or_file_images(self):
         from PySide6.QtWidgets import QApplication
         from PySide6.QtCore import Qt
