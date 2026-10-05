@@ -3,6 +3,13 @@
 Updated: 2026-10-05. This is a new asset production effort, not a conversion of
 the creator rig previously used to test the renderer.
 
+Latest accepted control checkpoint: `brows11`, thirteen compiled bindings.
+Independent brow translation preserves the complete neutral mesh geometry and
+passes compiled isolation/combination checks plus seven settled actual Qt
+captures with parameter snapshots. The bangs still obscure much of the brows;
+this verifies control, not readable finished expressions. Next: mouth form,
+brow shape, expression/motion authoring and the remaining artwork/framing fixes.
+
 ## Visual baseline
 
 Refined original anime illustration, recognisably Monika: chestnut/brown long

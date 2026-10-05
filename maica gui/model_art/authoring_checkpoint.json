@@ -5,7 +5,7 @@
   "host": "Wine 11.17, separate authenticated Xvfb display, TCP disabled",
   "original_component_count": 15,
   "parts_canvas": [2304, 3456],
-  "parts_status": "twenty visible upper-body ArtMeshes including two independently authored closed lashes and iris visibility parents; eleven compiled bindings, 729 checked eye visibility combinations and 78732 finite combined poses; actual isolated Qt captures verify closed eyes and both winks without the former collapsed green iris line; final artwork, anatomical perspective, lower-body coverage, expressions and authored motions remain unfinished",
+  "parts_status": "twenty visible upper-body ArtMeshes with closed lashes, independent iris visibility and independent vertical brows; thirteen compiled bindings, 81 invariant brow combinations, 26244 brow/head/eye/mouth combinations and retained 729 eye-visibility and 78732 broader checks; actual isolated Qt captures verify evaluated brow parameters; final artwork, anatomical perspective, lower-body coverage, finished expressions and authored motions remain unfinished",
   "post_save_verification": "Official editor reported Verify after save : SUCCESS",
   "local_checkpoint_directory": "maica gui/.live2d_models/original-authoring/checkpoint-2026-10-05",
   "saved_sources": [
@@ -98,6 +98,12 @@
       "sha256": "567618a25571a72ee75a35f5c27aa9dac1489837e77a4213f53e3b6ee92a7525",
       "bytes": 20170545,
       "scope": "Official Save As at 10:17:39 SGT with successful verification; two mirrored closed-lash ArtMeshes and independent one-parameter visibility parents for the existing two-axis irises. The right-lash midpoint mismatch in eyelids06/08 was caught by compiled checks and corrected using exact numeric keyform entry before this accepted checkpoint."
+    },
+    {
+      "file": "monika-original-brows11.cmo3",
+      "sha256": "ecda35ee540018785e251e4611a1c82a9eb8a97698c85ec6a5a092c23cc76296",
+      "bytes": 20171516,
+      "scope": "Official Save As at 10:37:15 SGT with successful verification; separate three-keyform ParamBrowLY/ParamBrowRY translation on ArtMesh15/ArtMesh10. Earlier sources remain untouched; neutral compiled geometry is identical to eyelids09. No finished brow shape or expression acceptance."
     },
     {
       "file": "monika-original-face-proof.cmo3",
@@ -381,6 +387,33 @@
     "capture_scope": "Synthetic poses/amplitudes, automatic blinking/breathing and physics through the actual isolated Qt renderer; not real TTS/audio device, final artwork or complete model acceptance",
     "known_visual_issues": ["eye proportions and symmetry need refinement", "basic head warp without feature parallax", "ponytail length and back-head coverage unfinished", "no lower legs"],
     "unaccepted": ["final artwork", "anatomical head perspective", "brow expression forms", "mouth form", "expressions", "authored motions", "real audio", "final framing"]
+  },
+  "compiled_brows11_proof": {
+    "directory": "brows11-runtime",
+    "evidence_directory": "brows11-evidence",
+    "moc3_sha256": "a6d0e22be9172b6642d9b64595a2dc202ba054c79f0f29d38c1604b04182aecd",
+    "moc3_bytes": 36672,
+    "model3_sha256": "1c2fde68705f1d26c2c771b2bddfcb9bb2acc5fc61b118af2038da48fd8367ce",
+    "texture_sha256": "30754847f349c8ab65742ef7ed0ff39c57b5fc87b0da572aa1a08b1976a85f3e",
+    "derived_runtime_model3_sha256": "f67a70d59eb0cc2a513fdf4b1499f7c836ec29bd1eed695b6877e15f5d65cf39",
+    "export_target": "SDK4.0/Cubism4.0",
+    "drawable_count": 20,
+    "bound_parameter_ids": ["ParamAngleX", "ParamAngleY", "ParamAngleZ", "ParamEyeLOpen", "ParamEyeROpen", "ParamEyeBallX", "ParamEyeBallY", "ParamBrowLY", "ParamBrowRY", "ParamMouthOpenY", "ParamBodyAngleZ", "ParamBreath", "ParamHairBack"],
+    "independent_brow_drawables": {"ParamBrowLY": "ArtMesh15", "ParamBrowRY": "ArtMesh10"},
+    "brow_translation_samples_per_side": 9,
+    "brow_translation_scope": "Each endpoint/intermediate is a uniform vertical translation with unchanged shape; opposite monotonic endpoints, zero horizontal drift and no other drawable movement",
+    "brow_invariant_combination_count": 81,
+    "brow_head_eye_mouth_combination_count": 26244,
+    "retained_eye_visibility_combination_count": 729,
+    "retained_broad_combination_count": 78732,
+    "neutral_maximum_vertex_difference_from_eyelids09": 0,
+    "neutral_opacity_and_order_preserved": true,
+    "qt_settled_capture_count": 7,
+    "qt_changed_bytes": {"thinking": 248, "playful": 296, "shy": 474, "concerned": 652, "happy": 544, "gentle": 507},
+    "qt_evaluated_brow_values_match_mapping": true,
+    "capture_scope": "Synthetic settled poses and evaluated parameters through the actual isolated Qt renderer; no API/private state/real audio and no finished expression acceptance",
+    "known_visual_issues": ["bangs obscure much of the brows, so expression readability needs artwork refinement", "eye proportions and symmetry need refinement", "basic head warp without feature parallax", "ponytail length and back-head coverage unfinished", "no lower legs"],
+    "unaccepted": ["final artwork", "brow shape/angle forms", "mouth form", "finished expressions", "authored motions", "real audio", "final framing"]
   },
   "runtime_ready": false,
   "old_model_reused": false,

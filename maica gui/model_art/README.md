@@ -231,6 +231,18 @@ not an editable exact keyform, so numeric entry corrected it before acceptance.
 These are bounded partial-rig checks, not final eye proportions, expressions,
 motion authoring, real audio or finished character acceptance.
 
+The next `brows11` checkpoint adds independent vertical translation on the two
+brows: `ParamBrowLY` affects only `ArtMesh15` and `ParamBrowRY` only `ArtMesh10`.
+Nine values per side are monotonic, preserve mesh shape and do not move other
+drawables; 81 paired brow poses preserve facial/body invariants. Another 26,244
+brow/head/eye/mouth combinations are finite. The previous 729 eye-visibility
+and 78,732 broader checks still pass. All twenty neutral meshes are identical
+to `eyelids09`, with unchanged opacity, order and texture. Seven settled actual
+Qt captures include evaluated parameter snapshots, rather than relying on
+pixel differences alone. Bangs obscure much of the brows, so visible expression
+readability and independent shape/angle forms remain unfinished. Source, raw
+export, derived runtime and evidence are local checkpoints, not a finished rig.
+
 ## Publication boundary
 
 These original generated source images may be backed up with project source.
