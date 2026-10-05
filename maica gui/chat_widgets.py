@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -37,6 +38,7 @@ class MessageBubble(QFrame):
     """A single rounded, shadowed chat bubble (real widget, not rich text)."""
 
     body_changed = Signal(str)
+    passage_requested = Signal(str)
 
     def __init__(self, role: str, text: str, name: str = '', meta: str = '') -> None:
         super().__init__()
@@ -72,11 +74,20 @@ class MessageBubble(QFrame):
             layout.addWidget(self.meta_label)
 
         if role in {'user', 'monika'}:
+            self.body_label.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.body_label.customContextMenuRequested.connect(self._passage_menu)
             shadow = QGraphicsDropShadowEffect(self)
             shadow.setBlurRadius(22)
             shadow.setOffset(0, 4)
             shadow.setColor(QColor(20, 10, 18, 70))
             self.setGraphicsEffect(shadow)
+
+    def _passage_menu(self, point):
+        menu = QMenu(self)
+        passage = self.body_label.selectedText() or self.body_label.text()
+        menu.addAction('Copy passage', lambda: QApplication.clipboard().setText(passage))
+        menu.addAction('Keep this passage...', lambda: self.passage_requested.emit(passage))
+        menu.exec(self.body_label.mapToGlobal(point))
 
     def set_body(self, text: str) -> None:
         self.body_label.setText(text)
@@ -100,6 +111,7 @@ class ChatLog(QScrollArea):
     message_added = Signal(object)
     cleared = Signal()
     at_latest_changed = Signal(bool)
+    passage_requested = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -152,6 +164,7 @@ class ChatLog(QScrollArea):
         # Insert before the trailing stretch so bubbles stack top-to-bottom.
         self._column.insertWidget(self._column.count() - 1, holder)
         self._bubbles.append(bubble)
+        bubble.passage_requested.connect(self.passage_requested.emit)
         self._apply_width(bubble)
         if bubble.meta_label is not None:
             bubble.meta_label.hide()

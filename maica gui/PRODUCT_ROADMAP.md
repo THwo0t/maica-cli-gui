@@ -57,3 +57,9 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   Deterministic tests cover drain, cancellation, late callbacks and incomplete
   transport. Native device/provider latency remains unmeasured. Proceed to compact
   onboarding and an editable literary keepsake, not echo cancellation or Rust.
+- v0.16.2: Compact configuration guidance, explicit microphone-name discovery and
+  editable selected-text Pressed Pages pass deterministic offscreen checks. Device
+  selection supports typed names and Apply without starting capture. The existing
+  sounddevice dependency was missing on this workstation and has been installed;
+  real recording remains unverified. Proceed to reproducible latency traces and
+  clean-source delivery, not new models or a second state store.

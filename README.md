@@ -2,10 +2,11 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.16.1 - Incoming-audio playback**. See
+Current preview: **v0.16.2 - Small pages, clear beginnings**. See
 [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
-[`RELEASE_NOTES_v0.16.1.md`](maica%20gui/RELEASE_NOTES_v0.16.1.md) for bounded
-streaming PCM playback and verification limits. The preceding
+[`RELEASE_NOTES_v0.16.2.md`](maica%20gui/RELEASE_NOTES_v0.16.2.md) for connection
+guidance, microphone choices and selected-text keepsakes. The preceding
+[`v0.16.1`](maica%20gui/RELEASE_NOTES_v0.16.1.md) adds bounded streaming PCM and
 [`v0.16.0`](maica%20gui/RELEASE_NOTES_v0.16.0.md) adds duplex recognition and voice
 turn-taking. Original Live2D authoring
 is paused and preserved in a separate unfinished checkpoint release; it is not
@@ -41,6 +42,8 @@ provided by the user and are never bundled with a Release.
 - Windows Speech Recognition STT MVP.
 - Duplex Bailian Paraformer STT with interim text, phrase finishing and draft preservation.
 - Opt-in voice conversation with playback-aware listening and microphone interruption.
+- Compact connection guidance and explicitly refreshed microphone choices.
+- Pressed Page: editable, locally exported passages selected from your conversation.
 - GUI Data Manager for profile, memories, facts, import preview, export/import, and safe debug snapshots.
 - GUI Settings for common non-secret options.
 - GUI Diagnostics export for safe troubleshooting reports.

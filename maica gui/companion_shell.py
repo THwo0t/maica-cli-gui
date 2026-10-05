@@ -52,6 +52,19 @@ class CompanionShell(QWidget):
         header.addWidget(menu_button)
         layout.addLayout(header)
 
+        self.setup_card = QFrame()
+        self.setup_card.setObjectName('latestCard')
+        setup_row = QHBoxLayout(self.setup_card)
+        self.setup_hint = QLabel()
+        self.setup_hint.setWordWrap(True)
+        self.setup_hint.setTextFormat(Qt.TextFormat.PlainText)
+        setup_row.addWidget(self.setup_hint, 1)
+        setup_button = QPushButton('Set up connection')
+        setup_button.clicked.connect(owner.open_connection_setup)
+        setup_row.addWidget(setup_button)
+        self.setup_card.hide()
+        layout.addWidget(self.setup_card)
+
         body = QHBoxLayout()
         body.setSpacing(12)
         self.stage = StageWidget(assets)
@@ -92,6 +105,8 @@ class CompanionShell(QWidget):
         self.reply.setObjectName('latestReply')
         self.reply.setFrameShape(QFrame.Shape.NoFrame)
         self.reply.setPlaceholderText('A quiet moment, just for us.')
+        self.reply.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.reply.customContextMenuRequested.connect(self._reply_menu)
         latest_layout.addWidget(self.reply, 1)
         self.latest_effect = QGraphicsOpacityEffect(self.latest)
         self.latest.setGraphicsEffect(self.latest_effect)
@@ -101,6 +116,7 @@ class CompanionShell(QWidget):
         self._reveal_progress = 1.0
         self.chat_log.message_added.connect(self._message_added)
         self.chat_log.cleared.connect(self._cleared)
+        self.chat_log.passage_requested.connect(owner.open_pressed_page)
         self.stage.avatar_resized.connect(self._place_latest)
 
         self.image_composer = ImageComposer(self)
@@ -179,6 +195,7 @@ class CompanionShell(QWidget):
             ('Details', self.show_details), ('Diagnostics', owner.export_diagnostics),
             ('Evaluation', owner.open_eval), ('Desktop pet', owner.toggle_pet),
             ('Debug', owner.toggle_debug_panel),
+            ('Pressed Page', owner.open_pressed_page),
         ):
             menu.addAction(label, handler)
         menu.addSeparator()
@@ -205,6 +222,18 @@ class CompanionShell(QWidget):
     def set_voice_status(self, text):
         self.voice_status.setText(text[-240:])
         self.voice_status.setVisible(bool(text))
+
+    def set_connection_hint(self, text):
+        self.setup_hint.setText(text)
+        self.setup_card.setVisible(bool(text))
+
+    def _reply_menu(self, point):
+        menu = self.reply.createStandardContextMenu()
+        menu.addSeparator()
+        action = menu.addAction('Keep this passage...')
+        action.triggered.connect(lambda: self.owner.open_pressed_page(
+            self.reply.textCursor().selectedText().replace('\u2029', '\n') or self.reply.toPlainText()))
+        menu.exec(self.reply.mapToGlobal(point))
 
     def set_voice_conversation(self, enabled):
         self.conversation_action.setChecked(enabled)

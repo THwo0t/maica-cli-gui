@@ -37,9 +37,11 @@ from gui_options import *
 from avatar_mapping_dialog import AvatarMappingDialog
 from live2d_model import Live2DModelError, import_live2d_zip, validate_live2d_model
 from speech import available_audio_output_names
+from voice_input import available_microphones
 
 class SettingsDialog(QDialog):
     audio_devices_ready = Signal(list, str)
+    input_devices_ready = Signal(list, str, str)
 
     def __init__(self, owner: 'MainWindow') -> None:
         super().__init__(owner)
@@ -48,10 +50,12 @@ class SettingsDialog(QDialog):
         self.resize(560, 520)
         self._build_ui()
         self.audio_devices_ready.connect(self._render_audio_outputs)
+        self.input_devices_ready.connect(self._render_audio_inputs)
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         tabs = QTabWidget()
+        self.tabs = tabs
 
         def add_tab(title: str) -> QFormLayout:
             page = QWidget()
@@ -198,8 +202,13 @@ class SettingsDialog(QDialog):
         self.stt_language.addItems(('en', 'zh'))
         self.stt_timeout = QSpinBox()
         self.stt_timeout.setRange(2, 30)
-        self.audio_input_device = QLineEdit()
-        self.audio_input_device.setPlaceholderText('System default; or an exact PortAudio device name')
+        self.audio_input_device = QComboBox()
+        self.audio_input_device.setEditable(True)
+        self.audio_input_refresh = QPushButton('Refresh')
+        self.audio_input_refresh.clicked.connect(self._refresh_audio_inputs_async)
+        self.audio_input_status = QLabel('Device discovery runs only when you press Refresh; it does not record.')
+        self.audio_input_status.setWordWrap(True)
+        self.audio_input_status.setTextFormat(Qt.TextFormat.PlainText)
         self.stt_auto_finish = QCheckBox('Finish after a spoken phrase becomes quiet')
         self.stt_silence_ms = QSpinBox()
         self.stt_silence_ms.setRange(200, 6000)
@@ -362,7 +371,11 @@ class SettingsDialog(QDialog):
         voice_form.addRow('Streaming audio', self.speech_pcm_streaming_enabled)
         voice_form.addRow('STT language', self.stt_language)
         voice_form.addRow('STT timeout', self.stt_timeout)
-        voice_form.addRow('Microphone', self.audio_input_device)
+        input_row = QHBoxLayout()
+        input_row.addWidget(self.audio_input_device, 1)
+        input_row.addWidget(self.audio_input_refresh)
+        voice_form.addRow('Microphone', input_row)
+        voice_form.addRow('', self.audio_input_status)
         voice_form.addRow('Automatic phrase finish', self.stt_auto_finish)
         voice_form.addRow('Silence duration', self.stt_silence_ms)
         voice_form.addRow('Voice detection threshold', self.stt_energy_threshold)
@@ -476,7 +489,7 @@ class SettingsDialog(QDialog):
         self._set_combo(self.stt_language, str(config.get('stt_language') or config.get('language') or 'en'))
         self.stt_timeout.setValue(int(config.get('stt_timeout', 8)))
         self.speech_pcm_streaming_enabled.setChecked(bool(config.get('speech_pcm_streaming_enabled', True)))
-        self.audio_input_device.setText(str(config.get('audio_input_device') or ''))
+        self._render_audio_inputs([], str(config.get('audio_input_device') or ''), '')
         self.stt_auto_finish.setChecked(bool(config.get('stt_auto_finish', True)))
         self.stt_silence_ms.setValue(int(config.get('stt_silence_ms', 1000)))
         self.stt_energy_threshold.setValue(float(config.get('stt_energy_threshold', .012)))
@@ -701,7 +714,7 @@ class SettingsDialog(QDialog):
             'stt_language': self.stt_language.currentText(),
             'stt_timeout': self.stt_timeout.value(),
             'speech_pcm_streaming_enabled': self.speech_pcm_streaming_enabled.isChecked(),
-            'audio_input_device': self.audio_input_device.text().strip(),
+            'audio_input_device': self._input_device(),
             'stt_auto_finish': self.stt_auto_finish.isChecked(),
             'stt_silence_ms': self.stt_silence_ms.value(),
             'stt_energy_threshold': self.stt_energy_threshold.value(),
@@ -737,6 +750,35 @@ class SettingsDialog(QDialog):
             self.audio_devices_ready.emit(available_audio_output_names(), selected)
 
         threading.Thread(target=scan, daemon=True, name='maica-audio-devices').start()
+
+    def _input_device(self):
+        text = self.audio_input_device.currentText()
+        if text != self.audio_input_device.itemText(self.audio_input_device.currentIndex()):
+            return text.strip()
+        data = self.audio_input_device.currentData()
+        return str(data if data is not None else text).strip()
+
+    def _refresh_audio_inputs_async(self):
+        selected = self._input_device()
+        self.audio_input_refresh.setEnabled(False)
+        self.audio_input_refresh.setText('Scanning...')
+        def run():
+            names, error = available_microphones()
+            self.input_devices_ready.emit(names, selected, error)
+        threading.Thread(target=run, name='maica-input-devices', daemon=True).start()
+
+    def _render_audio_inputs(self, names, selected, error):
+        self.audio_input_device.clear()
+        self.audio_input_device.addItem('System default', '')
+        for name in names:
+            self.audio_input_device.addItem(name, name)
+        if selected and selected not in names:
+            self.audio_input_device.addItem(selected, selected)
+        self.audio_input_device.setCurrentIndex(max(0, self.audio_input_device.findData(selected)))
+        self.audio_input_refresh.setEnabled(True)
+        self.audio_input_refresh.setText('Refresh')
+        self.audio_input_status.setText(error or ('Microphone choices refreshed; no audio was recorded.'
+                                                  if names else 'Press Refresh to list available microphones.'))
 
     def _render_audio_outputs(self, names: list[str], selected: str) -> None:
         self.audio_output_device.clear()

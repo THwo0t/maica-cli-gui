@@ -81,6 +81,8 @@ from runtime_settings import RuntimeSettingsController, merge_runtime_config  # 
 from speech import SpeechController, available_audio_output_names  # noqa: E402
 from voice_input import VoiceInputController  # noqa: E402
 from tts import redact_secret  # noqa: E402
+from product_setup import connection_hint
+from pressed_page import PressedPageDialog
 
 try:
     from monika_pet import PetWindow  # noqa: E402
@@ -274,6 +276,7 @@ class MainWindow(QMainWindow):
         self.voice_resume_timer.timeout.connect(self._resume_voice_input)
         self.data_dialog: DataManagerDialog | None = None
         self.settings_dialog: SettingsDialog | None = None
+        self._pressed_pages = []
         self.eval_dialog: EvalDialog | None = None
         self.pet_window: Any = None
         from pet_link import PetLinkServer
@@ -319,6 +322,8 @@ class MainWindow(QMainWindow):
         self.runtime_settings.avatar_changed.connect(self._apply_avatar_settings)
         self.runtime_settings.stt_changed.connect(self._apply_stt_settings)
         self.runtime_settings.appearance_changed.connect(self._apply_appearance_settings)
+        self.runtime_settings.config_changed.connect(
+            lambda config, _changed: self.root_widget.set_connection_hint(connection_hint(config)))
         self.dialogue.event.connect(self._apply_runtime_event)
         self.avatar_timer.start()
         self._connect_worker()
@@ -883,6 +888,26 @@ class MainWindow(QMainWindow):
         self.settings_dialog.show()
         self.settings_dialog.raise_()
         self.settings_dialog.activateWindow()
+
+    def open_connection_setup(self) -> None:
+        self.open_settings()
+        self.settings_dialog.tabs.setCurrentIndex(0)
+        self.settings_dialog.api_base.setFocus()
+
+    def open_pressed_page(self, text=None) -> None:
+        if self.streaming_active:
+            self.add_system_message('Wait for the validated final reply before making a page.')
+            return
+        if not isinstance(text, str):
+            text = self.root_widget.reply.textCursor().selectedText().replace('\u2029', '\n')
+            text = text or self.root_widget.reply.toPlainText()
+        if not text.strip():
+            self.add_system_message('Choose a passage from a reply or History first.')
+            return
+        dialog = PressedPageDialog(text, self)
+        self._pressed_pages.append(dialog)
+        dialog.destroyed.connect(lambda: self._pressed_pages.remove(dialog))
+        dialog.show()
 
     def open_eval(self) -> None:
         if self.eval_dialog is None:

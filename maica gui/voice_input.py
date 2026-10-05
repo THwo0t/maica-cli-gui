@@ -8,6 +8,17 @@ from stt import create_stt
 from tts import compact_tts_error
 
 
+def available_microphones():
+    """Explicit device discovery, without starting capture or network activity."""
+    try:
+        import sounddevice
+        names = list(dict.fromkeys(device['name'] for device in sounddevice.query_devices()
+                                   if device['max_input_channels'] > 0))
+        return names, '' if names else 'No microphone input devices were reported.'
+    except Exception as exc:
+        return [], compact_tts_error(str(exc))
+
+
 @dataclass
 class InputSession:
     generation: int

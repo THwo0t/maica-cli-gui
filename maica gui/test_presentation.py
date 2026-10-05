@@ -30,7 +30,7 @@ class Owner(QMainWindow):
         super().__init__()
         for name in ('listen_once', 'send_or_cancel', 'send_spire', 'toggle_tts', 'stop_tts', 'toggle_voice_conversation',
                      'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
-                     'toggle_pet', 'toggle_debug_panel'):
+                     'toggle_pet', 'toggle_debug_panel', 'open_pressed_page', 'open_connection_setup'):
             setattr(self, name, Mock())
         self.voice_input = Mock()
         self.shell = CompanionShell(self, AssetManager(ROOT / 'maica gui assets/runtime/manifest.json'))

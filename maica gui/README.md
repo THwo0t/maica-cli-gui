@@ -1,4 +1,29 @@
-# MAICA GUI v0.16.1
+# MAICA GUI v0.16.2
+
+## Small pages, clear beginnings
+
+An incomplete model connection shows one compact setup card. **Set up connection**
+opens the existing Model settings; configured connections do not show the card.
+This is local configuration guidance, not a network health check. Keys remain
+password fields and are excluded from user-data exports.
+
+**Settings > Voice > Microphone > Refresh** lists input device names without
+recording or contacting a provider. Choose System default, a listed name, or type
+a device name. Apply affects the next recording. Install the already-declared
+`sounddevice` dependency and the host PortAudio library to use microphone capture;
+missing devices or libraries produce a concise diagnostic instead of blocking chat.
+
+Select words in the latest reply or History and choose **Keep this passage...**,
+or use **Menu > Pressed Page** for the latest reply. Edit the title, passage and
+optional margin note, then explicitly export a PNG or UTF-8 text file. The preview
+preserves your words and newlines; it does not generate quotations, call a model,
+save a memory, or create an automatic library. The date is the local creation date,
+not an invented conversation timestamp. Partial streaming replies must finish
+validation before export. Passages over 2400 characters are rejected, never trimmed.
+
+No Live2D authoring or integration is part of this increment. Synthetic offscreen
+layout/export tests are not a substitute for real desktop, microphone or provider
+acceptance. See `RELEASE_NOTES_v0.16.2.md` for verification and rollback.
 
 ## Incoming-audio playback
 
