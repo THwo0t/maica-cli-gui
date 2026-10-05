@@ -89,30 +89,44 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   to Listening; explicit recording cancellation exits automatic turn-taking.
   Thirty-one recognition checks, quiet-output identity, menu routing and the
   complete clean-copy suite pass. The isolated launcher and 197 pinned resources
-  pass without native voice activity. Await the committed snapshot and CI before
-  publication. Continue compact interruption/product polish; no always-listening,
-  echo-cancellation, new model work or Rust without native performance evidence.
+  pass without native voice activity. The final committed snapshot and GitHub run
+  `37352700685` subsequently passed all three jobs; the published preview's digest
+  matches its audited source. Continue compact interruption/product polish; no
+  always-listening, echo-cancellation, new model work or Rust without native
+  performance evidence.
+- v0.16.7: Four new offscreen window tests verify owned Escape interruption,
+  draft/attachment preservation, IME composition, native popup/dialog handling
+  and idle/modified/shutdown boundaries. Pending dictation also respects actual
+  preedit; all 32 recognition and 22 presentation tests pass with the complete
+  clean-copy suite, isolated launcher and 197 pinned runtime resources. The
+  working source audit contains 322 allowed files. Committed-snapshot tests, CI
+  and remote asset verification remain publication gates. No real input-method,
+  microphone or voice-provider acceptance is implied. A distinct follow-up is
+  preserving preedit when a recognition result arrives: keyboard protection does
+  not make replacing an actively composed draft safe. Keep that change bounded
+  and locally reviewed, without forced IME commit or automatic provider calls.
 
-## Current checkpoint: v0.16.6 - Clear voice handoffs
+## Next bounded increment: v0.16.7 - Intentional keyboard interruption
 
-The v0.16.5 startup repair is committed, pushed and published with green Python
-3.13/3.14 and Windows gates. The remaining small product issue is voice phase
-clarity: recognition hypotheses currently replace the phase label, and a late
-provider update can display Listening again after Finish.
+The v0.16.6 preview is published, with green committed-snapshot/CI gates and an
+audited asset. Keyboard handling still sends Ctrl+Enter without checking IME
+preedit, so an unfinished Chinese composition can be omitted from a request.
+Voice interruption also requires locating individual controls rather than one
+deliberate keyboard action.
 
-1. Retain recognition phase and hypothesis in the owned input session. Finish is
-   idempotent; late Connecting/Listening events cannot reopen the phase. Final
-   transcripts can still arrive before completion.
-2. Reuse the existing voice status line for connection, listening, finalization,
-   generation, speech preparation, actual playback and opt-in listening resumption.
-   Do not infer playback from synthesis or display raw audio/provider payloads.
-3. Cancel recording exits opt-in conversation and stops its resume timer. Clear
-   stale voice state on interruption, replacement, failure and window close;
-   preserve the draft and existing half-duplex rules.
-4. Add deterministic consecutive-session and phase/event replays, then verify
-   clean and committed snapshots, resource hashes and CI before publication.
+1. Read the QTextEdit layout's actual preedit text instead of keeping a duplicate
+   IME flag. Never send Ctrl+Enter or a button request while composition is pending.
+2. Handle unmodified Esc within the companion window to stop active recognition,
+   opt-in listening resumption, playback and the current generation. Preserve draft,
+   attachments and committed history; an idle Esc performs no new operation.
+3. Respect IME composition, popup menus and separate dialogs. Expose the same stop
+   operation in the existing Voice menu and a tooltip, not another visible button
+   or global desktop hotkey. No keyboard action starts recording or contacts a
+   provider.
+4. Add deterministic offscreen keyboard/IME/owned-cancellation tests; repeat clean
+   and committed tests, manifest/source audits and CI before publication.
 
-No extra controls, dependency, provider call, memory migration or Live2D work.
+No new module, dependency, provider call, memory migration or Live2D work.
 Native voice/device acceptance remains a separate explicit user-session check.
 
 ## Submission review

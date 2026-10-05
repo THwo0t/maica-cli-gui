@@ -2,8 +2,10 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.16.6 - Clear voice handoffs**. See
+Current preview: **v0.16.7 - Intentional keyboard interruption**. See
 [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
+[`RELEASE_NOTES_v0.16.7.md`](maica%20gui/RELEASE_NOTES_v0.16.7.md) for window-scoped
+Esc interruption and IME-aware sending. See
 [`RELEASE_NOTES_v0.16.6.md`](maica%20gui/RELEASE_NOTES_v0.16.6.md) for compact voice
 phase feedback and explicit recording cancellation. See
 [`RELEASE_NOTES_v0.16.5.md`](maica%20gui/RELEASE_NOTES_v0.16.5.md) for startup

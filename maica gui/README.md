@@ -1,4 +1,19 @@
-# MAICA GUI v0.16.6
+# MAICA GUI v0.16.7
+
+## Intentional keyboard interruption
+
+Press unmodified **Esc** in the companion window to stop recording, opt-in voice
+resumption, playback and the current reply. Drafts, attachments and committed
+history are not cleared. This action never starts voice work. An idle Esc does
+nothing new; menus and separate dialogs retain their native Escape behavior.
+**Voice > Stop voice and reply (Esc)** provides the same operation with no new
+main-window button or global desktop shortcut.
+
+**Ctrl+Enter** sends only when the editor has no pending IME composition. Direct
+Send also waits for composition to finish. An automatic dictation send pauses if
+you start composing, preserving the draft and preedit for your review. Input-method
+Escape is left to the editor rather than interrupting voice. Synthetic Qt preedit
+tests are not native fcitx/IBus acceptance; see `RELEASE_NOTES_v0.16.7.md`.
 
 ## Clear voice handoffs
 

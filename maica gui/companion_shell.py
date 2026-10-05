@@ -134,6 +134,7 @@ class CompanionShell(QWidget):
         self.input_box = QTextEdit()
         self.input_box.setObjectName('inputBox')
         self.input_box.setPlaceholderText('Tell me what is on your mind...   Ctrl+Enter to send')
+        self.input_box.setToolTip('Ctrl+Enter sends committed text. Esc stops voice and the current reply; IME composition keeps its own keys.')
         self.input_box.setFixedHeight(64)
         # Keep QTextEdit's native input-method defaults for fcitx/IBus.
         self.input_box.installEventFilter(owner)
@@ -165,6 +166,7 @@ class CompanionShell(QWidget):
         self.conversation_action.triggered.connect(owner.toggle_voice_conversation)
         voice_menu.addAction('Cancel recording', owner.cancel_voice_input)
         voice_menu.addAction('Stop playback', owner.stop_tts)
+        voice_menu.addAction('Stop voice and reply (Esc)', owner.interrupt_interaction)
         self.voice_button.setMenu(voice_menu)
         footer.addWidget(self.voice_button)
         footer.addStretch()

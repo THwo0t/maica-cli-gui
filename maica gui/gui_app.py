@@ -400,9 +400,22 @@ class MainWindow(QMainWindow):
     def eventFilter(self, watched: QObject, event: Any) -> bool:
         if watched is getattr(self, 'input_box', None) and event.type() == QEvent.Type.KeyPress:
             if event.key() in {Qt.Key.Key_Return, Qt.Key.Key_Enter} and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-                self.send_chat()
-                return True
+                if not self._composer_is_composing():
+                    self.send_chat()
+                    return True
         return super().eventFilter(watched, event)
+
+    def _composer_is_composing(self) -> bool:
+        layout = self.input_box.textCursor().block().layout()
+        return bool(layout and layout.preeditAreaText())
+
+    def keyPressEvent(self, event: Any) -> None:
+        if (event.key() == Qt.Key.Key_Escape
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier
+                and not self._composer_is_composing() and self.interrupt_interaction()):
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def resizeEvent(self, event: Any) -> None:
         super().resizeEvent(event)
@@ -738,6 +751,9 @@ class MainWindow(QMainWindow):
     def send_chat(self) -> None:
         if not self.input_box.isEnabled() or self.image_composer.loading:
             return
+        if self._composer_is_composing():
+            self.add_system_message('Finish composing your text before sending.')
+            return
         text = self.input_box.toPlainText().strip()
         if not text and not self.image_composer.images:
             return
@@ -783,6 +799,20 @@ class MainWindow(QMainWindow):
         self.presentation.cancel()
         self.stop_tts()
         self.cancel_requested.emit()
+
+    def interrupt_interaction(self) -> bool:
+        if self._shutdown_started:
+            return False
+        generating = bool(self.dialogue.active_turn_id) or not self.input_box.isEnabled()
+        if not (generating or self.voice_input.busy or self.voice_conversation
+                or self.speech.active_turn_id):
+            return False
+        self.cancel_voice_input()
+        if generating:
+            self.cancel_active_turn()
+        else:
+            self.stop_tts()
+        return True
 
     def send_spire(self) -> None:
         if self.image_composer.images or self.image_composer.loading:
@@ -933,7 +963,7 @@ class MainWindow(QMainWindow):
                 or not self.input_box.isEnabled()):
             return
         expected, self._voice_pending_text = self._voice_pending_text, ''
-        if (self.input_box.toPlainText().strip() != expected or self.image_composer.images
+        if (self._composer_is_composing() or self.input_box.toPlainText().strip() != expected or self.image_composer.images
                 or self.image_composer.loading):
             self._end_voice_conversation()
             self.add_system_message('Your draft changed. Review it before sending.')

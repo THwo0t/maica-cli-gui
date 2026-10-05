@@ -1,5 +1,6 @@
 """Rose Atelier regressions using synthetic events and temporary user state only."""
 import datetime as dt
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'maica cli'), str(ROOT / 'maica gui')]
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtWidgets import QApplication, QDialog, QMainWindow
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QInputMethodEvent
 from PySide6.QtTest import QTest
@@ -29,7 +30,7 @@ class Owner(QMainWindow):
     def __init__(self):
         super().__init__()
         for name in ('listen_once', 'cancel_voice_input', 'send_or_cancel', 'send_spire', 'toggle_tts', 'stop_tts', 'toggle_voice_conversation',
-                     'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
+                     'interrupt_interaction', 'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
                      'toggle_pet', 'toggle_debug_panel', 'open_pressed_page', 'open_connection_setup'):
             setattr(self, name, Mock())
         self.voice_input = Mock()
@@ -188,6 +189,8 @@ class LayoutTests(unittest.TestCase):
         next(action for action in actions if action.text() == 'Cancel recording').trigger()
         self.window.cancel_voice_input.assert_called_once()
         self.window.voice_input.cancel.assert_not_called()
+        next(action for action in actions if action.text() == 'Stop voice and reply (Esc)').trigger()
+        self.window.interrupt_interaction.assert_called_once()
 
     def test_layout_preserves_single_input_history_draft_and_scroll(self):
         shell = self.window.shell
@@ -315,6 +318,121 @@ class MainWindowTests(unittest.TestCase):
             QTest.qWait(20)
         if not predicate():
             raise AssertionError('Qt operation did not complete')
+
+    @contextmanager
+    def keyboard_window(self):
+        from gui_app import MainWindow
+
+        def initialize(worker):
+            worker.ready.emit({'ok': True, 'error': ''})
+
+        with tempfile.TemporaryDirectory(prefix='maica-keyboard-') as temporary:
+            db_path = Path(temporary) / 'must-not-open.db'
+            with (patch('gui_app.GuiEngineWorker.initialize', autospec=True, side_effect=initialize),
+                  patch('gui_app.GuiEngineWorker.data_snapshot', autospec=True),
+                  patch('urllib.request.urlopen', side_effect=AssertionError('No network during keyboard tests'))):
+                window = MainWindow(db_path=db_path, safe_test_mode=True)
+                window.resize(980, 640)
+                window.show()
+                try:
+                    self.wait_until(lambda: window.backend_ready_result is not None)
+                    yield window
+                finally:
+                    window.close()
+                    self.wait_until(lambda: not window.thread.isRunning())
+                    window.deleteLater()
+                    APP.processEvents()
+                self.assertFalse(db_path.exists())
+
+    def test_escape_stops_owned_voice_and_generation_without_changing_draft(self):
+        from voice_input import InputSession
+        with self.keyboard_window() as window:
+            requests = []
+            window.cancel_requested.connect(lambda: requests.append('cancel'))
+            window.input_box.setPlainText('Keep this draft / 保留草稿')
+            attachments = window.image_composer.images = ('synthetic attachment',)
+            window.voice_input.session = session = InputSession(9)
+            window.voice_conversation = True
+            window._voice_pending_text = 'Do not auto-send'
+            window.voice_resume_timer.start(10_000)
+            window.dialogue.expect('keyboard-turn')
+            window.presentation.expect('keyboard-turn')
+            window.speech.begin('keyboard-turn')  # No text, synthesis or audio playback.
+            window.input_box.setEnabled(False)
+            QTest.keyClick(window, Qt.Key.Key_Escape)
+            self.assertEqual(requests, ['cancel'])
+            self.assertTrue(window.dialogue.cancel_requested)
+            self.assertTrue(session.token.cancelled)
+            self.assertFalse(window.voice_input.busy)
+            self.assertEqual(window.speech.active_turn_id, '')
+            self.assertFalse(window.voice_conversation)
+            self.assertFalse(window.voice_resume_timer.isActive())
+            self.assertEqual(window._voice_pending_text, '')
+            self.assertEqual(window.input_box.toPlainText(), 'Keep this draft / 保留草稿')
+            self.assertIs(window.image_composer.images, attachments)
+            window.image_composer.images = ()
+            window._handle_result({'ok': False, 'cancelled': True, 'turn_id': 'keyboard-turn'})
+            self.assertFalse(window.interrupt_interaction())
+            self.assertEqual(requests, ['cancel'])
+
+    def test_ime_composition_does_not_send_or_trigger_escape_interruption(self):
+        with self.keyboard_window() as window:
+            window._request_turn = Mock()
+            window.input_box.setPlainText('Synthetic draft / 草稿')
+            window.input_box.setFocus()
+            APP.sendEvent(window.input_box, QInputMethodEvent('中文组合', []))
+            self.assertTrue(window._composer_is_composing())
+            window.send_chat()
+            window._request_turn.assert_not_called()
+            self.assertEqual(window.input_box.toPlainText(), 'Synthetic draft / 草稿')
+            QTest.keyClick(window.input_box, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+            window._request_turn.assert_not_called()
+            APP.sendEvent(window.input_box, QInputMethodEvent('中文组合', []))
+            window.speech.begin('preedit-voice')
+            QTest.keyClick(window.input_box, Qt.Key.Key_Escape)
+            self.assertEqual(window.speech.active_turn_id, 'preedit-voice')
+            committed = QInputMethodEvent()
+            committed.setCommitString('你好，莫妮卡')
+            APP.sendEvent(window.input_box, committed)
+            self.assertFalse(window._composer_is_composing())
+            self.assertIn('你好，莫妮卡', window.input_box.toPlainText())
+            expected = window.input_box.toPlainText().strip()
+            QTest.keyClick(window.input_box, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+            window._request_turn.assert_called_once_with('chat', expected, images=())
+
+    def test_menu_and_dialog_keep_their_native_escape_behavior(self):
+        with self.keyboard_window() as window:
+            window.speech.begin('popup-voice')
+            menu = window.root_widget.voice_button.menu()
+            menu.popup(window.root_widget.voice_button.mapToGlobal(window.root_widget.voice_button.rect().center()))
+            QTest.qWait(20)
+            self.assertTrue(menu.isVisible())
+            QTest.keyClick(menu, Qt.Key.Key_Escape)
+            self.assertFalse(menu.isVisible())
+            self.assertEqual(window.speech.active_turn_id, 'popup-voice')
+            dialog = QDialog(window)
+            dialog.show()
+            QTest.qWait(20)
+            QTest.keyClick(dialog, Qt.Key.Key_Escape)
+            self.assertFalse(dialog.isVisible())
+            self.assertEqual(window.speech.active_turn_id, 'popup-voice')
+            dialog.deleteLater()
+
+    def test_idle_modified_and_closed_escape_do_not_create_work(self):
+        with self.keyboard_window() as window:
+            window.input_box.setPlainText('Never send or clear this')
+            window._request_turn = Mock()
+            self.assertFalse(window.interrupt_interaction())
+            QTest.keyClick(window.input_box, Qt.Key.Key_Escape)
+            self.assertEqual(window.input_box.toPlainText(), 'Never send or clear this')
+            window.speech.begin('owned-voice')
+            QTest.keyClick(window, Qt.Key.Key_Escape, Qt.KeyboardModifier.ShiftModifier)
+            self.assertEqual(window.speech.active_turn_id, 'owned-voice')
+            QTest.keyClick(window, Qt.Key.Key_Escape)
+            self.assertEqual(window.speech.active_turn_id, '')
+            window.close()
+            self.assertFalse(window.interrupt_interaction())
+            window._request_turn.assert_not_called()
 
     def test_real_window_two_synthetic_turns_and_settings(self):
         from config_defaults import DEFAULT_CONFIG

@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'maica cli'))
 from PySide6.QtCore import QTimer
+from PySide6.QtGui import QInputMethodEvent
 from PySide6.QtWidgets import QApplication, QPushButton, QTextEdit
 from runtime_events import CancellationToken
 from stt import DashScopeParaformerSTT, WindowsSpeechSTT
@@ -242,7 +243,7 @@ class OwnershipTests(unittest.TestCase):
         for name in ('_maybe_resume_voice', '_end_voice_conversation', '_send_voice_pending',
                      '_handle_stt_finished', '_handle_speech_event', '_request_turn',
                      '_handle_voice_input_event', '_refresh_voice_status',
-                     'cancel_voice_input', 'stop_tts', '_apply_speech_settings'):
+                     'cancel_voice_input', 'stop_tts', '_apply_speech_settings', '_composer_is_composing'):
             setattr(target, name, getattr(MainWindow, name).__get__(target))
         return target
 
@@ -294,6 +295,18 @@ class OwnershipTests(unittest.TestCase):
         h.input_box.setPlainText('Recognized phrase')
         h._send_voice_pending()
         h.send_chat.assert_not_called()
+
+    def test_pending_dictation_does_not_send_during_ime_composition(self):
+        h = self.harness()
+        h._voice_pending_text = 'Recognized phrase'
+        h.input_box.setPlainText('Recognized phrase')
+        APP.sendEvent(h.input_box, QInputMethodEvent('尚未完成', []))
+        self.assertTrue(h._composer_is_composing())
+        h._send_voice_pending()
+        h.send_chat.assert_not_called()
+        self.assertFalse(h.voice_conversation)
+        self.assertEqual(h.input_box.toPlainText(), 'Recognized phrase')
+        self.assertTrue(h._composer_is_composing())
 
     def test_partial_or_changed_draft_is_never_auto_sent(self):
         h = self.harness()
