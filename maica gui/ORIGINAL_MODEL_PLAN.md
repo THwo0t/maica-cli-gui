@@ -3,14 +3,15 @@
 Updated: 2026-10-05. This is a new asset production effort, not a conversion of
 the creator rig previously used to test the renderer.
 
-Latest accepted control checkpoint: `mouthform12`, fourteen compiled bindings.
-A dense 28-vertex closed-mouth mesh and its shared mouth-only warp now support
-independent curved mouth form and opening. Compiled curves, triangle orientation,
-unrelated-mesh invariants and seven settled actual Qt captures pass; synthetic
-amplitude/stop regression also passes. The bangs still obscure much of the brows
-and eye proportions need refinement. Next: facial artwork/framing, brow shape
-and expression/motion authoring. These are control checkpoints, not a finished
-model or real-audio acceptance.
+Latest accepted alignment checkpoint: `face-refine13`, fourteen compiled bindings.
+Separate static eye frames enlarge and lower each eye's white, iris-visibility
+parent and closed lash together, leaving their gaze/blink keyforms intact.
+Compiled affine/mask checks across 729 poses and seven settled actual Qt eye
+captures pass, with mouth/combination regression retained. The dense curved
+mouth and synthetic amplitude/stop still work. Bangs still obscure much of the
+brows; final symmetry, anatomical perspective and complete artwork/framing
+remain unaccepted. Next: expression/motion authoring and remaining artwork.
+These are partial-rig checkpoints, not a finished model or real-audio acceptance.
 
 ## Visual baseline
 

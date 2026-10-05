@@ -262,6 +262,21 @@ rest image. These do not validate real TTS, a finished lip design or completed
 expressions. Local evidence includes the remeshing exception explicitly, rather
 than falsely claiming every default vertex is unchanged.
 
+## Eye alignment checkpoint
+
+The `face-refine13` alignment checkpoint groups each eye's white, masked iris
+visibility parent and closed lash under a separate static `Warp6`/`Warp7` frame.
+Both groups enlarge by approximately 15.5% horizontally and 28.6% vertically,
+with a small lowered placement. No raster pixels or existing child keyforms
+are rewritten. Across 729 gaze/closure poses the three layers on each side
+follow the same affine transform within `3.2e-7`; masks, opacity and order are
+unchanged, and the other fourteen meshes are identical. Seven actual settled
+Qt captures verify neutral, up/diagonal gaze, closure, both winks and half-open.
+The 78,732 extended form/head/brow/eye combinations and mouth amplitude/stop
+regression still pass. This improves the formerly small eyes but is not final
+symmetry or appearance acceptance; bangs, head perspective, back-head coverage,
+complete framing, finished expressions and gestures still require work.
+
 ## Publication boundary
 
 These original generated source images may be backed up with project source.
