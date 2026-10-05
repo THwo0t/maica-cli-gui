@@ -671,9 +671,12 @@ class MainWindow(QMainWindow):
         self._update_avatar_status_label()
 
     def _apply_speech_settings(self, config: dict[str, Any]) -> None:
+        previous_output = self._voice_output_turn
         self.speech.configure(config)
         if not self.speech.active_turn_id:
             self._voice_output_turn = self._voice_output_phase = ''
+            if previous_output:
+                self._end_voice_conversation()
         self.tts_enabled = bool(config.get('tts_enabled', False))
         self.root_widget.set_voice(self.tts_enabled)
         self.tts_button.setText('TTS: on' if self.tts_enabled else 'TTS: off')

@@ -9,6 +9,8 @@
 - Only real audio-start events display Speaking. Old-turn audio completion does
   not clear current playback status; stop, replacement and output reconfiguration
   discard obsolete status. High-frequency amplitude does not rewrite the label.
+- Applying an output-device/concurrency change that cancels active speech pauses
+  voice conversation; it cannot stay enabled waiting for a cancelled completion.
 - Cancel recording explicitly exits voice conversation and cancels its resume
   timer, without changing drafts or requesting a model reply. Closed windows
   ignore recognition/playback callbacks.

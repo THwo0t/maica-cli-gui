@@ -113,7 +113,7 @@
     "maica gui/diagnostics.py": "3dc24ca63f7ca07839489501e58602b952bb48f6bc9de5b8565eb50fda508524",
     "maica gui/dialogue_controller.py": "91ba0fadcaa59c90522e2718ba970169e3efe9a7dc4195910441889000d5cc18",
     "maica gui/engine_worker.py": "06710493acace90d2bd3df5be7b19f19bf5bf123191c4e5d238f9580407db43d",
-    "maica gui/gui_app.py": "30d0a9aaed6c272f06cf902f449c9148b641f81c72e9a42032e62c3c3a2e4d0a",
+    "maica gui/gui_app.py": "1d5d44cfd6b142f545fad37d0f4f62eebce52ffec8622ab26b5fa7a554bd38f1",
     "maica gui/gui_options.py": "aa89de4cbe005f473625ba7d7903c56cfcc4d82b31038e34f15ba642339ca6d3",
     "maica gui/gui_theme.py": "e64d6339c080ae24fefbe603534ba43e9de70d420dc297450d00d86c2e42bd80",
     "maica gui/image_composer.py": "01c23f1266691adae5c22ac2ef8037a1d0a7485996777c144d625b265363dea1",

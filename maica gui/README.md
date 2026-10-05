@@ -11,6 +11,8 @@ disabled until recognition completes, and cancellation remains available in Voic
 **Voice > Cancel recording** also exits voice conversation and stops pending
 automatic resumption. It preserves your typed draft. Stopping/replacing playback,
 changing the output device, failure and shutdown clear obsolete speech status.
+If Apply cancels active playback, voice conversation pauses rather than waiting
+for a completion event that will never arrive; explicitly enable it to resume.
 There are no new controls, dependencies or automatic microphone sessions. These
 changes are covered by synthetic phase replays, not new cloud/device acceptance.
 See `RELEASE_NOTES_v0.16.6.md` for validation and rollback.

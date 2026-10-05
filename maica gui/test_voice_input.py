@@ -405,10 +405,14 @@ class OwnershipTests(unittest.TestCase):
         h.speech.active_turn_id = 'one'
         h._apply_speech_settings({'tts_enabled': True})
         self.assertIn('Speaking', h.root_widget.set_voice_status.call_args.args[0])
+        h.voice_conversation = True
+        h.voice_resume_timer.start(1000)
         h.speech.active_turn_id = ''
         h._apply_speech_settings({'tts_enabled': True, 'audio_output_device': 'Synthetic speaker'})
         self.assertEqual(h.root_widget.set_voice_status.call_args.args[0], '')
         self.assertEqual(h._voice_output_turn, '')
+        self.assertFalse(h.voice_conversation)
+        self.assertFalse(h.voice_resume_timer.isActive())
 
     def test_resume_status_requires_owned_playback_and_never_starts_capture(self):
         h = self.harness()
