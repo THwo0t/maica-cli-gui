@@ -1,11 +1,35 @@
 {
   "schema_version": 1,
   "updated_at": "2026-10-05",
-  "production_status": "visual_rework_required_whole_character_study",
+  "production_status": "headbase17_partial_rig_visual_rework_in_progress",
   "runtime_ready": false,
   "tool": "built-in image generation",
   "reference_policy": "New original concept and its independently generated component drafts only; no old rig textures or private conversations",
   "assets": [
+    {
+      "path": "layers/head-base-v2.png",
+      "generation_id": "8da9083a-1acd-4981-aad7-620c862bbdf7",
+      "original_design_reference": "concept/monika-proportion-study-v2.png",
+      "prompt_file": "layers/head-base-v2.prompt.txt",
+      "width": 1254,
+      "height": 1254,
+      "sha256": "8eed858bfd5b3b0bbbf97de69bfe56f668f76548ad52d4dec0d8d925f3ba587d",
+      "role": "Front-facing blank face, bangs, side locks and white bow; imported as ArtMesh21 in headbase17 with independently animated eyes, brows and mouth; neck/collar seam remains unaccepted",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/head-base-v3.png",
+      "generation_id": "c046276e-f3d0-41e9-b544-bb2760619864",
+      "original_design_reference": "layers/head-base-v2.png",
+      "prompt_file": "layers/head-base-v3.prompt.txt",
+      "width": 1254,
+      "height": 1254,
+      "sha256": "c0aea1bcad3213caf8a2e4e134f4dc719bf6a103f044e530efcb3bd8a158e086",
+      "role": "Narrow extended-neck texture draft; official PSD replacement in neck18, but mesh coverage, atlas and runtime export remain pending; not a finished seam correction",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
     {
       "path": "concept/monika-proportion-study-v2.png",
       "generation_id": "f1850a85-f881-4f8e-a404-3a35a12bda3c",
@@ -15,7 +39,7 @@
       "width": 1024,
       "height": 1536,
       "sha256": "0a9b274041b584a96555e0fb12121532de35f6a68037534ff33b2eac85681119",
-      "role": "Whole-character proportion rework preview after failed assembled-model visual review; not approved, layered or rigged; halo, crop and symmetry still require review",
+      "role": "Whole-character proportion reference after failed assembled-model visual review; Qt checkerboard inspection shows clean visible alpha edges; crop and final symmetry remain unaccepted; not itself layered or rigged",
       "has_alpha": true,
       "transparent_corner": true
     },

@@ -21,8 +21,9 @@ Correct the production process before adding more gestures:
    hands, skirt and legs judged together. `concept/monika-proportion-study-v2.png`
    is a new visual study, not an approved master or a repaired Live2D model.
 2. Check the face at portrait scale and the silhouette at actual stage scale.
-   Resolve the study's edge haze, crop margins and residual asymmetry before
-   treating it as production artwork. An alpha channel alone is insufficient.
+   Review alpha by compositing in a real viewer, not by looking at RGB values
+   in transparent pixels. The study's suspected halo is not visible on the Qt
+   checkerboard; crop margins and residual asymmetry still need acceptance.
 3. Derive layers on that master's fixed canvas. Retain visible contours and
    landmarks; redraw only concealed coverage. Do not independently regenerate
    and arbitrarily rescale each visible feature into a different face/body.
@@ -32,15 +33,31 @@ Correct the production process before adding more gestures:
    and aesthetic acceptance separate. Resume gestures after neutral appearance
    is accepted. No finished-model release is justified by this visual study.
 
-Latest functional checkpoint: `expressions14`, using the unchanged `face-refine13`
-compiled rig and fourteen actual bindings. Ten separately authored SDK expression
-drafts now combine gaze, eye opening, vertical brows and curved mouth form. Actual
-Qt testing verifies their parameter values, an independent wink with automatic
-blink on the other eye, five synthetic audio-mouth levels, stop and rapid neutral
-reset. The renderer now multiplies blink openness rather than erasing expressions.
-Bangs still obscure much of the brows; final symmetry, anatomical perspective and
-complete artwork/framing remain unaccepted. Next: the visual rework above.
-These are partial-rig checkpoints, not a finished model or real-audio acceptance.
+Latest compiled checkpoint: `headbase17`, an actual nineteen-drawable partial rig
+with fourteen retained parameter bindings. A new front-facing head base replaces
+the earlier elongated face, front hair and small bow. Eyes, brows and mouth stay
+independent. A static rotation parent at 78 percent scales the whole head around
+the neck; a warp above child rotation deformers had only moved their pivots and
+was undone. The original ponytail is lengthened, with its physics parent retained.
+
+Official Save As verification succeeded at 16:52:43 SGT. The SDK4 export passed
+729 eye/gaze opacity combinations and 78,732 head/brow/eye/mouth combinations.
+Actual isolated Qt tests loaded ten expressions, sampled an independent wink
+while the other eye blinked, evaluated five synthetic mouth amplitudes, stopped
+speech and reset rapidly to neutral. These tests do not establish real-audio or
+finished-model acceptance. Public stills in `model_art/review/headbase17/` are
+actual rendered model frames, not the complete concept illustration.
+
+The head/body balance is improved, but the neck/collar seam is visibly unfinished;
+small hands, facial polish, head-turn anatomy and authored gestures still need
+work. Bangs, side locks and bow in this head base do not yet have independent
+physics. The new `head-base-v3.png` extends the neck without changing the intended
+head layout. It was replaced through the official PSD re-import dialog in the
+separate `neck18` draft. Its new mesh coverage, atlas and compiled rendering are
+not yet verified. Two automatic permission reviews timed out before remeshing;
+explicit permission was requested, without switching to another control channel.
+The editor's verified 17:06 automatic backup is preserved locally as unaccepted.
+Neither draft changes the private selected model. The visual gate remains open.
 
 ## Visual baseline
 

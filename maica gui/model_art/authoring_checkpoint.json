@@ -3,9 +3,9 @@
   "date": "2026-10-05",
   "editor": "Official Cubism Editor 5.3.04 FREE",
   "host": "Wine 11.17, separate authenticated Xvfb display, TCP disabled",
-  "original_component_count": 15,
+  "original_component_count": 17,
   "parts_canvas": [2304, 3456],
-  "parts_status": "visual review failed: user rejected assembled face/body proportions; expressions14 functional evidence remains valid but does not establish appearance acceptance; legs15 is a preserved unaccepted authoring draft; whole-character proportion rework precedes further layers or gestures",
+  "parts_status": "headbase17 reworks whole-head scale, face, bow and ponytail; 14 bindings and 10 SDK expression drafts retained; visual acceptance still open, neck/collar seam and other artwork need refinement; neck18 texture replacement is not yet a verified compiled correction",
   "visual_review": {
     "date": "2026-10-05",
     "status": "rework_required",
@@ -16,14 +16,32 @@
       "Independent component scaling drifted from the complete original illustration"
     ],
     "new_study": "model_art/monika_original/concept/monika-proportion-study-v2.png",
-    "study_status": "whole-character preview only; not approved, layered or rigged",
-    "next_gate": "coherent complete master, then fixed-canvas neutral recomposition before rigging",
+    "study_status": "whole-character reference; actual Qt alpha review found clean visible edges; not itself layered, rigged or user-approved",
+    "next_gate": "repair neck/collar seam, review full neutral figure and turn/closure poses before adding gestures",
     "local_unaccepted_source": "monika-original-legs15-visual-rework-required.cmo3",
     "local_unaccepted_source_sha256": "5ec8b1e99177f41fe02e3d90ee9f17749bbcb42ec594c2d7b5d7298c450ea247"
   },
   "post_save_verification": "Official editor reported Verify after save : SUCCESS",
   "local_checkpoint_directory": "maica gui/.live2d_models/original-authoring/checkpoint-2026-10-05",
   "saved_sources": [
+    {
+      "file": "monika-original-proportions16.cmo3",
+      "sha256": "4b5930e9c9257966352db2729a686594b38808e1234dae172108d32c1fcf37e6",
+      "bytes": 22219808,
+      "scope": "Static Rotation4 head parent at 78 percent around neck; prior warp-parent experiment undone; editable checkpoint, not final appearance acceptance"
+    },
+    {
+      "file": "monika-original-headbase17.cmo3",
+      "sha256": "a70e9b31409ed4003ec6d933923979b5784f4558c789c82b29cc83d9987764e8",
+      "bytes": 24254327,
+      "scope": "Official verified save at 16:52:43 SGT; new front-facing head base ArtMesh21, old face/front hair/bow hidden reversibly, longer ponytail and rebuilt 2048px atlas; neck seam remains unaccepted"
+    },
+    {
+      "file": "monika-original-neck18-backup1706-unaccepted.cmo3",
+      "sha256": "6a1727b188bac7950fa74c8b166901488e60b17062e0815ecd8d0530c22abcf9",
+      "bytes": 25849261,
+      "scope": "Official verified automatic backup at 17:06:35 SGT after replacing head PSD with v3 extended-neck texture; mesh coverage, atlas and export unverified, not a finished seam correction"
+    },
     {
       "file": "monika-original-parts.cmo3",
       "sha256": "2a02d873504b6dfa9910ec8def07673e86819ba456cb72f498b67dcaa4173985",
@@ -544,6 +562,37 @@
     "capture_scope": "Actual restricted Qt SDK expression loading and synthetic audio-mouth interaction; no private state, live API, real audio device or completed artwork acceptance",
     "known_visual_issues": ["bangs obscure much of the brows", "brow angle/shape and blush not authored", "expression aesthetics need refinement with final face proportions", "basic head warp without feature parallax", "ponytail and back-head coverage unfinished", "lower legs not assembled"],
     "unaccepted": ["final artwork", "finished expressions", "authored gestures", "live audio", "final framing"]
+  },
+  "compiled_headbase17_proof": {
+    "directory": "headbase17-runtime",
+    "evidence_directory": "headbase17-acceptance",
+    "source_rig": "monika-original-headbase17.cmo3",
+    "moc3_sha256": "b771e93327aee7a3083a31db82b09b2cc72c79a12b3262daba6351bb16837a4a",
+    "moc3_bytes": 55744,
+    "raw_model3_sha256": "31c5491b657dd7763f1b5aeb152f1a7a22a15eaae05782b2026a79fcf8a8ceab",
+    "derived_runtime_model3_sha256": "2b6b88ee483a5ffaa5b94001cb9f1a7fd5d385bf03647e1df1a37ae959109269",
+    "texture_sha256": "533167db138f494f2fce80999e7e762f750af9f188ca0ce636fd6d8f8700c4ac",
+    "export_target": "SDK4.0/Cubism4.0",
+    "drawable_count": 19,
+    "bound_parameter_ids": ["ParamAngleX", "ParamAngleY", "ParamAngleZ", "ParamEyeLOpen", "ParamEyeROpen", "ParamEyeBallX", "ParamEyeBallY", "ParamBrowLY", "ParamBrowRY", "ParamMouthForm", "ParamMouthOpenY", "ParamBodyAngleZ", "ParamBreath", "ParamHairBack"],
+    "static_head_parent_id": "Rotation4",
+    "static_head_scale_percent": 78,
+    "new_head_base_id": "ArtMesh21",
+    "new_head_base_draw_order": 540,
+    "new_head_base_parent": "head-rotation-z",
+    "eye_visibility_combination_count": 729,
+    "eye_invariant_drawables": ["ArtMesh21", "ArtMesh10", "ArtMesh15", "ArtMesh5"],
+    "head_brow_eye_mouth_combination_count": 78732,
+    "expression_count": 10,
+    "qt_wink_temporal_sample_count": 78,
+    "qt_wink_closed_eye_range": [0, 0],
+    "qt_wink_open_eye_range": [0, 1],
+    "qt_mouth_amplitude_samples": [0, 0.25, 0.5, 0.75, 1],
+    "qt_mouth_stopped_value": 0,
+    "rapid_neutral_reset_passed": true,
+    "capture_scope": "Actual embedded Qt expression rendering, automatic blink, synthetic mouth amplitude and stop/reset; no private state, live API or audio device; not completed artwork acceptance",
+    "known_visual_issues": ["neck/collar seam", "hand size and anatomical assembly", "face expression polish and head-turn perspective", "head base combines bangs/side locks/bow without independent physics", "no authored gestures"],
+    "unaccepted": ["final artwork", "finished expressions", "complete hair/ribbon physics", "authored gestures", "live audio", "final framing"]
   },
   "runtime_ready": false,
   "old_model_reused": false,

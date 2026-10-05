@@ -11,13 +11,26 @@ none of its textures or meshes are used here.
   Further gesture authoring is deferred until the complete neutral figure is
   corrected. Earlier binding tests remain technical evidence, not appearance
   approval. See `../ORIGINAL_MODEL_PLAN.md` for the revised production sequence.
-- One original concept, one new whole-character proportion study and fifteen
+- One original concept, one new whole-character proportion study and seventeen
   independently generated component drafts are available under `monika_original/`.
-- All seventeen selected files have an alpha channel. Their dimensions, content hashes
+- All nineteen selected files have an alpha channel. Their dimensions, content hashes
   and generation identifiers are recorded in `monika_original/provenance.json`.
 - `concept/monika-proportion-study-v2.png` is a built-in image-generation preview.
   Its exact edit prompt is stored beside it. It has not been split into aligned
-  layers or rigged; residual halo/crop/alignment still require review.
+  layers or rigged. Actual Qt checkerboard inspection found no visible halo;
+  transparent RGB fringe is not proof of a visible edge defect. Crop/alignment
+  still require review.
+- The latest `headbase17` partial rig uses `layers/head-base-v2.png`: a coherent
+  front-facing head base with separate animated eyes, brows and mouth. Whole-head
+  scale is 78 percent under a rotation parent, with a longer ponytail. Nineteen
+  visible ArtMeshes retain fourteen bindings and ten SDK expression drafts.
+  Compiled combination checks and actual isolated Qt expression/blink/mouth tests
+  pass. See `review/headbase17/` for real rendered frames and limitations.
+- The neck/collar seam is still visible. `head-base-v3.png` is the replacement
+  texture for a separate `neck18` draft; remeshing, atlas and export are pending.
+  Neither draft is final, selected in private settings or included in a Release.
+- Sections below record older checkpoints chronologically, not the current
+  completion state. Passing binding tests never overrides failed visual review.
 - Components are not fully aligned. Their sizes differ; a shared canvas in the
   prompt does not guarantee pixel alignment in a generated image.
 - The face draft was losslessly wrapped in PSD and successfully decoded by the
