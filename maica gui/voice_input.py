@@ -1,0 +1,99 @@
+"""Qt ownership for a microphone session; worker results never write widgets."""
+from dataclasses import dataclass, field
+import threading
+
+from PySide6.QtCore import QObject, Qt, Signal
+from runtime_events import CancellationToken
+from stt import create_stt
+from tts import compact_tts_error
+
+
+@dataclass
+class InputSession:
+    generation: int
+    token: CancellationToken = field(default_factory=CancellationToken)
+    stop: threading.Event = field(default_factory=threading.Event)
+
+
+class VoiceInputController(QObject):
+    event = Signal(dict)
+    finished = Signal(dict)
+    _update = Signal(int, dict)
+    _done = Signal(int, dict)
+
+    def __init__(self, config=None, parent=None, provider_factory=create_stt):
+        super().__init__(parent)
+        self.config = dict(config or {})
+        self.provider_factory = provider_factory
+        self.session = None
+        self.generation = 0
+        self.closed = False
+        self._update.connect(self._receive, Qt.ConnectionType.QueuedConnection)
+        self._done.connect(self._complete, Qt.ConnectionType.QueuedConnection)
+
+    @property
+    def busy(self):
+        return self.session is not None
+
+    def configure(self, config):
+        if dict(config) != self.config:
+            self.cancel()
+            self.config = dict(config)
+
+    def start(self):
+        if self.closed or self.busy:
+            return False
+        self.generation += 1
+        session = InputSession(self.generation)
+        self.session = session
+        snapshot = dict(self.config)
+        self.event.emit({'kind': 'connecting'})
+
+        def run():
+            def publish(event):
+                if not self.closed and not session.token.cancelled:
+                    self._update.emit(session.generation, event)
+
+            try:
+                provider = self.provider_factory(snapshot)
+                if hasattr(provider, 'listen_stream'):
+                    result = provider.listen_stream(
+                        publish, session.stop, session.token)
+                else:
+                    publish({'kind': 'listening'})
+                    result = provider.listen()
+            except Exception as exc:
+                result = {'ok': False, 'text': '', 'error': compact_tts_error(
+                    str(exc), snapshot.get('stt_bailian_api_key'), snapshot.get('tts_bailian_api_key'))}
+            if not self.closed:
+                self._done.emit(session.generation, result)
+        threading.Thread(target=run, name='maica-voice-input', daemon=True).start()
+        return True
+
+    def finish(self):
+        if self.session is not None:
+            self.session.stop.set()
+            self.event.emit({'kind': 'finalizing'})
+
+    def cancel(self):
+        session, self.session = self.session, None
+        self.generation += 1
+        if session:
+            session.stop.set()
+            session.token.cancel('microphone session cancelled')
+            self.event.emit({'kind': 'cancelled'})
+
+    def close(self):
+        self.closed = True
+        self.cancel()
+
+    def _receive(self, generation, event):
+        if self.session and generation == self.session.generation and not self.closed:
+            self.event.emit(event)
+
+    def _complete(self, generation, result):
+        if not self.session or generation != self.session.generation or self.closed:
+            return
+        self.session = None
+        self.event.emit({'kind': 'idle'})
+        self.finished.emit(result)

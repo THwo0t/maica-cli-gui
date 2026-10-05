@@ -28,10 +28,11 @@ APP = QApplication.instance() or QApplication([])
 class Owner(QMainWindow):
     def __init__(self):
         super().__init__()
-        for name in ('listen_once', 'send_or_cancel', 'send_spire', 'toggle_tts', 'stop_tts',
+        for name in ('listen_once', 'send_or_cancel', 'send_spire', 'toggle_tts', 'stop_tts', 'toggle_voice_conversation',
                      'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
                      'toggle_pet', 'toggle_debug_panel'):
             setattr(self, name, Mock())
+        self.voice_input = Mock()
         self.shell = CompanionShell(self, AssetManager(ROOT / 'maica gui assets/runtime/manifest.json'))
         self.setCentralWidget(self.shell)
         self.setWindowTitle('MAICA Rose Atelier - isolated visual check')

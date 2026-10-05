@@ -1,4 +1,30 @@
-# MAICA GUI v0.15.0
+# MAICA GUI v0.16.0
+
+## Live voice input
+
+**Listen** opens one microphone session and shows interim recognition above the
+composer. Press **Finish** to complete the utterance early. Bailian Paraformer
+captures and transmits 16 kHz mono audio while receiving text, instead of recording
+the whole clip before connecting. Completed recognition is appended to your draft,
+never replacing text edited while listening. The live preview is not chat history.
+
+**Voice > Voice conversation** opts into spoken turn-taking for this session. It
+enables playback, sends complete recognized phrases, and resumes listening only
+after both the reply and actual speech playback finish. Clicking **Listen** during
+a reply interrupts generation/playback and starts a new utterance. Disable Voice
+conversation to stop recording. It never records at startup. Empty recognition,
+provider failures, or a typed draft pause automatic turn-taking, without retries.
+
+Use **Settings > Voice** for the microphone name, automatic phrase finishing,
+silence duration and detection threshold. A blank microphone uses the system
+default. These controls affect new recordings immediately after Apply. STT can
+reuse the Bailian TTS key; a separate STT key remains supported. Microphone audio
+is sent to the configured recognition provider, not saved as user memory.
+
+Windows Speech remains a compatibility adapter, not an interim streaming provider.
+Native microphone/provider acceptance is separate from the deterministic no-API
+tests in `test_voice_input.py`. Original model authoring is paused; see the separate
+`live2d-checkpoint-2026-10-05` release, which is explicitly unfinished.
 
 ## Responsive Live2D
 

@@ -79,7 +79,7 @@ from import_preview_dialog import ImportPreviewDialog
 from live2d_model import Live2DModelError, import_live2d_zip, validate_live2d_model  # noqa: E402
 from runtime_settings import RuntimeSettingsController, merge_runtime_config  # noqa: E402
 from speech import SpeechController, available_audio_output_names  # noqa: E402
-from stt import create_stt  # noqa: E402
+from voice_input import VoiceInputController  # noqa: E402
 from tts import redact_secret  # noqa: E402
 
 try:
@@ -229,7 +229,6 @@ class MainWindow(QMainWindow):
     migration_approved = Signal()
     summarize_memory_requested = Signal()
     config_save_requested = Signal(dict)
-    stt_finished = Signal(dict)
 
     def __init__(
         self,
@@ -258,10 +257,21 @@ class MainWindow(QMainWindow):
         self.presentation.scene_requested.connect(self.scene_snapshot_requested)
         self.speech = SpeechController({}, self)
         self.speech.event.connect(self._handle_speech_event)
-        self.stt = create_stt({})
+        self.voice_input = VoiceInputController({}, self)
+        self.voice_input.event.connect(self._handle_voice_input_event)
+        self.voice_input.finished.connect(self._handle_stt_finished)
         self.tts_enabled = False
         self.last_tts_error = ''
-        self.stt_busy = False
+        self.voice_conversation = False
+        self._voice_turn = ''
+        self._voice_result_ready = False
+        self._voice_audio_done = False
+        self._voice_pending_send = False
+        self._voice_draft = ''
+        self.voice_resume_timer = QTimer(self)
+        self.voice_resume_timer.setSingleShot(True)
+        self.voice_resume_timer.setInterval(350)
+        self.voice_resume_timer.timeout.connect(self._resume_voice_input)
         self.data_dialog: DataManagerDialog | None = None
         self.settings_dialog: SettingsDialog | None = None
         self.eval_dialog: EvalDialog | None = None
@@ -352,7 +362,6 @@ class MainWindow(QMainWindow):
         self.user_data_import_requested.connect(self.worker.import_user_data)
         self.summarize_memory_requested.connect(self.worker.summarize_memory)
         self.config_save_requested.connect(self.worker.save_config)
-        self.stt_finished.connect(self._handle_stt_finished)
 
     def _build_ui(self) -> None:
         self.root_widget = CompanionShell(self, self.assets)
@@ -411,6 +420,8 @@ class MainWindow(QMainWindow):
         self.presentation.close()
         self.root_widget.close_effects()
         self.scene_timer.stop()
+        self.voice_resume_timer.stop()
+        self.voice_input.close()
         self.speech.close()
         self.idle_timer.stop()
         self.typing_timer.stop()
@@ -510,6 +521,12 @@ class MainWindow(QMainWindow):
             if error and error != self.last_tts_error:
                 self.last_tts_error = error
                 self.add_system_message(f'TTS error: {error}')
+        if self._voice_turn and str(payload.get('turn_id') or '') == self._voice_turn:
+            if kind == 'speech.finished':
+                self._voice_audio_done = True
+                self._maybe_resume_voice()
+            elif kind in {'speech.failed', 'speech.cancelled'}:
+                self._end_voice_conversation()
 
     def _finish_streaming_message(self, emotion: str, response_time: Any = '', final_text: str | None = None) -> None:
         if self._stream_bubble is not None:
@@ -632,7 +649,9 @@ class MainWindow(QMainWindow):
         self._update_avatar_status_label()
 
     def _apply_stt_settings(self, config: dict[str, Any]) -> None:
-        self.stt = create_stt(config)
+        if self.voice_input.config != config:
+            self._end_voice_conversation()
+        self.voice_input.configure(config)
 
     def _apply_appearance_settings(self, config: dict[str, Any]) -> None:
         self.presentation.configure(config)
@@ -688,6 +707,12 @@ class MainWindow(QMainWindow):
 
     def _request_turn(self, source: str, text: str, images=()) -> None:
         turn_id = str(uuid.uuid4())
+        if self.voice_conversation:
+            self.voice_resume_timer.stop()
+            self.voice_input.cancel()
+            self._voice_turn = turn_id
+            self._voice_result_ready = False
+            self._voice_audio_done = not self.tts_enabled
         self.dialogue.expect(turn_id)
         self.presentation.expect(turn_id)
         if source == 'spire':
@@ -756,29 +781,91 @@ class MainWindow(QMainWindow):
         self._stop_avatar_speaking()
 
     def listen_once(self) -> None:
-        if self.stt_busy:
+        if self.voice_input.busy:
+            self.voice_input.finish()
             return
-        self.stt_busy = True
-        self.listen_button.setEnabled(False)
-        self.add_system_message('STT listening...')
+        self.voice_resume_timer.stop()
+        self.last_user_activity = dt.datetime.now()
+        self._voice_turn = ''
+        self._voice_pending_send = False
+        if not self.input_box.isEnabled():
+            self.cancel_active_turn()
+        else:
+            self.stop_tts()
+        self._voice_draft = self.input_box.toPlainText()
+        self.voice_input.start()
 
-        def run() -> None:
-            try:
-                result = self.stt.listen()
-            except Exception as exc:
-                result = {'ok': False, 'text': '', 'error': redact_secret(str(exc))}
-            self.stt_finished.emit(result)
+    def _handle_voice_input_event(self, event: dict) -> None:
+        kind = event.get('kind')
+        if kind == 'level':
+            return
+        self.listen_button.setText('Finish' if self.voice_input.busy else 'Listen')
+        messages = {'connecting': 'Connecting microphone recognition...',
+                    'listening': 'Listening — speak, or press Finish.',
+                    'finalizing': 'Finishing recognition...'}
+        text = str(event.get('text') or '') if kind == 'transcript' else messages.get(kind, '')
+        self.root_widget.set_voice_status(text)
 
-        threading.Thread(target=run, daemon=True).start()
+    def toggle_voice_conversation(self) -> None:
+        if self.voice_conversation:
+            self._end_voice_conversation()
+            self.voice_input.cancel()
+            return
+        if self.input_box.toPlainText().strip() or self.image_composer.images:
+            self.add_system_message('Send or clear your draft before starting voice conversation.')
+            self.root_widget.set_voice_conversation(False)
+            return
+        self.voice_conversation = True
+        self.root_widget.set_voice_conversation(True)
+        if not self.tts_enabled:
+            self.toggle_tts()
+        self.listen_once()
+
+    def _end_voice_conversation(self) -> None:
+        self.voice_conversation = False
+        self._voice_turn = ''
+        self._voice_pending_send = False
+        self.voice_resume_timer.stop()
+        self.root_widget.set_voice_conversation(False)
+
+    def _maybe_resume_voice(self) -> None:
+        if (self.voice_conversation and self._voice_result_ready and self._voice_audio_done
+                and not self._shutdown_started):
+            self.voice_resume_timer.start()
+
+    def _resume_voice_input(self) -> None:
+        if not self.voice_conversation or self._shutdown_started:
+            return
+        if not self.input_box.isEnabled() or self.voice_input.busy:
+            return
+        if self.input_box.toPlainText().strip() or self.image_composer.images:
+            self._end_voice_conversation()
+            return
+        self.listen_once()
+
+    def _send_voice_pending(self) -> None:
+        if self._voice_pending_send and self.voice_conversation and self.input_box.isEnabled():
+            self._voice_pending_send = False
+            self.send_chat()
 
     def _handle_stt_finished(self, result: dict[str, Any]) -> None:
-        self.stt_busy = False
         self.listen_button.setEnabled(True)
+        self.listen_button.setText('Listen')
+        self.root_widget.set_voice_status('')
         if result.get('ok'):
             text = str(result.get('text') or '').strip()
-            self.input_box.setPlainText(text)
-            self.add_system_message(f'STT recognized: {text}')
-        else:
+            current = self.input_box.toPlainText().strip()
+            self.input_box.setPlainText('\n'.join(filter(None, (current, text))))
+            if self.voice_conversation:
+                if self._voice_draft.strip() or current or self.image_composer.images:
+                    self._end_voice_conversation()
+                    self.add_system_message('Recognition added to your draft. Review it before sending.')
+                else:
+                    self._voice_pending_send = True
+                    self._send_voice_pending()
+            self.input_box.setFocus()
+        elif not result.get('cancelled'):
+            self._end_voice_conversation()
             self.add_system_message(f'STT failed: {result.get("error", "unknown error")}')
 
     def open_data_manager(self) -> None:
@@ -977,14 +1064,20 @@ class MainWindow(QMainWindow):
             return
         self.presentation.finish_result(result)
         self.set_busy(False)
+        if self._voice_pending_send:
+            QTimer.singleShot(0, self._send_voice_pending)
         self.last_user_activity = dt.datetime.now()
         if result.get('cancelled'):
+            if result_turn_id == self._voice_turn:
+                self._end_voice_conversation()
             if self.streaming_active:
                 self._finish_streaming_message('neutral', final_text='')
             self.add_system_message('Request cancelled.')
             self.set_emotion('neutral')
             return
         if not result.get('ok'):
+            if result_turn_id == self._voice_turn:
+                self._end_voice_conversation()
             self.set_emotion('concerned')
             if self.streaming_active:
                 self._finish_streaming_message('concerned', final_text='[Interrupted draft; not saved]\n' + self.streaming_text)
@@ -1015,6 +1108,9 @@ class MainWindow(QMainWindow):
             self.speech.finish(fallback_turn, reply_text)
         for notice in result.get('mtrigger_notices') or []:
             self.add_system_message(str(notice))
+        if result_turn_id == self._voice_turn:
+            self._voice_result_ready = True
+            self._maybe_resume_voice()
 
     def load_recent_messages_once(self, payload: dict[str, Any]) -> None:
         if getattr(self, '_recent_loaded', False):
@@ -1067,7 +1163,8 @@ class MainWindow(QMainWindow):
         if not self.current_config.get('gui_idle_spire_enabled', False):
             return
         if (self.idle_spire_sent or not self.input_box.isEnabled() or self.input_box.toPlainText().strip()
-                or self.image_composer.images or self.image_composer.loading):
+                or self.image_composer.images or self.image_composer.loading
+                or self.voice_conversation or self.voice_input.busy):
             return
         minutes = int(self.current_config.get('gui_idle_spire_minutes') or 12)
         if (dt.datetime.now() - self.last_user_activity).total_seconds() >= minutes * 60:

@@ -1,81 +1,54 @@
-# MAICA v0.15 - A companion you can present
+# MAICA v0.16 - Voice and everyday companionship
 
-Baseline: v0.14.2. Updated: 2026-10-04.
+Baseline: v0.15.0. Revised by user direction on 2026-10-05.
 
-## Product direction
+Original Live2D authoring is preserved separately at `live2d-checkpoint-2026-10-05`,
+on `codex/live2d-checkpoint-2026-10-05`. It remains unfinished. Continue the PNG
+companion, existing Engine, bilingual memory and sandbox without activating it.
 
-Keep Monika at the center: recognisable brown ponytail, white ribbon, green eyes
-and the established school outfit. Smooth local reactions should continue while
-the remote chat or speech provider is busy. Retain the MAICA relationship and
-memory core, Rose Atelier, PySide6 and the existing avatar protocol.
+## Milestones
 
-Every completed increment gets an isolated validation run, a Git commit and a
-rollback tag. Releases describe actual tested behavior. Review this document
-after each increment and adjust the next step from evidence.
+1. **v0.16.0 - Real-time voice input.** Stream microphone PCM while receiving
+   Paraformer interim/final recognition. Show progress, preserve typed drafts,
+   allow finish/cancel, and reject late callbacks. Add optional voice conversation
+   that sends complete utterances and resumes listening after actual playback.
+   Clicking the microphone interrupts speech. Microphone use stays visible and
+   begins with a user action, never at startup.
+2. **v0.16.1 - Earlier speech playback.** Feed incoming CosyVoice PCM to a bounded
+   Qt audio queue before task completion. Keep sentence filtering, ordered
+   synthesis, cancellation, bilingual correction and real audio events. Retain
+   file playback for other providers and explicit compatibility.
+3. **v0.16.2 - A welcoming product.** Focus first-run provider setup and concise
+   device diagnostics; keep advanced settings out of the companion view. Add
+   an optional literary keepsake from selected conversation text, with preview,
+   editing and export; do not invent quotes or write memories automatically.
+4. **v0.16.3 - Submission review.** Measure first transcript/first audio latency,
+   exercise consecutive turns and interruption, check a clean source package,
+   and update demo and release instructions. Record native-device and provider
+   acceptance separately from simulated tests.
 
-## Increments
+## Working agreement
 
-1. **v0.15.0 - Responsive performance.** Repair the embedded renderer's expression
-   and mouth parameter handling, cache parameter indices, distinguish expression
-   controls from procedural idle movement, interpolate facial controls, coalesce
-   high-rate mouth updates, and pause unnecessary work when hidden. Exercise the
-   actual renderer rather than only the Python adapter.
-2. **v0.15.1 - An original, refined Monika model.** Do not use or adapt an old
-   Monika model as the final avatar. Create a fresh character-art baseline with
-   the established ponytail, ribbon, emerald eyes and school outfit. Prepare
-   aligned, occlusion-complete layers and a genuine Cubism rig with head XYZ,
-   separate eyes/brows, mouth shapes, hair/ribbon physics, breath and gestures.
-   Verify the authoring/export toolchain before promising a finished `.moc3`.
-   Expose model capability coverage and an independent Avatar preview. Previously
-   downloaded creator rigs are renderer test fixtures only and are not product
-   assets, character-design sources or a shortcut to this milestone.
-3. **v0.15.2 - First meeting.** Make a clean checkout understandable: a focused
-   first-run flow, usable offline scene, concise provider setup, clearer loading
-   feedback, short release instructions and coherent current-version information.
-   Advanced controls stay accessible without dominating the companion view.
-4. **v0.15.3 - Found poetry.** A small literary interaction: fold selected words
-   from an actual conversation into a local keepsake card. Preview/edit it before
-   saving; no fabricated quote, automatic memory injection or surprise API call.
-   The interaction should feel like a shared margin in a book, not a reward grind.
-5. **v0.15.4 - Submission build.** Review visual behavior and latency, validate
-   two successive turns and interruption, package reviewed public resources,
-   publish an intelligible demo and note any remaining platform/model limitations.
+Finish and check each increment, commit and create a rollback tag. Publish when
+an increment is usable, and revisit the next scope after each checkpoint.
+Tests use temporary state and synthetic text, not private memories. All maintained
+text uses UTF-8. API, microphone and model acceptance are reported honestly.
 
-## Reference use
-
-- AIRI: local avatar performance, parameter controllers, separation between
-  audio/animation clocks and remote generation, and unobtrusive stage interaction.
-  Inspect a pinned source revision; preserve its MIT notice if code is adapted.
-- MAS community: personal room details and self-care/literature interactions,
-  rather than importing a collection of unrelated submods.
-- Original project assets: retain visual continuity; do not replace Monika with
-  a generic sample character and call the model complete.
-
-## Engineering budget
-
-Prefer deleting redundant work to adding another framework. Keep presentation
-local and asynchronous. Python/Qt handles the shell; WebGL handles the avatar.
-Introduce Rust only after a repeatable measurement demonstrates a CPU bottleneck
-that batching, caching or moving work off the UI thread does not resolve.
-
-Tests and previews use temporary state and fabricated dialogue. Existing private
-configuration, memories, diaries and user examples are not development fixtures.
-Use UTF-8 throughout. Maintain the established sandbox and file permissions.
+AIRI is a design reference for voice-session ownership, cancellation and the
+separation of audio playback from remote generation. Implement with Python/Qt;
+record the reviewed upstream revision. MAS inspires quiet literature and everyday
+interaction. Keep the shell compact. Consider Rust only for a measured CPU
+hotspot; current avoidable latency is recording/upload sequencing and buffering.
 
 ## Review log
 
-- 2026-10-04: Working tree clean at v0.14.2. Embedded Cubism driver exists, but
-  there is no checked-in model or Core and no end-to-end Monika model acceptance.
-  The renderer sends high-frequency mouth changes directly through WebChannel
-  and mistakes synthetic parameter IDs for real model capabilities. Product documentation
-  still advertises v0.14.1. Start with performance correctness, then model/setup.
-  Source inspection confirms that `beforeModelUpdate` already runs after motion,
-  expression and physics updates; retain that hook rather than changing its order.
-- v0.15.0 review: Native Wayland loaded the creator's genuine 36-parameter Monika
-  rig, drove its legacy mouth, and paused/resumed the renderer. Visual inspection
-  caught and corrected initial viewport fitting. The rig has no authored motion
-  or expression assets and uses legacy IDs for eyes, head and breath. v0.15.1
-  initially suggested legacy compatibility, but the user explicitly changed the
-  acceptance criterion: a newly built refined model, not an old rig. Stop the
-  legacy-model product integration and proceed with original art and rig tooling.
-  Keep test assets out of Git, releases and the final model's source layers.
+- 2026-10-05: User paused model creation and requested an independent upload.
+  Preserve neck18/face19 and prepared jacket art without further model edits.
+  STT records the whole clip before networking. Start with duplex streaming.
+- AIRI source revision reviewed: `edbbcf5384b5ed183979fa1ccadf1f1e15cb66b5`.
+  Review voice input ownership, output suppression and streaming session boundaries.
+- v0.16.0: Duplex recognition, draft-safe interim preview, microphone interruption
+  and opt-in playback-aware turn-taking pass deterministic and clean-copy checks.
+  Keep voice conversation half-duplex until echo cancellation has real-device
+  evidence. The next avoidable wait is full-sentence audio buffering, not Python
+  CPU work; continue with bounded PCM playback rather than Rust or model changes.

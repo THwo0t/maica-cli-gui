@@ -7,7 +7,6 @@ import json
 import platform
 import subprocess
 import time
-import uuid
 from typing import Any
 
 from tts import redact_secret
@@ -101,83 +100,12 @@ class DashScopeParaformerSTT:
             return ['en']
         return [language[:2]] if language else ['en']
 
-    def _record(self, seconds: int) -> tuple[bytes, str]:
-        try:
-            import numpy  # noqa: F401
-            import sounddevice as sd
-        except Exception:
-            return b'', (
-                'sounddevice + numpy are required to capture the microphone for Paraformer STT. '
-                'Install them in the GUI environment: pip install sounddevice numpy '
-                '(Linux also needs the PortAudio system library, e.g. libportaudio2).'
-            )
-        try:
-            frames = sd.rec(
-                int(seconds * self.SAMPLE_RATE),
-                samplerate=self.SAMPLE_RATE,
-                channels=1,
-                dtype='int16',
-            )
-            sd.wait()
-        except Exception as exc:
-            return b'', redact_secret(f'microphone capture failed: {exc}', self._api_key())
-        return bytes(frames.tobytes()), ''
-
     def listen(self) -> dict[str, Any]:
-        try:
-            import websocket
-        except Exception:
-            return {'ok': False, 'text': '', 'error': 'websocket-client is required for Bailian Paraformer STT.'}
+        return self.listen_stream()
 
-        api_key = self._api_key()
-        if not api_key:
-            return {'ok': False, 'text': '', 'error': 'stt_bailian_api_key (or tts_bailian_api_key) is empty.'}
-
-        seconds = max(2, min(30, int(self.config.get('stt_timeout', 8) or 8)))
-        audio, record_error = self._record(seconds)
-        if record_error:
-            return {'ok': False, 'text': '', 'error': record_error}
-        if not audio:
-            return {'ok': False, 'text': '', 'error': 'No audio captured.'}
-
-        endpoint = str(
-            self.config.get('stt_bailian_endpoint')
-            or self.config.get('tts_bailian_endpoint')
-            or 'wss://dashscope.aliyuncs.com/api-ws/v1/inference'
-        ).strip()
-        model = str(self.config.get('stt_bailian_model') or 'paraformer-realtime-v2').strip()
-        task_id = str(uuid.uuid4())
-        net_timeout = float(self.config.get('stt_bailian_timeout', 15) or 15)
-
-        try:
-            ws = websocket.create_connection(
-                endpoint,
-                header=[f'Authorization: Bearer {api_key}', 'User-Agent: maica-gui'],
-                timeout=net_timeout,
-            )
-        except Exception as exc:
-            return {'ok': False, 'text': '',
-                    'error': redact_secret(f'Paraformer connection failed: {exc}', api_key)}
-
-        try:
-            ws.send(json.dumps(self._run_task_payload(task_id, model), ensure_ascii=False))
-            if not self._wait_for(ws, 'task-started', net_timeout):
-                return {'ok': False, 'text': '', 'error': 'Paraformer task did not start.'}
-
-            chunk_bytes = int(self.SAMPLE_RATE * 2 * self.CHUNK_MS / 1000)  # int16 mono
-            for start in range(0, len(audio), chunk_bytes):
-                ws.send_binary(audio[start:start + chunk_bytes])
-            ws.send(json.dumps(self._finish_task_payload(task_id), ensure_ascii=False))
-
-            return self._collect_text(ws, net_timeout)
-        except Exception as exc:
-            return {'ok': False, 'text': '',
-                    'error': redact_secret(f'Paraformer recognition failed: {exc}', api_key)}
-        finally:
-            try:
-                ws.close()
-            except Exception:
-                pass
+    def listen_stream(self, on_update=None, stop_event=None, cancel_token=None):
+        from streaming_stt import ParaformerStream
+        return ParaformerStream(self).listen(on_update, stop_event, cancel_token)
 
     def _run_task_payload(self, task_id: str, model: str) -> dict[str, Any]:
         return {
@@ -224,34 +152,6 @@ class DashScopeParaformerSTT:
             if name == 'task-failed':
                 raise RuntimeError(self._frame_error(frame))
         return False
-
-    def _collect_text(self, ws: Any, timeout: float) -> dict[str, Any]:
-        ws.settimeout(timeout)
-        sentences: list[str] = []
-        last_partial = ''
-        deadline = time.monotonic() + timeout + 10
-        while time.monotonic() < deadline:
-            frame = ws.recv()
-            if isinstance(frame, bytes):
-                continue
-            name = self._event_name(frame)
-            if name == 'result-generated':
-                text, ended = self._extract_sentence(frame)
-                if text:
-                    last_partial = text
-                    if ended:
-                        sentences.append(text)
-                        last_partial = ''
-            elif name == 'task-finished':
-                break
-            elif name == 'task-failed':
-                return {'ok': False, 'text': '', 'error': redact_secret(self._frame_error(frame), self._api_key())}
-        if last_partial:
-            sentences.append(last_partial)
-        text = ' '.join(s.strip() for s in sentences if s.strip()).strip()
-        if not text:
-            return {'ok': False, 'text': '', 'error': 'No speech recognized.'}
-        return {'ok': True, 'text': text, 'error': ''}
 
     def _extract_sentence(self, frame: str) -> tuple[str, bool]:
         try:

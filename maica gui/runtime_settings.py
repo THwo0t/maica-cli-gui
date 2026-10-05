@@ -31,7 +31,12 @@ AVATAR_KEYS = {
     'live2d_transparent_background', 'live2d_expression_map_path',
     'live2d_mouth_attack_ms', 'live2d_mouth_release_ms',
 }
-STT_KEYS = {'language', 'stt_provider', 'stt_language', 'stt_timeout', 'stt_bailian_api_key'}
+STT_KEYS = {
+    'language', 'stt_provider', 'stt_language', 'stt_timeout', 'stt_bailian_api_key',
+    'stt_bailian_endpoint', 'stt_bailian_model', 'stt_bailian_timeout',
+    'tts_bailian_api_key', 'tts_bailian_endpoint', 'audio_input_device',
+    'stt_auto_finish', 'stt_silence_ms', 'stt_energy_threshold',
+}
 from presentation import APPEARANCE_DEFAULTS
 
 APPEARANCE_KEYS = set(APPEARANCE_DEFAULTS)

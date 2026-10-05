@@ -106,6 +106,13 @@ class CompanionShell(QWidget):
         self.image_composer = ImageComposer(self)
         self.image_composer.error.connect(self.notify)
         layout.addWidget(self.image_composer)
+        self.voice_status = QLabel('')
+        self.voice_status.setObjectName('notificationStatus')
+        self.voice_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.voice_status.setWordWrap(True)
+        self.voice_status.setMaximumHeight(42)
+        self.voice_status.hide()
+        layout.addWidget(self.voice_status)
         composer = QHBoxLayout()
         composer.setSpacing(8)
         self.input_box = QTextEdit()
@@ -137,6 +144,10 @@ class CompanionShell(QWidget):
         self.voice_action = voice_menu.addAction('Enable voice')
         self.voice_action.setCheckable(True)
         self.voice_action.triggered.connect(owner.toggle_tts)
+        self.conversation_action = voice_menu.addAction('Voice conversation')
+        self.conversation_action.setCheckable(True)
+        self.conversation_action.triggered.connect(owner.toggle_voice_conversation)
+        voice_menu.addAction('Cancel recording', owner.voice_input.cancel)
         voice_menu.addAction('Stop playback', owner.stop_tts)
         self.voice_button.setMenu(voice_menu)
         footer.addWidget(self.voice_button)
@@ -190,6 +201,15 @@ class CompanionShell(QWidget):
         self.panel_animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self.panel_animation.valueChanged.connect(self._panel_width)
         self.panel_animation.finished.connect(self._panel_done)
+
+    def set_voice_status(self, text):
+        self.voice_status.setText(text[-240:])
+        self.voice_status.setVisible(bool(text))
+
+    def set_voice_conversation(self, enabled):
+        self.conversation_action.setChecked(enabled)
+        self.voice_button.setToolTip('Voice conversation active — microphone resumes after playback.'
+                                     if enabled else 'Voice playback and microphone controls')
 
     def toggle_history(self):
         self.history_open = not self.history_open

@@ -197,6 +197,17 @@ class SettingsDialog(QDialog):
         self.stt_language.addItems(('en', 'zh'))
         self.stt_timeout = QSpinBox()
         self.stt_timeout.setRange(2, 30)
+        self.audio_input_device = QLineEdit()
+        self.audio_input_device.setPlaceholderText('System default; or an exact PortAudio device name')
+        self.stt_auto_finish = QCheckBox('Finish after a spoken phrase becomes quiet')
+        self.stt_silence_ms = QSpinBox()
+        self.stt_silence_ms.setRange(200, 6000)
+        self.stt_silence_ms.setSuffix(' ms')
+        self.stt_energy_threshold = QDoubleSpinBox()
+        self.stt_energy_threshold.setDecimals(3)
+        self.stt_energy_threshold.setRange(.001, .1)
+        self.stt_energy_threshold.setSingleStep(.002)
+        self.stt_energy_threshold.setToolTip('Microphone RMS threshold. Increase for a noisy room; lower for a quiet voice.')
         self.capability_summary = QLabel()
         self.capability_summary.setWordWrap(True)
         self.capability_summary.setObjectName('contextLabel')
@@ -349,6 +360,10 @@ class SettingsDialog(QDialog):
         voice_form.addRow('STT provider', self.stt_provider)
         voice_form.addRow('STT language', self.stt_language)
         voice_form.addRow('STT timeout', self.stt_timeout)
+        voice_form.addRow('Microphone', self.audio_input_device)
+        voice_form.addRow('Automatic phrase finish', self.stt_auto_finish)
+        voice_form.addRow('Silence duration', self.stt_silence_ms)
+        voice_form.addRow('Voice detection threshold', self.stt_energy_threshold)
 
         # --- Privacy status (read-only, no main-window clutter) ---
         privacy_form = add_tab('Privacy')
@@ -458,6 +473,10 @@ class SettingsDialog(QDialog):
         self._set_combo(self.stt_provider, str(config.get('stt_provider') or 'auto'))
         self._set_combo(self.stt_language, str(config.get('stt_language') or config.get('language') or 'en'))
         self.stt_timeout.setValue(int(config.get('stt_timeout', 8)))
+        self.audio_input_device.setText(str(config.get('audio_input_device') or ''))
+        self.stt_auto_finish.setChecked(bool(config.get('stt_auto_finish', True)))
+        self.stt_silence_ms.setValue(int(config.get('stt_silence_ms', 1000)))
+        self.stt_energy_threshold.setValue(float(config.get('stt_energy_threshold', .012)))
         self._render_privacy_status(config)
 
     def _test_avatar_connection(self) -> None:
@@ -678,6 +697,10 @@ class SettingsDialog(QDialog):
             'stt_provider': self.stt_provider.currentText(),
             'stt_language': self.stt_language.currentText(),
             'stt_timeout': self.stt_timeout.value(),
+            'audio_input_device': self.audio_input_device.text().strip(),
+            'stt_auto_finish': self.stt_auto_finish.isChecked(),
+            'stt_silence_ms': self.stt_silence_ms.value(),
+            'stt_energy_threshold': self.stt_energy_threshold.value(),
         }
         updates['llm_call_mode'] = self.llm_call_mode.currentText()
         updates['agent_api_base'] = self.agent_api_base.text().strip()

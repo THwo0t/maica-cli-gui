@@ -58,6 +58,8 @@ _UPDATABLE_FIELDS: dict[str, Any] = {
     'tts_enabled': bool, 'tts_provider': str, 'tts_bailian_model': str,
     'tts_bailian_voice': str, 'tts_bailian_format': str, 'tts_playback_backend': str,
     'tts_bailian_instruction': str, 'stt_provider': str, 'stt_language': str, 'stt_timeout': int,
+    'audio_input_device': str, 'stt_auto_finish': bool, 'stt_silence_ms': int,
+    'stt_energy_threshold': float,
     'speech_streaming_enabled': bool, 'speech_max_concurrency': int,
     'speech_queue_behavior': str, 'lip_sync_sensitivity': float, 'audio_output_device': str,
     'embedding_enabled': bool, 'memory_embedding_enabled': bool,

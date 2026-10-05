@@ -2,10 +2,12 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.15.0 - Responsive Live2D**. See
+Current preview: **v0.16.0 - Duplex voice input**. See
 [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
-[`RELEASE_NOTES_v0.15.0.md`](maica%20gui/RELEASE_NOTES_v0.15.0.md) for renderer changes
-and genuine Monika model acceptance. Previous image-message support is described in
+[`RELEASE_NOTES_v0.16.0.md`](maica%20gui/RELEASE_NOTES_v0.16.0.md) for streamed
+recognition, voice turn-taking and verification limits. Original Live2D authoring
+is paused and preserved in a separate unfinished checkpoint release; it is not
+enabled or bundled with this update. Previous image-message support is described in
 [`RELEASE_NOTES_v0.14.1.md`](maica%20gui/RELEASE_NOTES_v0.14.1.md) for explicit
 image uploads through the configured vision-capable chat API. See
 [`RELEASE_NOTES_v0.14.0.md`](maica%20gui/RELEASE_NOTES_v0.14.0.md) and
@@ -34,6 +36,8 @@ provided by the user and are never bundled with a Release.
 - Aliyun Bailian CosyVoice TTS provider.
 - Windows SAPI fallback TTS.
 - Windows Speech Recognition STT MVP.
+- Duplex Bailian Paraformer STT with interim text, phrase finishing and draft preservation.
+- Opt-in voice conversation with playback-aware listening and microphone interruption.
 - GUI Data Manager for profile, memories, facts, import preview, export/import, and safe debug snapshots.
 - GUI Settings for common non-secret options.
 - GUI Diagnostics export for safe troubleshooting reports.
