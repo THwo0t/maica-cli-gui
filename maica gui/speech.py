@@ -341,6 +341,10 @@ class SpeechController(QObject):
         self._owned_streams: dict[str, PCMBuffer] = {}
         self._closed = False
 
+    @property
+    def active_turn_id(self) -> str:
+        return self._session.turn_id if self._session else ''
+
     def configure(self, config: dict[str, Any]) -> None:
         next_workers = self._configured_workers(config)
         previous_device = str(self.config.get('audio_output_device') or '')

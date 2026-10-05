@@ -163,7 +163,7 @@ class CompanionShell(QWidget):
         self.conversation_action = voice_menu.addAction('Voice conversation')
         self.conversation_action.setCheckable(True)
         self.conversation_action.triggered.connect(owner.toggle_voice_conversation)
-        voice_menu.addAction('Cancel recording', owner.voice_input.cancel)
+        voice_menu.addAction('Cancel recording', owner.cancel_voice_input)
         voice_menu.addAction('Stop playback', owner.stop_tts)
         self.voice_button.setMenu(voice_menu)
         footer.addWidget(self.voice_button)

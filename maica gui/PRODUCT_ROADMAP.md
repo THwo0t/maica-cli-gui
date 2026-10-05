@@ -81,25 +81,36 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   check and 197 pinned resources. Readiness is durable and each startup phase is
   awaited independently. No runtime module or dependency was added. Wait for the
   committed snapshot and both Linux CI versions/Windows package gate before
-  publication; only then resume small voice status/product improvements.
+  publication. Committed-snapshot tests and GitHub run `37342070279` subsequently
+  passed all three jobs; the published preview's asset digest is verified. Resume
+  small voice status/product improvements, with native acceptance still separate.
+- v0.16.6: The existing status line now retains recognition phase with its bounded
+  hypothesis and separates synthesis from actual playback. Finish cannot regress
+  to Listening; explicit recording cancellation exits automatic turn-taking.
+  Thirty-one recognition checks, quiet-output identity, menu routing and the
+  complete clean-copy suite pass. The isolated launcher and 197 pinned resources
+  pass without native voice activity. Await the committed snapshot and CI before
+  publication. Continue compact interruption/product polish; no always-listening,
+  echo-cancellation, new model work or Rust without native performance evidence.
 
-## Next bounded increment: v0.16.5 - Reliable startup handoff
+## Current checkpoint: v0.16.6 - Clear voice handoffs
 
-The v0.16.4 commit `607bd9a`, rollback tag and audited source asset are pushed and
-published as a preview. Its GitHub Python 3.13 and Windows jobs passed, but the
-Python 3.14 window test timed out waiting for initial readiness/history. The test
-listens after construction while the worker can already emit its one-shot signal;
-fix the startup contract rather than ignore CI or repeat blind retries.
+The v0.16.5 startup repair is committed, pushed and published with green Python
+3.13/3.14 and Windows gates. The remaining small product issue is voice phase
+clarity: recognition hypotheses currently replace the phase label, and a late
+provider update can display Listening again after Finish.
 
-1. Start the backend on the next Qt event-loop cycle, after window construction
-   and signal wiring. Closing before that cycle must not open any database.
-2. Keep the frontend's last initialization result so late observers can query
-   readiness without depending on a missed signal. Ignore readiness after close.
-3. Make isolated startup verification wait for actual readiness/history and safe
-   shutdown, not an arbitrary two-second lifetime. Include useful failure state.
-4. Exercise early close and delayed observation, then repeat clean-copy, committed
-   and resource audits. Verify both Linux CI versions and Windows packaging before
-   publishing the repair checkpoint.
+1. Retain recognition phase and hypothesis in the owned input session. Finish is
+   idempotent; late Connecting/Listening events cannot reopen the phase. Final
+   transcripts can still arrive before completion.
+2. Reuse the existing voice status line for connection, listening, finalization,
+   generation, speech preparation, actual playback and opt-in listening resumption.
+   Do not infer playback from synthesis or display raw audio/provider payloads.
+3. Cancel recording exits opt-in conversation and stops its resume timer. Clear
+   stale voice state on interruption, replacement, failure and window close;
+   preserve the draft and existing half-duplex rules.
+4. Add deterministic consecutive-session and phase/event replays, then verify
+   clean and committed snapshots, resource hashes and CI before publication.
 
 No extra controls, dependency, provider call, memory migration or Live2D work.
 Native voice/device acceptance remains a separate explicit user-session check.

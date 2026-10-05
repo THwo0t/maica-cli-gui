@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication, QPushButton, QTextEdit
 from runtime_events import CancellationToken
 from stt import DashScopeParaformerSTT, WindowsSpeechSTT
 from streaming_stt import ParaformerStream, RecognitionTranscript, pcm_level
-from voice_input import VoiceInputController
+from voice_input import InputSession, VoiceInputController
 from runtime_settings import RuntimeSettingsController
 
 APP = QApplication.instance() or QApplication([])
@@ -149,6 +149,44 @@ class RecognitionTests(unittest.TestCase):
 
 
 class OwnershipTests(unittest.TestCase):
+    def test_finish_retains_phase_and_accepts_final_transcript(self):
+        controller = VoiceInputController()
+        controller.session = InputSession(1)
+        events = []
+        controller.event.connect(events.append)
+        controller._receive(1, {'kind': 'listening'})
+        controller._receive(1, {'kind': 'transcript', 'text': '你好'})
+        controller.finish()
+        controller.finish()
+        controller._receive(1, {'kind': 'listening'})
+        controller._receive(1, {'kind': 'connecting'})
+        controller._receive(1, {'kind': 'transcript', 'text': '你好。'})
+        self.assertEqual(controller.phase, 'finalizing')
+        self.assertEqual(controller.transcript, '你好。')
+        self.assertTrue(controller.session.stop.is_set())
+        self.assertEqual([e['kind'] for e in events],
+                         ['listening', 'transcript', 'finalizing', 'transcript'])
+        controller._complete(1, {'ok': True, 'text': '你好。'})
+        self.assertEqual(controller.phase, 'idle')
+        self.assertEqual(controller.transcript, '')
+        controller.close()
+
+    def test_phase_and_hypothesis_belong_to_owned_session(self):
+        controller = VoiceInputController()
+        controller.session = InputSession(1)
+        controller._receive(1, {'kind': 'listening'})
+        controller._receive(1, {'kind': 'connecting'})
+        self.assertEqual(controller.phase, 'listening')
+        controller.cancel()
+        controller.session = InputSession(2)
+        controller._receive(1, {'kind': 'transcript', 'text': 'Late old text'})
+        controller._receive(1, {'kind': 'finalizing'})
+        self.assertEqual(controller.phase, 'connecting')
+        self.assertEqual(controller.transcript, '')
+        controller.close()
+        controller._receive(2, {'kind': 'transcript', 'text': 'Late shutdown text'})
+        self.assertEqual(controller.transcript, '')
+
     def test_late_result_cannot_overwrite_next_session(self):
         gate = threading.Event()
         started = threading.Event()
@@ -192,15 +230,19 @@ class OwnershipTests(unittest.TestCase):
         target = SimpleNamespace(voice_conversation=True, _voice_turn='turn',
             _voice_result_ready=False, _voice_audio_done=False, _voice_pending_text='',
             _voice_draft='', _shutdown_started=False, voice_resume_timer=QTimer(),
+            _voice_output_turn='', _voice_output_phase='',
             root_widget=Mock(), presentation=Mock(), avatar_controller=Mock(),
-            voice_input=Mock(), dialogue=Mock(), tts_enabled=True,
+            voice_input=SimpleNamespace(busy=False, phase='idle', transcript='', cancel=Mock()),
+            dialogue=Mock(), speech=Mock(), tts_enabled=True, tts_button=Mock(),
             chat_requested=Mock(), image_chat_requested=Mock(), spire_requested=Mock(),
             listen_button=QPushButton(), input_box=QTextEdit(),
             image_composer=SimpleNamespace(images=[], loading=False),
             last_tts_error='', add_system_message=Mock(), send_chat=Mock(), _stop_avatar_speaking=Mock())
         target.voice_resume_timer.setSingleShot(True)
         for name in ('_maybe_resume_voice', '_end_voice_conversation', '_send_voice_pending',
-                     '_handle_stt_finished', '_handle_speech_event', '_request_turn'):
+                     '_handle_stt_finished', '_handle_speech_event', '_request_turn',
+                     '_handle_voice_input_event', '_refresh_voice_status',
+                     'cancel_voice_input', 'stop_tts', '_apply_speech_settings'):
             setattr(target, name, getattr(MainWindow, name).__get__(target))
         return target
 
@@ -279,6 +321,115 @@ class OwnershipTests(unittest.TestCase):
         h._handle_speech_event({'kind': 'speech.failed', 'payload': {'turn_id': 'turn', 'error': 'Unavailable'}})
         self.assertFalse(h.voice_conversation)
         self.assertFalse(h.voice_resume_timer.isActive())
+
+    def test_recognition_status_keeps_phase_and_bounded_hypothesis(self):
+        h = self.harness()
+        h.voice_input.busy = True
+        h.voice_input.transcript = '中文测试。' * 80
+        for phase, prefix, button, enabled in (
+            ('connecting', 'Connecting voice input', 'Finish', True),
+            ('listening', 'Listening...', 'Finish', True),
+            ('finalizing', 'Finishing recognition', 'Finishing...', False),
+        ):
+            with self.subTest(phase=phase):
+                h.voice_input.phase = phase
+                h._handle_voice_input_event({'kind': 'transcript', 'text': 'Not the owned text'})
+                text = h.root_widget.set_voice_status.call_args.args[0]
+                self.assertTrue(text.startswith(prefix), text)
+                self.assertIn('中文测试', text)
+                self.assertLess(len(text), 240)
+                self.assertNotIn('Not the owned text', text)
+                self.assertEqual(h.listen_button.text(), button)
+                self.assertEqual(h.listen_button.isEnabled(), enabled)
+
+    def test_voice_status_distinguishes_synthesis_from_real_playback(self):
+        h = self.harness()
+        h.voice_conversation = False
+        h.input_box.setEnabled(False)
+        h.tts_enabled = False
+        h._refresh_voice_status()
+        self.assertEqual(h.root_widget.set_voice_status.call_args.args[0], '')
+        h.tts_enabled = True
+        h._refresh_voice_status()
+        self.assertIn('Thinking', h.root_widget.set_voice_status.call_args.args[0])
+        h._handle_speech_event({'kind': 'speech.started', 'payload': {'turn_id': 'one'}})
+        self.assertNotIn('Speaking', h.root_widget.set_voice_status.call_args.args[0])
+        h.input_box.setEnabled(True)
+        h._refresh_voice_status()
+        self.assertIn('Preparing voice', h.root_widget.set_voice_status.call_args.args[0])
+        h._handle_speech_event({'kind': 'audio.started', 'payload': {'turn_id': 'one'}})
+        self.assertIn('Speaking', h.root_widget.set_voice_status.call_args.args[0])
+        h._handle_speech_event({'kind': 'audio.finished', 'payload': {'turn_id': 'old'}})
+        self.assertIn('Speaking', h.root_widget.set_voice_status.call_args.args[0])
+        h._handle_speech_event({'kind': 'audio.finished', 'payload': {'turn_id': 'one'}})
+        self.assertIn('Preparing voice', h.root_widget.set_voice_status.call_args.args[0])
+        h._handle_speech_event({'kind': 'speech.finished', 'payload': {'turn_id': 'one'}})
+        self.assertEqual(h.root_widget.set_voice_status.call_args.args[0], '')
+        h._handle_speech_event({'kind': 'audio.started', 'payload': {'turn_id': 'one'}})
+        self.assertEqual(h.root_widget.set_voice_status.call_args.args[0], '')
+
+    def test_recording_status_wins_over_interrupted_output(self):
+        h = self.harness()
+        h._voice_output_turn, h._voice_output_phase = 'turn', 'playing'
+        h.voice_input.busy, h.voice_input.phase = True, 'listening'
+        h._refresh_voice_status()
+        self.assertIn('Listening', h.root_widget.set_voice_status.call_args.args[0])
+
+    def test_cancel_recording_ends_turn_taking_and_preserves_draft(self):
+        h = self.harness()
+        h.input_box.setPlainText('Keep this draft / 保留草稿')
+        h._voice_pending_text = 'Do not send'
+        h.voice_resume_timer.start(1000)
+        h.cancel_voice_input()
+        self.assertFalse(h.voice_conversation)
+        self.assertFalse(h.voice_resume_timer.isActive())
+        self.assertEqual(h._voice_pending_text, '')
+        self.assertEqual(h.root_widget.set_voice_status.call_args.args[0], '')
+        self.assertEqual(h.input_box.toPlainText(), 'Keep this draft / 保留草稿')
+        h.voice_input.cancel.assert_called_once()
+        h.send_chat.assert_not_called()
+
+    def test_stop_playback_clears_status_before_late_audio(self):
+        h = self.harness()
+        h.voice_conversation = False
+        h._voice_output_turn, h._voice_output_phase = 'one', 'playing'
+        h.stop_tts()
+        h.speech.cancel.assert_called_once_with('stopped by user')
+        h._handle_speech_event({'kind': 'audio.started', 'payload': {'turn_id': 'one'}})
+        self.assertEqual(h.root_widget.set_voice_status.call_args.args[0], '')
+
+    def test_apply_clears_quiet_cancellation_but_preserves_active_output(self):
+        h = self.harness()
+        h.voice_conversation = False
+        h._voice_output_turn, h._voice_output_phase = 'one', 'playing'
+        h.speech.active_turn_id = 'one'
+        h._apply_speech_settings({'tts_enabled': True})
+        self.assertIn('Speaking', h.root_widget.set_voice_status.call_args.args[0])
+        h.speech.active_turn_id = ''
+        h._apply_speech_settings({'tts_enabled': True, 'audio_output_device': 'Synthetic speaker'})
+        self.assertEqual(h.root_widget.set_voice_status.call_args.args[0], '')
+        self.assertEqual(h._voice_output_turn, '')
+
+    def test_resume_status_requires_owned_playback_and_never_starts_capture(self):
+        h = self.harness()
+        h._voice_result_ready = True
+        h._handle_speech_event({'kind': 'speech.finished', 'payload': {'turn_id': 'old'}})
+        self.assertFalse(h.voice_resume_timer.isActive())
+        h._handle_speech_event({'kind': 'speech.finished', 'payload': {'turn_id': 'turn'}})
+        self.assertTrue(h.voice_resume_timer.isActive())
+        self.assertIn('resumes shortly', h.root_widget.set_voice_status.call_args.args[0])
+        h.voice_resume_timer.stop()
+
+    def test_shutdown_ignores_recognition_and_playback_updates(self):
+        h = self.harness()
+        h._shutdown_started = True
+        h.input_box.setPlainText('Keep it')
+        h._handle_voice_input_event({'kind': 'listening'})
+        h._handle_stt_finished({'ok': True, 'text': 'Do not append'})
+        h._handle_speech_event({'kind': 'speech.started', 'payload': {'turn_id': 'turn'}})
+        h.root_widget.set_voice_status.assert_not_called()
+        self.assertEqual(h.input_box.toPlainText(), 'Keep it')
+        self.assertEqual(h._voice_output_turn, '')
 
 
 class FakeProcess:

@@ -1,4 +1,19 @@
-# MAICA GUI v0.16.5
+# MAICA GUI v0.16.6
+
+## Clear voice handoffs
+
+The existing line above the composer shows Connecting, Listening, Finishing,
+Thinking, Preparing voice, actual Speaking and opt-in listening resumption. Interim
+recognition stays beside its phase rather than replacing it. Finish is idempotent;
+late provider updates cannot turn Finishing back into Listening. The button stays
+disabled until recognition completes, and cancellation remains available in Voice.
+
+**Voice > Cancel recording** also exits voice conversation and stops pending
+automatic resumption. It preserves your typed draft. Stopping/replacing playback,
+changing the output device, failure and shutdown clear obsolete speech status.
+There are no new controls, dependencies or automatic microphone sessions. These
+changes are covered by synthetic phase replays, not new cloud/device acceptance.
+See `RELEASE_NOTES_v0.16.6.md` for validation and rollback.
 
 ## Startup handoff
 

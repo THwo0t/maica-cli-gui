@@ -28,7 +28,7 @@ APP = QApplication.instance() or QApplication([])
 class Owner(QMainWindow):
     def __init__(self):
         super().__init__()
-        for name in ('listen_once', 'send_or_cancel', 'send_spire', 'toggle_tts', 'stop_tts', 'toggle_voice_conversation',
+        for name in ('listen_once', 'cancel_voice_input', 'send_or_cancel', 'send_spire', 'toggle_tts', 'stop_tts', 'toggle_voice_conversation',
                      'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
                      'toggle_pet', 'toggle_debug_panel', 'open_pressed_page', 'open_connection_setup'):
             setattr(self, name, Mock())
@@ -182,6 +182,12 @@ class LayoutTests(unittest.TestCase):
         self.window.close()
         self.window.deleteLater()
         APP.processEvents()
+
+    def test_cancel_recording_menu_uses_turn_taking_stop(self):
+        actions = self.window.shell.voice_button.menu().actions()
+        next(action for action in actions if action.text() == 'Cancel recording').trigger()
+        self.window.cancel_voice_input.assert_called_once()
+        self.window.voice_input.cancel.assert_not_called()
 
     def test_layout_preserves_single_input_history_draft_and_scroll(self):
         shell = self.window.shell

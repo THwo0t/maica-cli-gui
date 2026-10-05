@@ -149,6 +149,16 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(self.controller._session.config['language'], 'en')
         self.assertEqual(SpeechController._configured_workers({'speech_max_concurrency': 10}), 2)
 
+    def test_active_turn_identity_tracks_quiet_output_reset(self):
+        self.assertEqual(self.controller.active_turn_id, '')
+        self.controller.begin('one')
+        self.assertEqual(self.controller.active_turn_id, 'one')
+        self.controller.configure({'audio_output_device': 'Synthetic output'})
+        self.assertEqual(self.controller.active_turn_id, '')
+        self.controller.begin('two')
+        self.controller.close()
+        self.assertEqual(self.controller.active_turn_id, '')
+
 
 class TextTests(unittest.TestCase):
     def test_decimals_abbreviations_ellipsis_and_chinese(self):

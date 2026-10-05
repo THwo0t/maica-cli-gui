@@ -23,6 +23,8 @@ def available_microphones():
 @dataclass
 class InputSession:
     generation: int
+    phase: str = 'connecting'
+    transcript: str = ''
     token: CancellationToken = field(default_factory=CancellationToken)
     stop: threading.Event = field(default_factory=threading.Event)
     timings: TimingSession = field(default_factory=lambda: TimingSession('recognition'))
@@ -48,6 +50,14 @@ class VoiceInputController(QObject):
     @property
     def busy(self):
         return self.session is not None
+
+    @property
+    def phase(self):
+        return self.session.phase if self.session else 'idle'
+
+    @property
+    def transcript(self):
+        return self.session.transcript if self.session else ''
 
     def configure(self, config):
         if dict(config) != self.config:
@@ -85,7 +95,8 @@ class VoiceInputController(QObject):
         return True
 
     def finish(self):
-        if self.session is not None:
+        if self.session is not None and self.session.phase != 'finalizing':
+            self.session.phase = 'finalizing'
             self.session.timings.mark('finalizing')
             self.session.stop.set()
             self.event.emit({'kind': 'finalizing'})
@@ -105,8 +116,19 @@ class VoiceInputController(QObject):
 
     def _receive(self, generation, event):
         if self.session and generation == self.session.generation and not self.closed:
-            if event.get('kind') != 'transcript' or event.get('text'):
-                self.session.timings.mark(event.get('kind'))
+            kind = event.get('kind')
+            if kind in {'connecting', 'listening'}:
+                if self.session.phase == 'finalizing':
+                    return
+                if kind == 'connecting' and self.session.phase == 'listening':
+                    return
+                self.session.phase = kind
+            elif kind == 'finalizing':
+                self.session.phase = kind
+            elif kind == 'transcript':
+                self.session.transcript = str(event.get('text') or '')
+            if kind != 'transcript' or event.get('text'):
+                self.session.timings.mark(kind)
             self.event.emit(event)
 
     def _complete(self, generation, result):

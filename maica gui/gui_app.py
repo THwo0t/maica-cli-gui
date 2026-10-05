@@ -275,6 +275,8 @@ class MainWindow(QMainWindow):
         self._voice_audio_done = False
         self._voice_pending_text = ''
         self._voice_draft = ''
+        self._voice_output_turn = ''
+        self._voice_output_phase = ''
         self.voice_resume_timer = QTimer(self)
         self.voice_resume_timer.setSingleShot(True)
         self.voice_resume_timer.setInterval(350)
@@ -428,6 +430,8 @@ class MainWindow(QMainWindow):
                 event.accept()
             return
         self._shutdown_started = True
+        self._voice_output_turn = self._voice_output_phase = ''
+        self._refresh_voice_status()
         self.image_composer.shutdown()
         if self.pet_link_server:
             self.pet_link_server.close()
@@ -519,9 +523,22 @@ class MainWindow(QMainWindow):
             self._stop_avatar_speaking()
 
     def _handle_speech_event(self, event: dict[str, Any]) -> None:
+        if self._shutdown_started:
+            return
         self.presentation.speech(event)
         kind = str(event.get('kind') or '')
         payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
+        output_turn = str(payload.get('turn_id') or '')
+        if kind == 'speech.started' and output_turn:
+            self._voice_output_turn = output_turn
+            self._voice_output_phase = 'preparing'
+        elif output_turn and output_turn == self._voice_output_turn:
+            if kind == 'audio.started':
+                self._voice_output_phase = 'playing'
+            elif kind == 'audio.finished':
+                self._voice_output_phase = 'preparing'
+            elif kind in {'speech.finished', 'speech.failed', 'speech.cancelled'}:
+                self._voice_output_turn = self._voice_output_phase = ''
         if kind == 'audio.started':
             if self.avatar_controller is not None:
                 self.avatar_controller.set_speaking(True)
@@ -545,6 +562,8 @@ class MainWindow(QMainWindow):
                 self._maybe_resume_voice()
             elif kind in {'speech.failed', 'speech.cancelled'}:
                 self._end_voice_conversation()
+        if kind != 'audio.amplitude':
+            self._refresh_voice_status()
 
     def _finish_streaming_message(self, emotion: str, response_time: Any = '', final_text: str | None = None) -> None:
         if self._stream_bubble is not None:
@@ -574,6 +593,7 @@ class MainWindow(QMainWindow):
             self.typing_timer.start()
         else:
             self.typing_timer.stop()
+        self._refresh_voice_status()
 
     def _tick_typing(self) -> None:
         self.typing_phase = (self.typing_phase + 1) % 4
@@ -652,12 +672,16 @@ class MainWindow(QMainWindow):
 
     def _apply_speech_settings(self, config: dict[str, Any]) -> None:
         self.speech.configure(config)
+        if not self.speech.active_turn_id:
+            self._voice_output_turn = self._voice_output_phase = ''
         self.tts_enabled = bool(config.get('tts_enabled', False))
         self.root_widget.set_voice(self.tts_enabled)
         self.tts_button.setText('TTS: on' if self.tts_enabled else 'TTS: off')
         if not self.tts_enabled:
+            self._voice_output_turn = self._voice_output_phase = ''
             self.speech.cancel('TTS disabled by settings', quiet=True)
             self._stop_avatar_speaking()
+        self._refresh_voice_status()
 
     def _apply_avatar_settings(self, config: dict[str, Any], force: bool = False) -> None:
         if self.avatar_controller is None:
@@ -795,14 +819,18 @@ class MainWindow(QMainWindow):
         self.root_widget.set_voice(self.tts_enabled)
         self.tts_button.setText('TTS: on' if self.tts_enabled else 'TTS: off')
         if not self.tts_enabled:
+            self._voice_output_turn = self._voice_output_phase = ''
             self.speech.cancel('TTS disabled')
             self._stop_avatar_speaking()
+        self._refresh_voice_status()
         self.add_system_message('TTS enabled.' if self.tts_enabled else 'TTS disabled.')
 
     def stop_tts(self) -> None:
+        self._voice_output_turn = self._voice_output_phase = ''
         self.speech.cancel('stopped by user')
         self.presentation.stop_audio()
         self._stop_avatar_speaking()
+        self._refresh_voice_status()
 
     def listen_once(self) -> None:
         if self.voice_input.busy:
@@ -820,15 +848,43 @@ class MainWindow(QMainWindow):
         self.voice_input.start()
 
     def _handle_voice_input_event(self, event: dict) -> None:
+        if self._shutdown_started:
+            return
         kind = event.get('kind')
         if kind == 'level':
             return
-        self.listen_button.setText('Finish' if self.voice_input.busy else 'Listen')
-        messages = {'connecting': 'Connecting microphone recognition...',
-                    'listening': 'Listening — speak, or press Finish.',
-                    'finalizing': 'Finishing recognition...'}
-        text = str(event.get('text') or '') if kind == 'transcript' else messages.get(kind, '')
+        self._refresh_voice_status()
+
+    def _refresh_voice_status(self) -> None:
+        """Project owned phases into one compact line, without starting voice work."""
+        finalizing = self.voice_input.busy and self.voice_input.phase == 'finalizing'
+        self.listen_button.setText('Finishing...' if finalizing else 'Finish' if self.voice_input.busy else 'Listen')
+        self.listen_button.setEnabled(not finalizing and not self._shutdown_started)
+        text = ''
+        if not self._shutdown_started:
+            if self.voice_input.busy:
+                text = {
+                    'connecting': 'Connecting voice input...',
+                    'listening': 'Listening... Press Finish when ready.',
+                    'finalizing': 'Finishing recognition...',
+                }.get(self.voice_input.phase, '')
+                transcript = self.voice_input.transcript
+                if transcript:
+                    text += '  ' + transcript[-160:]
+            elif self._voice_output_phase == 'playing':
+                text = 'Speaking... Press Listen to interrupt.'
+            elif not self.input_box.isEnabled() and (self.tts_enabled or self.voice_conversation):
+                text = 'Thinking... Voice input is paused.'
+            elif self._voice_output_phase == 'preparing':
+                text = 'Preparing voice... Voice input is paused.'
+            elif self.voice_conversation and self.voice_resume_timer.isActive():
+                text = 'Listening resumes shortly...'
         self.root_widget.set_voice_status(text)
+
+    def cancel_voice_input(self) -> None:
+        self._end_voice_conversation()
+        self.voice_input.cancel()
+        self._refresh_voice_status()
 
     def toggle_voice_conversation(self) -> None:
         if self.voice_conversation:
@@ -851,11 +907,13 @@ class MainWindow(QMainWindow):
         self._voice_pending_text = ''
         self.voice_resume_timer.stop()
         self.root_widget.set_voice_conversation(False)
+        self._refresh_voice_status()
 
     def _maybe_resume_voice(self) -> None:
         if (self.voice_conversation and self._voice_result_ready and self._voice_audio_done
                 and not self._shutdown_started):
             self.voice_resume_timer.start()
+            self._refresh_voice_status()
 
     def _resume_voice_input(self) -> None:
         if not self.voice_conversation or self._shutdown_started:
@@ -880,9 +938,9 @@ class MainWindow(QMainWindow):
         self.send_chat()
 
     def _handle_stt_finished(self, result: dict[str, Any]) -> None:
-        self.listen_button.setEnabled(True)
-        self.listen_button.setText('Listen')
-        self.root_widget.set_voice_status('')
+        if self._shutdown_started:
+            return
+        self._refresh_voice_status()
         if result.get('ok'):
             text = str(result.get('text') or '').strip()
             current = self.input_box.toPlainText().strip()
