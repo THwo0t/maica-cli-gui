@@ -243,6 +243,25 @@ pixel differences alone. Bangs obscure much of the brows, so visible expression
 readability and independent shape/angle forms remain unfinished. Source, raw
 export, derived runtime and evidence are local checkpoints, not a finished rig.
 
+## Curved mouth control checkpoint
+
+The newer `mouthform12` replaces only the four-vertex closed-mouth quad with
+the official heavy-deformation 28-vertex mesh. A mouth-only `Warp5` contains
+the closed line and cavity, with three independent `ParamMouthForm` keyforms.
+The shared parent changes actual curvature rather than translating a rigid
+picture. All other nineteen default meshes preserve geometry within `5.3e-8`;
+all twenty preserve opacity/order, and the atlas bytes are unchanged.
+Eighty-one continuous form/opening poses preserve unrelated geometry and the
+existing visibility curves. The curved-mouth check makes 2,916 triangle
+orientation comparisons with no flip/collapse and verifies monotonic cavity
+height. Another 78,732 brow/head/eye/mouth-form combinations pass finite
+geometry and mouth-visibility checks. The prior eye and brow checks still pass.
+Seven settled actual Qt poses include evaluated mouth values. Five synthetic
+amplitudes change the rendered mouth, and stopping returns to an identical
+rest image. These do not validate real TTS, a finished lip design or completed
+expressions. Local evidence includes the remeshing exception explicitly, rather
+than falsely claiming every default vertex is unchanged.
+
 ## Publication boundary
 
 These original generated source images may be backed up with project source.

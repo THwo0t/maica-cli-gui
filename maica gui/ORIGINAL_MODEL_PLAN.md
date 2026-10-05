@@ -3,12 +3,14 @@
 Updated: 2026-10-05. This is a new asset production effort, not a conversion of
 the creator rig previously used to test the renderer.
 
-Latest accepted control checkpoint: `brows11`, thirteen compiled bindings.
-Independent brow translation preserves the complete neutral mesh geometry and
-passes compiled isolation/combination checks plus seven settled actual Qt
-captures with parameter snapshots. The bangs still obscure much of the brows;
-this verifies control, not readable finished expressions. Next: mouth form,
-brow shape, expression/motion authoring and the remaining artwork/framing fixes.
+Latest accepted control checkpoint: `mouthform12`, fourteen compiled bindings.
+A dense 28-vertex closed-mouth mesh and its shared mouth-only warp now support
+independent curved mouth form and opening. Compiled curves, triangle orientation,
+unrelated-mesh invariants and seven settled actual Qt captures pass; synthetic
+amplitude/stop regression also passes. The bangs still obscure much of the brows
+and eye proportions need refinement. Next: facial artwork/framing, brow shape
+and expression/motion authoring. These are control checkpoints, not a finished
+model or real-audio acceptance.
 
 ## Visual baseline
 
