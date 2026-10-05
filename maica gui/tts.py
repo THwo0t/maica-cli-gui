@@ -371,9 +371,8 @@ class SubprocessAudioPlayer:
 class BailianCosyVoiceTTS:
     """Aliyun Bailian CosyVoice WebSocket TTS provider.
 
-    The provider synthesizes into a local audio file, then plays it in a child
-    PowerShell process. Keeping both network synthesis and playback out of the
-    Qt main thread prevents the GUI from freezing while Monika speaks.
+    GUI synthesis supports incoming PCM chunks or a complete compatibility file.
+    Legacy speak() retains cross-platform subprocess playback.
     """
 
     def __init__(self, config: dict[str, Any]) -> None:
@@ -437,9 +436,24 @@ class BailianCosyVoiceTTS:
         self.audio_player.stop()
         if ws is not None:
             try:
-                ws.close()
+                ws.shutdown()
             except Exception:
                 pass
+
+    def synthesize_stream(self, text, on_audio, cancel_token):
+        clean = self._clean_text(text)
+        if not clean:
+            raise RuntimeError('TTS text is empty after metadata cleanup')
+        with self.lock:
+            self.generation += 1
+            generation = self.generation
+        cancel_token.add_cancel_callback(self.stop)
+        try:
+            cancel_token.check()
+            self._synthesize_to_audio(clean, generation, forced_format='pcm', on_audio=on_audio)
+            cancel_token.check()
+        finally:
+            cancel_token.remove_cancel_callback(self.stop)
 
     def _speak_blocking(self, text: str, generation: int) -> None:
         try:
@@ -459,6 +473,7 @@ class BailianCosyVoiceTTS:
         text: str,
         generation: int,
         forced_format: str | None = None,
+        on_audio=None,
     ) -> Path | None:
         try:
             import websocket
@@ -492,6 +507,7 @@ class BailianCosyVoiceTTS:
             self.websocket = ws
 
         audio_chunks: list[bytes] = []
+        received = 0
         try:
             audio_format = self._audio_format(forced_format)
             ws.send(json.dumps(self._run_task_payload(task_id, model, voice, audio_format), ensure_ascii=False))
@@ -499,10 +515,20 @@ class BailianCosyVoiceTTS:
             finished = False
             while self._is_current(generation) and not finished:
                 frame = ws.recv()
+                if not frame:
+                    raise RuntimeError('Speech connection ended before task completion')
                 if isinstance(frame, bytes):
-                    audio_chunks.append(frame)
+                    if not started:
+                        raise RuntimeError('Speech audio arrived before task start')
+                    received += len(frame)
+                    if on_audio is not None:
+                        on_audio(frame)
+                    else:
+                        audio_chunks.append(frame)
                     continue
-
+                message = json.loads(frame)
+                if (message.get('header') or {}).get('task_id') not in (None, '', task_id):
+                    continue
                 event = self._event_name(frame)
                 if event == 'task-started' and not started:
                     started = True
@@ -513,7 +539,11 @@ class BailianCosyVoiceTTS:
                 elif event == 'task-failed':
                     raise RuntimeError(self._event_error(frame))
 
-            if not audio_chunks or not self._is_current(generation):
+            if not self._is_current(generation):
+                return None
+            if not started or not finished or not received:
+                raise RuntimeError('Bailian CosyVoice returned incomplete audio')
+            if on_audio is not None:
                 return None
 
             TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -541,6 +571,8 @@ class BailianCosyVoiceTTS:
             'pitch': float(self.config.get('tts_bailian_pitch', 1.0) or 1.0),
             'enable_ssml': False,
         }
+        if model != 'cosyvoice-v1':
+            parameters['language_hints'] = ['zh' if str(self.config.get('language', 'en')).startswith('zh') else 'en']
         if instruction:
             parameters['instruction'] = instruction[:100]
         return {
@@ -587,7 +619,7 @@ class BailianCosyVoiceTTS:
     def _audio_format(self, forced_format: str | None = None) -> str:
         raw_format = forced_format or str(self.config.get('tts_bailian_format') or 'mp3')
         audio_format = raw_format.strip().lower()
-        if audio_format not in {'mp3', 'wav'}:
+        if audio_format not in ({'pcm', 'mp3', 'wav'} if forced_format else {'mp3', 'wav'}):
             audio_format = 'mp3'
         return audio_format
 

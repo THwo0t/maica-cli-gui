@@ -8,6 +8,7 @@ import concurrent.futures
 import math
 import sys
 import threading
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -30,6 +31,7 @@ if str(CLI_DIR) not in sys.path:
 from language_runtime import conforms_to_language  # noqa: E402
 from runtime_events import CancellationToken, TurnCancelled  # noqa: E402
 from tts import clean_tts_text, compact_tts_error, create_tts  # noqa: E402
+from pcm_audio import PCMBuffer, QtPCMPlayer
 
 
 def available_audio_output_names() -> list[str]:
@@ -45,6 +47,8 @@ class AudioArtifact:
     path: Path
     text: str
     sequence: int
+    pcm: PCMBuffer | None = None
+    sample_rate: int = 22050
 
 
 from speech_text import SentenceSegmenter, StreamingSpeechFilter
@@ -75,6 +79,7 @@ class QtAudioPlayer(QObject):
         self._started = False
         self._smooth_level = 0.0
         self._generation = 0
+        self._pcm_player = None
 
     def configure(self, sensitivity: float, output_device: str = '') -> None:
         self.sensitivity = max(0.1, float(sensitivity or 1.0))
@@ -83,6 +88,35 @@ class QtAudioPlayer(QObject):
             self.output_device = selected
             self.stop()
             self._release_backend()
+        if self._pcm_player is not None:
+            self._pcm_player.configure(self.sensitivity, selected)
+
+    def play_stream(self, artifact):
+        self.stop()
+        if self._pcm_player is None:
+            self._pcm_player = QtPCMPlayer(self)
+            self._pcm_player.started.connect(self.started.emit)
+            self._pcm_player.amplitude_for.connect(self._on_pcm_amplitude)
+            self._pcm_player.finished.connect(self._on_pcm_finished)
+            self._pcm_player.failed.connect(self._on_pcm_failed)
+        self.current_path = str(artifact.path)
+        self._pcm_player.configure(self.sensitivity, self.output_device)
+        self._pcm_player.play(self.current_path, artifact.pcm, artifact.sample_rate)
+
+    def _on_pcm_amplitude(self, path, value):
+        if path == self.current_path:
+            self.amplitude.emit(value)
+            self.amplitude_for.emit(path, value)
+
+    def _on_pcm_finished(self, path):
+        if path == self.current_path:
+            self.current_path = ''
+            self.finished.emit(path)
+
+    def _on_pcm_failed(self, path, error):
+        if path == self.current_path:
+            self.current_path = ''
+            self.failed.emit(path, compact_tts_error(error))
 
     def play(self, path: str | Path) -> None:
         self.stop(emit_finished=False)
@@ -101,6 +135,8 @@ class QtAudioPlayer(QObject):
         path = self.current_path
         self._generation += 1
         self.current_path = ''
+        if self._pcm_player is not None:
+            self._pcm_player.stop()
         if self.player is not None:
             self.player.stop()
         self._release_backend()
@@ -249,6 +285,7 @@ class SpeechSession:
     filter: StreamingSpeechFilter = field(default_factory=StreamingSpeechFilter)
     config: dict = field(default_factory=dict)
     active: AudioArtifact | None = None
+    stream_sequences: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -263,6 +300,8 @@ class DeferredSpeech:
 class SpeechController(QObject):
     event = Signal(dict)
     _synthesis_done = Signal(int, int, str, str, str)
+    _pcm_ready = Signal(int, object)
+    _pcm_done = Signal(int, int, str, str)
 
     def __init__(
         self,
@@ -287,6 +326,8 @@ class SpeechController(QObject):
         self.player.finished.connect(self._on_audio_finished)
         self.player.failed.connect(self._on_audio_failed)
         self._synthesis_done.connect(self._on_synthesis_done, Qt.ConnectionType.QueuedConnection)
+        self._pcm_ready.connect(self._on_pcm_ready, Qt.ConnectionType.QueuedConnection)
+        self._pcm_done.connect(self._on_pcm_done, Qt.ConnectionType.QueuedConnection)
         self._max_workers = self._configured_workers(self.config)
         self._executor = self._new_executor(self._max_workers)
         self._generation = 0
@@ -294,6 +335,7 @@ class SpeechController(QObject):
         self._deferred: dict[str, DeferredSpeech] = {}
         self._lock = threading.Lock()
         self._owned_paths: set[str] = set()
+        self._owned_streams: dict[str, PCMBuffer] = {}
         self._closed = False
 
     def configure(self, config: dict[str, Any]) -> None:
@@ -403,7 +445,7 @@ class SpeechController(QObject):
         if callable(close):
             close()
         with self._lock:
-            paths = list(self._owned_paths)
+            paths = list(self._owned_paths) + list(self._owned_streams)
         for path in paths:
             self._release_path(path)
 
@@ -444,6 +486,10 @@ class SpeechController(QObject):
             try:
                 token.check()
                 provider = self._provider_factory(config)
+                if (config.get('speech_pcm_streaming_enabled', True)
+                        and hasattr(provider, 'synthesize_stream') and hasattr(self.player, 'play_stream')):
+                    self._produce_pcm(provider, config, generation, sequence, clean, token)
+                    return
                 path = str(provider.synthesize_file(clean, token))
                 with self._lock:
                     self._owned_paths.add(path)
@@ -465,6 +511,66 @@ class SpeechController(QObject):
                 self._release_path(path)
 
         self._executor.submit(synthesize)
+
+    def _produce_pcm(self, provider, config, generation, sequence, text, token):
+        buffer = PCMBuffer(token)
+        path = 'maica-pcm-' + uuid.uuid4().hex
+        artifact = AudioArtifact(Path(path), text, sequence, buffer,
+                                 int(config.get('tts_bailian_sample_rate', 22050)))
+        published = False
+        error = ''
+        with self._lock:
+            self._owned_streams[path] = buffer
+
+        def receive(data):
+            nonlocal published
+            token.check()
+            buffer.write(data)
+            if data and not published:
+                token.check()
+                published = True
+                self._pcm_ready.emit(generation, artifact)
+
+        try:
+            token.check()
+            provider.synthesize_stream(text, receive, token)
+            token.check()
+        except TurnCancelled:
+            error = 'cancelled'
+        except Exception as exc:
+            error = compact_tts_error(str(exc), config.get('tts_bailian_api_key'),
+                                      config.get('stt_bailian_api_key'))
+        buffer.finish(error)
+        if self._closed or token.cancelled:
+            self._release_path(path)
+            return
+        try:
+            self._pcm_done.emit(generation, sequence, path, error)
+        except RuntimeError:
+            self._release_path(path)
+
+    def _on_pcm_ready(self, generation, artifact):
+        session = self._session
+        if session is None or generation != session.generation:
+            self._release_path(str(artifact.path))
+            return
+        session.stream_sequences.add(artifact.sequence)
+        session.ready[artifact.sequence] = artifact
+        self._emit('speech.segment_ready', {'turn_id': session.turn_id,
+                                            'sequence': artifact.sequence, 'text': artifact.text})
+        self._play_next(session)
+
+    def _on_pcm_done(self, generation, sequence, path, error):
+        session = self._session
+        if session is None or generation != session.generation:
+            self._release_path(path)
+            return
+        session.pending = max(0, session.pending - 1)
+        if sequence not in session.stream_sequences:
+            self._release_path(path)
+            session.failed[sequence] = error or 'TTS returned no PCM audio'
+        self._play_next(session)
+        self._maybe_finish(session)
 
     def _on_synthesis_done(self, generation: int, sequence: int, text: str, path: str, error: str) -> None:
         session = self._session
@@ -499,7 +605,10 @@ class SpeechController(QObject):
         session.playing = True
         session.active = artifact
         try:
-            self.player.play(artifact.path)
+            if artifact.pcm is not None:
+                self.player.play_stream(artifact)
+            else:
+                self.player.play(artifact.path)
         except Exception:
             self._on_audio_failed(str(artifact.path), 'Audio playback could not start')
 
@@ -583,6 +692,11 @@ class SpeechController(QObject):
         session.ready.clear()
 
     def _release_path(self, path: str) -> None:
+        with self._lock:
+            buffer = self._owned_streams.pop(path, None)
+        if buffer is not None:
+            buffer.close()
+            return
         with self._lock:
             if path not in self._owned_paths:
                 return

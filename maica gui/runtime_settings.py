@@ -21,6 +21,7 @@ SPEECH_KEYS = {
     'language', 'tts_enabled', 'tts_provider', 'tts_bailian_api_key',
     'tts_bailian_model', 'tts_bailian_voice', 'tts_bailian_format',
     'tts_bailian_instruction', 'speech_streaming_enabled',
+    'speech_pcm_streaming_enabled',
     'speech_queue_behavior', 'speech_max_concurrency',
     'lip_sync_sensitivity', 'audio_output_device',
 }

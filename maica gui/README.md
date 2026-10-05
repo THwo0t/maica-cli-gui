@@ -1,4 +1,19 @@
-# MAICA GUI v0.16.0
+# MAICA GUI v0.16.1
+
+## Incoming-audio playback
+
+CosyVoice sentences can now play while their WebSocket task is still receiving
+audio. **Settings > Voice > Streaming audio** controls this path. It uses 16-bit
+mono PCM at the configured sample rate; the output device must support that format.
+Disable the setting for complete MP3/WAV file playback. Other providers keep
+their existing file path. The setting applies to the next speech session.
+
+The application holds at most 512 KiB per stream before applying backpressure.
+Two sentence tasks may synthesize concurrently, but play in order. Qt output
+processing, not network arrival or text length, drives amplitude and completion.
+Stopping/replacing a reply releases queued audio. Metadata/JSON/language filtering
+still happens before synthesis; a final language rewrite cancels the old stream.
+Already played sound cannot be recalled. No new dependency or user-data migration.
 
 ## Live voice input
 

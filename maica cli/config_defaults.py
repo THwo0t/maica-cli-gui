@@ -187,6 +187,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "live2d_mouth_release_ms": 120,
     "tts_enabled": False,
     "speech_streaming_enabled": True,
+    "speech_pcm_streaming_enabled": True,
     "speech_max_concurrency": 2,
     "speech_queue_behavior": "replace",
     "lip_sync_sensitivity": 1.0,

@@ -52,3 +52,8 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   Keep voice conversation half-duplex until echo cancellation has real-device
   evidence. The next avoidable wait is full-sentence audio buffering, not Python
   CPU work; continue with bounded PCM playback rather than Rust or model changes.
+- v0.16.1: Incoming PCM can play before provider task completion, with 512 KiB
+  per-stream backpressure, ordered two-worker synthesis and processed-audio RMS.
+  Deterministic tests cover drain, cancellation, late callbacks and incomplete
+  transport. Native device/provider latency remains unmeasured. Proceed to compact
+  onboarding and an editable literary keepsake, not echo cancellation or Rust.

@@ -2,10 +2,12 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.16.0 - Duplex voice input**. See
+Current preview: **v0.16.1 - Incoming-audio playback**. See
 [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
-[`RELEASE_NOTES_v0.16.0.md`](maica%20gui/RELEASE_NOTES_v0.16.0.md) for streamed
-recognition, voice turn-taking and verification limits. Original Live2D authoring
+[`RELEASE_NOTES_v0.16.1.md`](maica%20gui/RELEASE_NOTES_v0.16.1.md) for bounded
+streaming PCM playback and verification limits. The preceding
+[`v0.16.0`](maica%20gui/RELEASE_NOTES_v0.16.0.md) adds duplex recognition and voice
+turn-taking. Original Live2D authoring
 is paused and preserved in a separate unfinished checkpoint release; it is not
 enabled or bundled with this update. Previous image-message support is described in
 [`RELEASE_NOTES_v0.14.1.md`](maica%20gui/RELEASE_NOTES_v0.14.1.md) for explicit
@@ -34,6 +36,7 @@ provided by the user and are never bundled with a Release.
 - Date/time, affection, relationship stage and event cards in Menu > Details.
 - Auto/day/night/rain room scenes, subtle audio/emotion feedback and Classic classroom fallback.
 - Aliyun Bailian CosyVoice TTS provider.
+- Bounded streaming PCM playback before remote synthesis finishes, with file compatibility.
 - Windows SAPI fallback TTS.
 - Windows Speech Recognition STT MVP.
 - Duplex Bailian Paraformer STT with interim text, phrase finishing and draft preservation.

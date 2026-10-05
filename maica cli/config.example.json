@@ -154,6 +154,7 @@
   "live2d_mouth_release_ms": 120,
   "tts_enabled": false,
   "speech_streaming_enabled": true,
+  "speech_pcm_streaming_enabled": true,
   "speech_max_concurrency": 2,
   "speech_queue_behavior": "replace",
   "lip_sync_sensitivity": 1.0,

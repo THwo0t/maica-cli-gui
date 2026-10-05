@@ -181,6 +181,7 @@ class SettingsDialog(QDialog):
         self.tts_playback_backend.addItems(TTS_PLAYBACK_BACKENDS)
         self.tts_instruction = QLineEdit()
         self.speech_streaming_enabled = QCheckBox('Synthesize safe sentences while the reply is streaming')
+        self.speech_pcm_streaming_enabled = QCheckBox('Play CosyVoice PCM as audio arrives')
         self.speech_queue_behavior = QComboBox()
         self.speech_queue_behavior.addItems(('replace', 'queue', 'interrupt'))
         self.speech_max_concurrency = QSpinBox()
@@ -358,6 +359,7 @@ class SettingsDialog(QDialog):
         audio_row.addWidget(self.audio_output_refresh)
         voice_form.addRow('Audio output', audio_box)
         voice_form.addRow('STT provider', self.stt_provider)
+        voice_form.addRow('Streaming audio', self.speech_pcm_streaming_enabled)
         voice_form.addRow('STT language', self.stt_language)
         voice_form.addRow('STT timeout', self.stt_timeout)
         voice_form.addRow('Microphone', self.audio_input_device)
@@ -473,6 +475,7 @@ class SettingsDialog(QDialog):
         self._set_combo(self.stt_provider, str(config.get('stt_provider') or 'auto'))
         self._set_combo(self.stt_language, str(config.get('stt_language') or config.get('language') or 'en'))
         self.stt_timeout.setValue(int(config.get('stt_timeout', 8)))
+        self.speech_pcm_streaming_enabled.setChecked(bool(config.get('speech_pcm_streaming_enabled', True)))
         self.audio_input_device.setText(str(config.get('audio_input_device') or ''))
         self.stt_auto_finish.setChecked(bool(config.get('stt_auto_finish', True)))
         self.stt_silence_ms.setValue(int(config.get('stt_silence_ms', 1000)))
@@ -697,6 +700,7 @@ class SettingsDialog(QDialog):
             'stt_provider': self.stt_provider.currentText(),
             'stt_language': self.stt_language.currentText(),
             'stt_timeout': self.stt_timeout.value(),
+            'speech_pcm_streaming_enabled': self.speech_pcm_streaming_enabled.isChecked(),
             'audio_input_device': self.audio_input_device.text().strip(),
             'stt_auto_finish': self.stt_auto_finish.isChecked(),
             'stt_silence_ms': self.stt_silence_ms.value(),

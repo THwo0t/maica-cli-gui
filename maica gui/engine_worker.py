@@ -61,6 +61,7 @@ _UPDATABLE_FIELDS: dict[str, Any] = {
     'audio_input_device': str, 'stt_auto_finish': bool, 'stt_silence_ms': int,
     'stt_energy_threshold': float,
     'speech_streaming_enabled': bool, 'speech_max_concurrency': int,
+    'speech_pcm_streaming_enabled': bool,
     'speech_queue_behavior': str, 'lip_sync_sensitivity': float, 'audio_output_device': str,
     'embedding_enabled': bool, 'memory_embedding_enabled': bool,
     'embedding_service_enabled': bool, 'embedding_service_autostart': bool,
