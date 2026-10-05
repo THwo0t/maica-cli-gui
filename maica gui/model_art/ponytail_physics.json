@@ -1,0 +1,35 @@
+{
+  "Version": 3,
+  "Meta": {
+    "PhysicsSettingCount": 1,
+    "TotalInputCount": 3,
+    "TotalOutputCount": 1,
+    "VertexCount": 2,
+    "Fps": 60,
+    "EffectiveForces": {
+      "Gravity": {"X": 0, "Y": -1},
+      "Wind": {"X": 0, "Y": 0}
+    },
+    "PhysicsDictionary": [{"Id": "OriginalPonytail", "Name": "Original ponytail settling"}]
+  },
+  "PhysicsSettings": [{
+    "Id": "OriginalPonytail",
+    "Input": [
+      {"Source": {"Target": "Parameter", "Id": "ParamAngleX"}, "Weight": 25, "Type": "X", "Reflect": false},
+      {"Source": {"Target": "Parameter", "Id": "ParamAngleZ"}, "Weight": 75, "Type": "Angle", "Reflect": false},
+      {"Source": {"Target": "Parameter", "Id": "ParamBodyAngleZ"}, "Weight": 25, "Type": "Angle", "Reflect": false}
+    ],
+    "Output": [{
+      "Destination": {"Target": "Parameter", "Id": "ParamHairBack"},
+      "VertexIndex": 1, "Scale": 3, "Weight": 100, "Type": "Angle", "Reflect": false
+    }],
+    "Vertices": [
+      {"Position": {"X": 0, "Y": 0}, "Mobility": 0, "Delay": 0, "Acceleration": 0, "Radius": 0},
+      {"Position": {"X": 0, "Y": 10}, "Mobility": 0.7, "Delay": 0.25, "Acceleration": 1, "Radius": 10}
+    ],
+    "Normalization": {
+      "Position": {"Minimum": -2, "Maximum": 2, "Default": 0},
+      "Angle": {"Minimum": -8, "Maximum": 8, "Default": 0}
+    }
+  }]
+}

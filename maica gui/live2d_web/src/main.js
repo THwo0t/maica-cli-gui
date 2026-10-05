@@ -1,5 +1,5 @@
 import * as PIXI from 'pixi.js'
-import { ModelPerformance, expressionMatch } from './performance.js'
+import { ModelPerformance, attachPerformance, expressionMatch } from './performance.js'
 
 window.PIXI = PIXI
 
@@ -14,7 +14,6 @@ let currentEmotion = 'neutral'
 let performanceController = null
 let speaking = false
 let mouthTarget = 0
-let lastParameterUpdate = performance.now()
 let emotionGeneration = 0
 let visible = true
 let resizePending = false
@@ -134,18 +133,9 @@ async function applyAction(value) {
   await applyEmotion(rule.fallback_emotion || currentEmotion)
 }
 
-function updatePerformanceParameters() {
-  frameCount++
-  const now = performance.now()
-  const elapsed = now - lastParameterUpdate
-  lastParameterUpdate = now
-  performanceController?.update(elapsed)
-}
-
 function updateVisibility() {
   if (!app)
     return
-  lastParameterUpdate = performance.now()
   if (visible && !document.hidden)
     app.start()
   else
@@ -213,8 +203,7 @@ async function start(initialState) {
   performanceController = new ModelPerformance(model.internalModel.coreModel, model.internalModel.lipSyncIds)
   performanceController.attackMs = Math.max(10, Number(state.mouthAttackMs) || 60)
   performanceController.releaseMs = Math.max(10, Number(state.mouthReleaseMs) || 120)
-  // This hook runs after motions, expressions and physics, immediately before draw.
-  model.internalModel?.on('beforeModelUpdate', updatePerformanceParameters)
+  attachPerformance(model.internalModel, performanceController, () => frameCount++)
   model.on('hit', (areas) => {
     if (bridge && Array.isArray(areas) && areas.length)
       bridge.hitArea(String(areas[0]))

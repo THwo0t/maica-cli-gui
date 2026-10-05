@@ -217,3 +217,36 @@ authoring, plus the still-needed facial proportions and longer ponytail. Sources
 raw SDK exports, generated reports and synthetic captures remain in the ignored
 local checkpoint directory. No production model selection or private data has
 changed, and the unfinished model remains excluded from Releases.
+
+## Breathing and responsive physics checkpoint
+
+The editor verified `breath05` at 08:50:45 SGT. A new parent warp supplies
+restrained whole-body breathing with a fixed lower control row. Eleven compiled
+parameters now affect the artwork; all eighteen visible meshes respond to
+breathing. Default geometry differs from `hair-sway04` by only `1.2e-7`.
+The finite combined-pose grid now checks 78,732 head/gaze/eye/mouth/body/hair/
+breath poses. These are geometry checks, not anatomical or artwork acceptance.
+
+The separate runtime metadata recipe adds native EyeBlink/LipSync groups and
+an original two-particle ponytail physics setting. It requires actual compiled
+bindings, writes new sibling files and leaves the raw export unchanged. The
+editable source has the breathing/hair channels; physics and groups are separate
+runtime metadata, not claimed to be editor-authored settings inside the source.
+
+Actual Qt temporal testing found two renderer problems: diagnostics read SDK
+parameters after they had been restored, and emotion poses were applied after
+physics evaluation. Diagnostics now snapshot the displayed values before draw;
+pose updates run before physics, with audio mouth overrides still last. The
+final 255-sample test demonstrates automatic eyelid ranges of 0-1, breathing,
+opposing head poses driving opposite ponytail movement, and a settled ponytail
+near neutral. Failed and intermediate evidence stays beside the final results.
+Five synthetic mouth amplitudes and exact neutral restoration also pass after
+the update-order fix. No actual TTS/audio device or private application state
+was used. Explicit `QT_QPA_PLATFORM=xcb` keeps Wine authoring and Qt captures on
+the authenticated virtual display rather than the physical Wayland desktop.
+
+Next is appearance, not more nominal bindings: the closed eyes currently expose
+a green line, eye proportions and back-head/long ponytail coverage need work,
+and the head warp is not anatomical perspective. Mouth form, eyebrows, finished
+expressions/motions and framing remain unfinished. This source is a real but
+partial new rig, still local and excluded from finished-model Releases.

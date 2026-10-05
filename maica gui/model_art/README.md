@@ -169,6 +169,33 @@ with separate source and compiled hashes. Passing endpoint checks still does **n
 texture seams, clipped visibility, combined poses, expressions, physics or
 authored motions. Those need separate functional and visual acceptance.
 
+## Original runtime metadata recipe
+
+`runtime_recipe.py` decorates a new raw SDK export with native EyeBlink/LipSync
+groups and the original `ponytail_physics.json` two-particle recipe. It requires
+an endpoint probe report with actual bound head/body/breath/hair/eye/mouth IDs,
+not merely a declared parameter list. Both destination files must be new
+siblings of the raw export; existing physics and source settings are never
+overwritten. Other groups and relative texture/Moc references are preserved.
+
+```sh
+~/.venvs/maica-cli-gui/bin/python -B "maica gui/model_art/runtime_recipe.py" \
+  /path/to/new-model.model3.json /path/to/bindings.json \
+  /path/to/new-model-runtime.model3.json
+```
+
+The JSON follows the public Cubism Physics3 format. This is original runtime
+metadata, not copied sample artwork and not a claim that the editor source
+contains physics authoring. The current `breath05` source has eleven compiled
+bindings and 78,732 finite combination checks. Actual isolated Qt sampling
+verifies breathing, automatic blinking and ponytail response/settling under
+opposing head poses. Mouth amplitude/stop regression passes too. Diagnostics
+are sampled before the SDK restores parameters, and pose is applied before
+physics rather than after it. These results do not validate final artwork or
+real audio: closed-eye artwork, proportions, hair coverage, expressions and
+authored motions still need work. Full evidence and hashes are recorded in
+`authoring_checkpoint.json`; source/export/capture binaries remain Git-ignored.
+
 ## Publication boundary
 
 These original generated source images may be backed up with project source.

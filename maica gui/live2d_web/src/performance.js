@@ -59,6 +59,12 @@ export class ModelPerformance {
   }
 
   update(elapsedMs) {
+    this.updatePose(elapsedMs)
+    this.updateMouth(elapsedMs)
+    this.captureValues()
+  }
+
+  updateMouth(elapsedMs) {
     const elapsed = clamp(Number(elapsedMs) || 0, 0, 50)
     const target = this.speaking ? this.mouthTarget : 0
     const tau = target > this.mouthCurrent ? this.attackMs : this.releaseMs
@@ -70,9 +76,12 @@ export class ModelPerformance {
         const closed = clamp(0, parameter.minimum, parameter.maximum)
         const value = closed + this.mouthCurrent * (parameter.maximum - closed)
         this.core.setParameterValueByIndex(parameter.index, value, this.mouthWeight)
-        this.lastValues.set(id, this.core.getParameterValueByIndex(parameter.index))
       }
     }
+  }
+
+  updatePose(elapsedMs) {
+    const elapsed = clamp(Number(elapsedMs) || 0, 0, 50)
     for (const [id, entry] of this.face) {
       entry.value = blend(entry.value, entry.targetValue, elapsed, 100)
       entry.weight = blend(entry.weight, entry.targetWeight, elapsed, 100)
@@ -81,8 +90,14 @@ export class ModelPerformance {
         continue
       }
       this.core.setParameterValueByIndex(entry.index, entry.value, entry.weight)
-      this.lastValues.set(id, this.core.getParameterValueByIndex(entry.index))
     }
+  }
+
+  captureValues() {
+    // The SDK restores saved parameters after drawing. Inspect the displayed pose,
+    // including physics/blink/breath values, before that restoration happens.
+    for (const [id, parameter] of this.parameters)
+      this.lastValues.set(id, this.core.getParameterValueByIndex(parameter.index))
   }
 
   capabilities() {
@@ -90,6 +105,30 @@ export class ModelPerformance {
       parameters: [...this.parameters].map(([id, entry]) => ({ id, ...entry })),
       mouthParameters: this.mouthIds,
     }
+  }
+}
+
+// Cubism 4's public natural-movement extension point precedes physics evaluation.
+// Pose belongs there; audio mouth overrides and diagnostics belong before draw.
+export function attachPerformance(internal, controller, onFrame = () => {}) {
+  const natural = internal.updateNaturalMovements
+  let elapsed = 0
+  function updateNatural(dt, now) {
+    elapsed = dt
+    natural.call(this, dt, now)
+    controller.updatePose(dt)
+  }
+  function beforeDraw() {
+    controller.updateMouth(elapsed)
+    controller.captureValues()
+    onFrame()
+  }
+  internal.updateNaturalMovements = updateNatural
+  internal.on('beforeModelUpdate', beforeDraw)
+  return () => {
+    internal.off('beforeModelUpdate', beforeDraw)
+    if (internal.updateNaturalMovements === updateNatural)
+      internal.updateNaturalMovements = natural
   }
 }
 

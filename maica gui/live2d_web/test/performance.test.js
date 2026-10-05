@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ModelPerformance, parameterBank, expressionMatch } from '../src/performance.js'
+import { ModelPerformance, attachPerformance, parameterBank, expressionMatch } from '../src/performance.js'
 
 function fixture(ids = ['ParamMouthOpenY', 'ParamBrowLY']) {
   const parameters = {
@@ -86,4 +86,50 @@ test('expression aliases support filenames and do not select arbitrary expressio
   const entries = [{ name: 'faces/Smile.exp3.json', index: 0 }]
   assert.equal(expressionMatch(entries, ['happy', 'smile']).index, 0)
   assert.equal(expressionMatch(entries, ['sad']), null)
+})
+
+test('inspection snapshots physics and automatic values before SDK restoration', () => {
+  const { controller, parameters } = fixture(['ParamHairBack', 'ParamBreath', 'ParamEyeLOpen'])
+  parameters.values = [0.25, 0.5, 0.08]
+  controller.update(16)
+  parameters.values = [0, 0, 1]
+  assert.equal(controller.lastValues.get('ParamHairBack'), 0.25)
+  assert.equal(controller.lastValues.get('ParamBreath'), 0.5)
+  assert.equal(controller.lastValues.get('ParamEyeLOpen'), 0.08)
+  controller.update(16)
+  assert.equal(controller.lastValues.get('ParamEyeLOpen'), 1)
+})
+
+test('pose reaches physics before draw; mouth and snapshots follow physics once', () => {
+  const calls = []
+  const listeners = new Map()
+  const internal = {
+    updateNaturalMovements(dt, now) { calls.push(['natural', dt, now, this === internal]) },
+    on(name, fn) { listeners.set(name, fn) },
+    off(name, fn) { if (listeners.get(name) === fn) listeners.delete(name) },
+  }
+  const original = internal.updateNaturalMovements
+  const detach = attachPerformance(internal, {
+    updatePose(dt) { calls.push(['pose', dt]) },
+    updateMouth(dt) { calls.push(['mouth', dt]) },
+    captureValues() { calls.push(['snapshot']) },
+  }, () => calls.push(['frame']))
+  internal.updateNaturalMovements(16, 1000)
+  calls.push(['physics'])
+  listeners.get('beforeModelUpdate')()
+  assert.deepEqual(calls, [['natural', 16, 1000, true], ['pose', 16], ['physics'],
+    ['mouth', 16], ['snapshot'], ['frame']])
+  detach()
+  detach()
+  assert.equal(internal.updateNaturalMovements, original)
+  assert.equal(listeners.size, 0)
+})
+
+test('detaching does not overwrite a newer natural-movement extension', () => {
+  const internal = { updateNaturalMovements() {}, on() {}, off() {} }
+  const detach = attachPerformance(internal, {})
+  const newer = () => {}
+  internal.updateNaturalMovements = newer
+  detach()
+  assert.equal(internal.updateNaturalMovements, newer)
 })
