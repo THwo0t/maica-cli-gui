@@ -33,6 +33,8 @@ class Owner(QMainWindow):
                      'toggle_pet', 'toggle_debug_panel', 'open_pressed_page', 'open_connection_setup'):
             setattr(self, name, Mock())
         self.voice_input = Mock()
+        from voice_metrics import VoiceMetrics
+        self.voice_metrics = VoiceMetrics()
         self.shell = CompanionShell(self, AssetManager(ROOT / 'maica gui assets/runtime/manifest.json'))
         self.setCentralWidget(self.shell)
         self.setWindowTitle('MAICA Rose Atelier - isolated visual check')

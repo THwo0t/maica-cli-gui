@@ -50,7 +50,7 @@ def test_utf8_sources() -> None:
 
 
 def test_launchers_exist() -> None:
-    for name in ('run_gui.ps1', 'run_gui_safe.ps1', 'run_cli.ps1', 'run_smoke_tests.ps1', 'build_gui_exe.ps1'):
+    for name in ('run_gui.sh', 'run_gui.ps1', 'run_gui_safe.ps1', 'run_cli.ps1', 'run_smoke_tests.ps1', 'build_gui_exe.ps1'):
         check((ROOT_DIR / name).exists(), f'{name} is missing')
 
 

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import subprocess
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -21,6 +22,21 @@ APP = QApplication.instance() or QApplication([])
 
 
 class SetupTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == 'win32', 'Bash launcher is for Linux/macOS')
+    def test_linux_launcher_keeps_spaced_paths_and_arguments(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory(prefix='maica launcher ') as temporary:
+            base = Path(temporary)
+            interpreter = base / 'fake python'
+            output = base / 'arguments'
+            interpreter.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$MAICA_TEST_ARGUMENTS"\n', encoding='utf-8')
+            interpreter.chmod(0o700)
+            subprocess.run(['bash', str(root / 'run_gui.sh'), '--config', 'path with spaces', '--self-test'],
+                           cwd=base, env={**os.environ, 'MAICA_PYTHON': str(interpreter),
+                                          'MAICA_TEST_ARGUMENTS': str(output)}, check=True)
+            self.assertEqual(output.read_text(encoding='utf-8').splitlines(),
+                             ['-B', str(root / 'maica gui/gui_app.py'), '--config', 'path with spaces', '--self-test'])
+
     def test_device_choice_manual_name_and_apply_roundtrip(self):
         from config_defaults import DEFAULT_CONFIG
         from settings_dialog import SettingsDialog

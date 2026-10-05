@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from runtime_events import CancellationToken
 from stt import create_stt
 from tts import compact_tts_error
+from voice_metrics import TimingSession
 
 
 def available_microphones():
@@ -24,11 +25,13 @@ class InputSession:
     generation: int
     token: CancellationToken = field(default_factory=CancellationToken)
     stop: threading.Event = field(default_factory=threading.Event)
+    timings: TimingSession = field(default_factory=lambda: TimingSession('recognition'))
 
 
 class VoiceInputController(QObject):
     event = Signal(dict)
     finished = Signal(dict)
+    metrics_ready = Signal(dict)
     _update = Signal(int, dict)
     _done = Signal(int, dict)
 
@@ -83,6 +86,7 @@ class VoiceInputController(QObject):
 
     def finish(self):
         if self.session is not None:
+            self.session.timings.mark('finalizing')
             self.session.stop.set()
             self.event.emit({'kind': 'finalizing'})
 
@@ -90,6 +94,7 @@ class VoiceInputController(QObject):
         session, self.session = self.session, None
         self.generation += 1
         if session:
+            self.metrics_ready.emit(session.timings.finish('cancelled'))
             session.stop.set()
             session.token.cancel('microphone session cancelled')
             self.event.emit({'kind': 'cancelled'})
@@ -100,11 +105,15 @@ class VoiceInputController(QObject):
 
     def _receive(self, generation, event):
         if self.session and generation == self.session.generation and not self.closed:
+            if event.get('kind') != 'transcript' or event.get('text'):
+                self.session.timings.mark(event.get('kind'))
             self.event.emit(event)
 
     def _complete(self, generation, result):
         if not self.session or generation != self.session.generation or self.closed:
             return
-        self.session = None
+        session, self.session = self.session, None
+        status = 'finished' if result.get('ok') else 'cancelled' if result.get('cancelled') else 'failed'
+        self.metrics_ready.emit(session.timings.finish(status))
         self.event.emit({'kind': 'idle'})
         self.finished.emit(result)

@@ -1,4 +1,23 @@
-# MAICA GUI v0.16.2
+# MAICA GUI v0.16.3
+
+## Voice readiness review
+
+**Menu > Details** shows the most recent recognition and speech session timings.
+**Diagnostics** explicitly exports up to 24 completed timing summaries from this
+window. These contain only stage durations/status, never transcripts, paths,
+session IDs, credentials or audio. They are not persisted automatically and reset
+when the window closes. No session is shown as measured before one actually runs.
+
+Recognition time starts at Listen and includes connection/capture preparation;
+first transcript is the first accepted nonempty hypothesis on the Qt thread.
+Speech time starts with the speech session, which may include waiting for chat
+text. Text-ready-to-playback separates that wait from synthesis/output. First
+playback is the Qt playback-start event, not a microphone loopback measurement of
+sound reaching your ears. Cancelled/failed sessions do not fabricate missing stages.
+
+Use `bash run_gui.sh` for a quoted-path Linux/macOS launcher. The existing Arch
+environment remains supported; `MAICA_PYTHON` selects an explicit interpreter.
+See `VOICE_ACCEPTANCE.md` for isolated checks and optional real-device acceptance.
 
 ## Small pages, clear beginnings
 

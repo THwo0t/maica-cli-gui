@@ -83,6 +83,7 @@ from voice_input import VoiceInputController  # noqa: E402
 from tts import redact_secret  # noqa: E402
 from product_setup import connection_hint
 from pressed_page import PressedPageDialog
+from voice_metrics import VoiceMetrics
 
 try:
     from monika_pet import PetWindow  # noqa: E402
@@ -253,15 +254,18 @@ class MainWindow(QMainWindow):
         self.runtime_settings = RuntimeSettingsController(self)
         self.current_config = self.runtime_settings.config
         self.presentation = PresentationController(self)
+        self.voice_metrics = VoiceMetrics()
         self.scene_timer = QTimer(self)
         self.scene_timer.setInterval(30_000)
         self.scene_timer.timeout.connect(self.presentation.check_clock)
         self.presentation.scene_requested.connect(self.scene_snapshot_requested)
         self.speech = SpeechController({}, self)
         self.speech.event.connect(self._handle_speech_event)
+        self.speech.metrics_ready.connect(self.voice_metrics.record)
         self.voice_input = VoiceInputController({}, self)
         self.voice_input.event.connect(self._handle_voice_input_event)
         self.voice_input.finished.connect(self._handle_stt_finished)
+        self.voice_input.metrics_ready.connect(self.voice_metrics.record)
         self.tts_enabled = False
         self.last_tts_error = ''
         self.voice_conversation = False
@@ -1005,6 +1009,7 @@ class MainWindow(QMainWindow):
             import json
 
             report = collect_report()
+            report['voice_timing'] = self.voice_metrics.snapshot()
             Path(target).write_text(json.dumps(report, ensure_ascii=True, indent=2), encoding='utf-8')
             self.add_system_message(f'Diagnostics exported: {target}')
         except Exception as exc:

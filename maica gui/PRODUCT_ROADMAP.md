@@ -63,3 +63,22 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   sounddevice dependency was missing on this workstation and has been installed;
   real recording remains unverified. Proceed to reproducible latency traces and
   clean-source delivery, not new models or a second state store.
+- v0.16.3: Timing now follows owned recognition and speech sessions and reports
+  only bounded, payload-free stage durations. Interruption replays and a quoted-path
+  Linux launcher strengthen clean-source delivery. The v0.16 voice increments are
+  feature-complete for preview, not native acceptance; defer echo cancellation,
+  automatic always-listening and Rust until real device/provider measurements exist.
+  Continue with small measured product improvements rather than unplanned modules.
+
+## Submission review
+
+v0.16.0-v0.16.2 are committed, tagged, pushed and published as previews. GitHub
+CI passed their Linux Python 3.13/3.14 and Windows package jobs. This is build and
+test evidence, not microphone, cloud latency or acoustic acceptance.
+
+v0.16.3 passes the clean-copy suite, isolated offscreen startup, 197-resource
+manifest, UTF-8/diff checks and source credential audit. Submission must pass the
+normal Git permission gate, committed-snapshot regression and a tagged-source
+package audit before publication. A working-preview ZIP is not an official release
+asset. Do not start the next increment until this checkpoint is submitted, tested
+and published. No private state or model was edited.

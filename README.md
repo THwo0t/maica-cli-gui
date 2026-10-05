@@ -2,10 +2,13 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.16.2 - Small pages, clear beginnings**. See
+Current preview: **v0.16.3 - Voice readiness review**. See
 [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
-[`RELEASE_NOTES_v0.16.2.md`](maica%20gui/RELEASE_NOTES_v0.16.2.md) for connection
-guidance, microphone choices and selected-text keepsakes. The preceding
+[`RELEASE_NOTES_v0.16.3.md`](maica%20gui/RELEASE_NOTES_v0.16.3.md) and
+[`VOICE_ACCEPTANCE.md`](maica%20gui/VOICE_ACCEPTANCE.md) for stage timing and
+reproducible acceptance. The preceding
+[`v0.16.2`](maica%20gui/RELEASE_NOTES_v0.16.2.md) adds connection guidance,
+microphone choices and selected-text keepsakes;
 [`v0.16.1`](maica%20gui/RELEASE_NOTES_v0.16.1.md) adds bounded streaming PCM and
 [`v0.16.0`](maica%20gui/RELEASE_NOTES_v0.16.0.md) adds duplex recognition and voice
 turn-taking. Original Live2D authoring
@@ -53,6 +56,37 @@ provided by the user and are never bundled with a Release.
 - CLI debugger for advanced maintenance.
 
 ## Run
+
+### Linux / macOS
+
+Use Python 3.13 or 3.14 in a virtual environment, then install the GUI requirements:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r "maica gui/requirements.txt"
+bash run_gui.sh
+```
+
+The launcher prefers `MAICA_PYTHON`, the project's `.venv`, then the existing
+`~/.venvs/maica-cli-gui` environment. It works from another directory and preserves
+paths containing spaces. On this Arch workstation the existing environment is
+Python 3.14.7; do not use a Windows interpreter from the mounted drive. A dependency
+installation alone does not configure chat or voice credentials. Settings holds
+those choices; microphone use requires an explicit Listen/Voice conversation action.
+
+Linux needs PortAudio for microphone capture and PipeWire/PulseAudio for playback.
+On Arch, install the `portaudio` system package if missing. Optional embedding/RAG
+requirements are separate in `maica cli/requirements.txt`; they are not needed for
+basic chat. No new Live2D model is required.
+
+For a resource/startup check with temporary configuration and database, no API or
+microphone activity:
+
+```bash
+QT_QPA_PLATFORM=offscreen bash run_gui.sh --self-test
+```
+
+### Windows
 
 ```powershell
 .\run_gui.ps1

@@ -414,7 +414,8 @@ class CompanionShell(QWidget):
         meta = self._latest_monika.meta_label.text() if self._latest_monika and self._latest_monika.meta_label else ''
         events = self.stage.state.get('events', [])
         self._text_dialog('Companion details', self.context_label.text() + '\n\n' + meta
-                          + '\n\nAvatar: ' + self.owner.avatar_status_text(), events)
+                          + '\n\nAvatar: ' + self.owner.avatar_status_text()
+                          + '\n\n' + self.owner.voice_metrics.describe(), events)
 
     def set_voice(self, enabled):
         self.voice_action.setChecked(enabled)

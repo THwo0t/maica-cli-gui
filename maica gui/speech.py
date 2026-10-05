@@ -32,6 +32,7 @@ from language_runtime import conforms_to_language  # noqa: E402
 from runtime_events import CancellationToken, TurnCancelled  # noqa: E402
 from tts import clean_tts_text, compact_tts_error, create_tts  # noqa: E402
 from pcm_audio import PCMBuffer, QtPCMPlayer
+from voice_metrics import TimingSession
 
 
 def available_audio_output_names() -> list[str]:
@@ -286,6 +287,7 @@ class SpeechSession:
     config: dict = field(default_factory=dict)
     active: AudioArtifact | None = None
     stream_sequences: set[int] = field(default_factory=set)
+    timings: TimingSession = field(default_factory=lambda: TimingSession('speech'))
 
 
 @dataclass
@@ -298,6 +300,7 @@ class DeferredSpeech:
 
 
 class SpeechController(QObject):
+    metrics_ready = Signal(dict)
     event = Signal(dict)
     _synthesis_done = Signal(int, int, str, str, str)
     _pcm_ready = Signal(int, object)
@@ -430,6 +433,7 @@ class SpeechController(QObject):
         if session is None:
             self.player.stop()
             return
+        self.metrics_ready.emit(session.timings.finish('cancelled'))
         session.token.cancel(reason)
         self.player.stop()
         self._delete_artifacts(session)
@@ -473,6 +477,7 @@ class SpeechController(QObject):
             session.blocked = True
             return
         sequence = session.next_sequence
+        session.timings.mark('input_ready')
         session.next_sequence += 1
         session.pending += 1
         session.queued_text.append(clean)
@@ -663,6 +668,7 @@ class SpeechController(QObject):
         if session.next_play < session.next_sequence:
             return
         self._emit('speech.finished', {'turn_id': session.turn_id})
+        self.metrics_ready.emit(session.timings.finish('finished'))
         with self._lock:
             if self._session is session:
                 self._session = None
@@ -712,6 +718,13 @@ class SpeechController(QObject):
         return bool(session and session.active and str(session.active.path) == str(path))
 
     def _emit(self, kind: str, payload: dict[str, Any]) -> None:
+        session = self._session
+        if session is not None and payload.get('turn_id') == session.turn_id:
+            phase = {'speech.segment_ready': 'segment_ready', 'audio.started': 'audio_started'}.get(kind)
+            if phase:
+                session.timings.mark(phase)
+            if kind == 'speech.failed':
+                session.timings.failed = True
         self.event.emit({'kind': kind, 'payload': dict(payload)})
 
     @staticmethod
