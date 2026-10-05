@@ -119,29 +119,44 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   do not add always-listening, echo cancellation, Rust or model work on the basis
   of synthetic checks. Future scope should prioritize measured product friction,
   not grow another state store or an unbounded list of voice controls.
+  The committed snapshot, all three jobs in GitHub run `37363893137` and the
+  published source asset subsequently passed verification. Hosted-runner
+  acquisition required retries; no publication gate was waived.
+- v0.16.9: All seven new keepsake regressions and the 15-test product suite pass
+  at default and doubled Qt scale. The full clean-copy suite, isolated launcher,
+  UTF-8/compilation/diff checks, 197 pinned resources and 324-file working source
+  audit pass. A synthetic offscreen screenshot confirms narrow preview fit;
+  it is not native desktop acceptance. Resizing reuses the rendered page,
+  oversized PNG layouts retain full text export, and failed writes preserve
+  existing exports. No new module, dependency, permanent control or voice/model
+  activity. Wait for committed-snapshot, CI and remote asset gates. The next
+  scope should be evidence-led product friction, not another always-listening
+  mode, unbounded control list or automatic keepsake library.
 
-## Next bounded increment: v0.16.8 - Dictation without lost composition
+## Next bounded increment: v0.16.9 - Pressed Pages that fit
 
-The v0.16.7 preview is published with verified committed-snapshot, CI and asset
-gates. A synthetic Qt reproduction confirms completed recognition currently
-replaces the editor document and loses its pending Chinese preedit. Keyboard
-send protection alone cannot preserve this text.
+The v0.16.8 preview is published with verified CI and source-asset gates. Review
+the existing selected-text keepsake rather than adding another voice control.
+An offscreen reproduction at 760 x 560 shows horizontal preview scrolling. A
+synthetic 2205-character passage with many blank lines requests an 815,834,880-byte
+raster (allocation intercepted, not performed). A failed PNG-write simulation
+also replaces an existing synthetic export with incomplete bytes.
 
-1. Hold completed dictation locally when preedit is active. Leave the document,
-   cursor and input method untouched and end automatic turn-taking. Never force
-   a candidate commit, poll for automatic insertion, or upload a held draft.
-2. Add conditional Insert / Discard actions to the existing Voice menu and a
-   compact status. Insertion requires committed, enabled input and remains a
-   manual draft edit, not a send. Block new capture until held text is resolved;
-   shutdown discards it without persistence.
-3. Append ordinary dictation with an undoable QTextCursor edit, preserving typed
-   whitespace and the document's undo history. Respect preedit and held text
-   before voice resumption or idle topics, and protect the topic-hint send path.
-4. Add synthetic recognition/IME/undo and actual offscreen menu/window tests.
+1. Cache the rendered page and fit its preview to the actual scroll viewport,
+   respecting device pixel ratio. Resize only the preview, not the text layout;
+   preserve vertical reading and the exact passage and margin edits.
+2. Bound a PNG page to 4096 logical pixels in height before allocating a raster.
+   Keep long valid passages growing normally. Oversized layouts disable PNG but
+   preserve the draft and explicit UTF-8 text export; never silently trim words.
+3. Export PNG and text through QSaveFile with direct-write fallback disabled.
+   Failed encoding, short writes or failed commits must not truncate an existing
+   export. Do not save anything before a user explicitly chooses a destination.
+4. Add synthetic offscreen resize/DPI, tall-layout, exact-text and export-failure
+   tests.
    Repeat clean-copy, committed snapshot, manifest/source audit and CI gates.
 
-No new module, dependency, provider call, memory migration or Live2D work.
-Native voice/device acceptance remains a separate explicit user-session check.
+No new module, dependency, permanent control, provider call, memory migration or
+Live2D work. Native visual/voice/device acceptance remains a separate check.
 
 ## Submission review
 

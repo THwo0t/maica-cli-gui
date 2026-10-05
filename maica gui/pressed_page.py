@@ -4,12 +4,14 @@ import datetime as dt
 import math
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtCore import QEvent, QIODevice, QRectF, QSaveFile, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPen, QPixmap, QTextDocument
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
+
+MAX_PAGE_HEIGHT = 4096
 
 
 @dataclass(frozen=True)
@@ -52,7 +54,11 @@ def render_page(page, width=720):
     body_y = title_y + math.ceil(title.size().height()) + 40
     note_y = body_y + math.ceil(body.size().height()) + 42
     height = max(480, note_y + math.ceil(note.size().height()) + 98)
+    if height > MAX_PAGE_HEIGHT:
+        raise ValueError('This passage is too tall for one PNG. Reduce blank lines or export UTF-8 text; your words have not been trimmed.')
     image = QImage(width * 2, height * 2, QImage.Format.Format_ARGB32_Premultiplied)
+    if image.isNull():
+        raise ValueError('The page image could not be allocated. Your words can still be exported as UTF-8 text.')
     image.setDevicePixelRatio(2)
     image.fill(QColor('#fffaf4'))
     painter = QPainter(image)
@@ -86,6 +92,28 @@ def render_page(page, width=720):
     return image
 
 
+def export_page(page, target, format):
+    page.checked()
+    image = render_page(page) if format == 'png' else None
+    output = QSaveFile(str(target))
+    output.setDirectWriteFallback(False)
+    if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise OSError('The export destination could not be opened.')
+    try:
+        if image is not None:
+            if not image.save(output, 'PNG'):
+                raise OSError('PNG could not be written.')
+        else:
+            data = page.to_text().encode('utf-8')
+            if output.write(data) != len(data):
+                raise OSError('UTF-8 text could not be written completely.')
+        if not output.commit():
+            raise OSError('The export could not be committed.')
+    except Exception:
+        output.cancelWriting()
+        raise
+
+
 class PressedPageDialog(QDialog):
     def __init__(self, excerpt, parent=None, today=None):
         super().__init__(parent)
@@ -113,10 +141,13 @@ class PressedPageDialog(QDialog):
         body.addWidget(editor, 1)
         self.preview = QLabel()
         self.preview.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-        scroller = QScrollArea()
-        scroller.setWidgetResizable(True)
-        scroller.setWidget(self.preview)
-        body.addWidget(scroller, 1)
+        self._preview_image = QImage()
+        self._preview_width = 0
+        self.preview_scroller = QScrollArea()
+        self.preview_scroller.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.preview_scroller.setWidget(self.preview)
+        self.preview_scroller.viewport().installEventFilter(self)
+        body.addWidget(self.preview_scroller, 1)
         layout.addLayout(body, 1)
         self.status = QLabel('')
         self.status.setWordWrap(True)
@@ -145,17 +176,44 @@ class PressedPageDialog(QDialog):
         return PressedPage(self.excerpt.toPlainText(), self.title.text(), self.note.toPlainText(), self.date)
 
     def refresh(self):
+        self._preview_image = QImage()
+        self.preview.clear()
+        self.preview.setFixedSize(0, 0)
         try:
-            image = render_page(self.page())
-            preview = QPixmap.fromImage(image).scaledToWidth(760, Qt.TransformationMode.SmoothTransformation)
-            self.preview.setPixmap(preview)
-            self.status.setText('Preview uses your selected words, not a generated quotation.')
-            valid = True
+            page = self.page().checked()
         except ValueError as exc:
             self.status.setText(str(exc))
-            valid = False
-        self.image_button.setEnabled(valid)
-        self.text_button.setEnabled(valid)
+            self.image_button.setEnabled(False)
+            self.text_button.setEnabled(False)
+            return
+        self.text_button.setEnabled(True)
+        try:
+            self._preview_image = render_page(page)
+            self._preview_width = 0
+            self._resize_preview()
+            self.status.setText('Preview uses your selected words, not a generated quotation.')
+            self.image_button.setEnabled(True)
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            self.image_button.setEnabled(False)
+
+    def eventFilter(self, watched, event):
+        if watched is self.preview_scroller.viewport() and event.type() == QEvent.Type.Resize:
+            self._resize_preview()
+        return super().eventFilter(watched, event)
+
+    def _resize_preview(self):
+        image = self._preview_image
+        if image.isNull():
+            return
+        ratio = image.devicePixelRatio()
+        width = min(int(image.width() / ratio), max(1, self.preview_scroller.viewport().width()))
+        if width == self._preview_width:
+            return
+        self._preview_width = width
+        preview = QPixmap.fromImage(image).scaledToWidth(round(width * ratio), Qt.TransformationMode.SmoothTransformation)
+        self.preview.setPixmap(preview)
+        self.preview.setFixedSize(width, math.ceil(preview.deviceIndependentSize().height()))
 
     def export(self, format):
         target, _ = QFileDialog.getSaveFileName(self, 'Export Pressed Page',
@@ -164,12 +222,7 @@ class PressedPageDialog(QDialog):
         if not target:
             return
         try:
-            page = self.page().checked()
-            if format == 'png':
-                if not render_page(page).save(target, 'PNG'):
-                    raise OSError('PNG could not be written.')
-            else:
-                Path(target).write_text(page.to_text(), encoding='utf-8')
+            export_page(self.page(), target, format)
             self.status.setText('Exported. No memory, model request or automatic library entry was created.')
         except (OSError, ValueError) as exc:
             self.status.setText(str(exc))

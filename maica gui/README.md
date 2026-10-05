@@ -1,4 +1,22 @@
-# MAICA GUI v0.16.8
+# MAICA GUI v0.16.9
+
+## Pressed Pages that fit
+
+The selected-text keepsake preview fits its available width, including high DPI;
+long pages scroll vertically. Resizing uses the cached page image rather than
+repeating text layout, and does not change your passage or margin edits.
+
+PNG layouts are limited to 4096 logical pixels in height before raster allocation.
+If a valid passage is too tall, its full text remains editable and exportable as
+UTF-8; no words or blank lines are silently removed. An invalid preview no longer
+shows the previous page. The existing 2400-character passage limit still applies.
+
+PNG and text export now write to a same-directory temporary file and replace the
+destination only after successful completion. Direct-write fallback is disabled;
+encoding, short-write and commit failures preserve an existing export. Nothing is
+saved until you explicitly choose a destination. No model request, memory write,
+new button, dependency or original Live2D work is involved. See
+`RELEASE_NOTES_v0.16.9.md` for validation and rollback.
 
 ## Dictation without lost composition
 

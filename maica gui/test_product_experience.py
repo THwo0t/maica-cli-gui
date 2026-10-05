@@ -12,10 +12,10 @@ from unittest.mock import Mock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'maica cli'))
 from PySide6.QtGui import QImage
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QEvent, QSaveFile, Signal
 from PySide6.QtWidgets import QApplication, QWidget
 from product_setup import connection_hint
-from pressed_page import PressedPage, PressedPageDialog, render_page
+from pressed_page import MAX_PAGE_HEIGHT, PressedPage, PressedPageDialog, export_page, render_page
 from voice_input import available_microphones
 
 APP = QApplication.instance() or QApplication([])
@@ -83,6 +83,140 @@ class SetupTests(unittest.TestCase):
 
 
 class KeepsakeTests(unittest.TestCase):
+    def test_preview_fits_viewport_and_reuses_page_on_resize(self):
+        APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        text = ('A synthetic paragraph.\n安静的一页。\n' * 25).strip()
+        dialog = PressedPageDialog(text, today=dt.date(2030, 9, 22))
+        dialog.note.setPlainText('An editable margin.')
+        dialog.refresh_timer.stop()
+        dialog.refresh()
+        image_key = dialog._preview_image.cacheKey()
+        dialog.show()
+        try:
+            with patch.object(dialog, 'page', side_effect=AssertionError('Resize must not relayout the page')):
+                for width, height in ((760, 560), (980, 640), (1280, 800), (1920, 1080), (760, 560)):
+                    dialog.resize(width, height)
+                    for _ in range(4):
+                        APP.processEvents()
+                    scroller = dialog.preview_scroller
+                    preview = dialog.preview.pixmap()
+                    self.assertEqual(dialog._preview_image.devicePixelRatio(), 2)
+                    self.assertLessEqual(preview.deviceIndependentSize().width(), scroller.viewport().width())
+                    self.assertEqual(scroller.horizontalScrollBar().maximum(), 0)
+                    self.assertEqual(dialog._preview_image.cacheKey(), image_key)
+                    self.assertEqual(dialog.excerpt.toPlainText(), text)
+                    self.assertEqual(dialog.note.toPlainText(), 'An editable margin.')
+            self.assertGreater(dialog.preview_scroller.verticalScrollBar().maximum(), 0)
+        finally:
+            dialog.close()
+            APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    def test_tall_layout_is_rejected_before_raster_allocation(self):
+        text = 'line\n' + '\n' * 2200
+        page = PressedPage(text)
+        with patch('pressed_page.QImage') as image_factory:
+            with self.assertRaisesRegex(ValueError, 'too tall'):
+                render_page(page)
+            image_factory.assert_not_called()
+        self.assertIn(text, page.to_text())
+        self.assertEqual(page.excerpt, text)
+        normal = render_page(PressedPage('普通的小事。\n' * 60))
+        self.assertLessEqual(normal.height(), MAX_PAGE_HEIGHT * 2)
+
+    def test_tall_preview_keeps_text_export_and_can_recover(self):
+        text = 'line\n' + '\n' * 2200
+        dialog = PressedPageDialog('Initial synthetic passage.')
+        dialog.excerpt.setPlainText(text)
+        dialog.refresh_timer.stop()
+        dialog.refresh()
+        self.assertFalse(dialog.image_button.isEnabled())
+        self.assertTrue(dialog.text_button.isEnabled())
+        self.assertTrue(dialog.preview.pixmap().isNull())
+        self.assertEqual(dialog.excerpt.toPlainText(), text)
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'synthetic.txt'
+            with patch('pressed_page.QFileDialog.getSaveFileName', return_value=(str(target), '')):
+                dialog.export('txt')
+            self.assertEqual(target.read_bytes(), dialog.page().to_text().encode('utf-8'))
+        dialog.excerpt.setPlainText('A shorter passage.\n今天也一起好好过。')
+        dialog.refresh_timer.stop()
+        dialog.refresh()
+        self.assertTrue(dialog.image_button.isEnabled())
+        self.assertTrue(dialog.text_button.isEnabled())
+        self.assertFalse(dialog.preview.pixmap().isNull())
+        dialog.excerpt.clear()
+        dialog.refresh_timer.stop()
+        dialog.refresh()
+        self.assertFalse(dialog.image_button.isEnabled())
+        self.assertFalse(dialog.text_button.isEnabled())
+        self.assertTrue(dialog.preview.pixmap().isNull())
+        dialog.close()
+        APP.processEvents()
+
+    def test_atomic_export_replaces_complete_utf8_and_png_only(self):
+        page = PressedPage('Exact words.\n不生成引文。', 'Small things', 'My own note.', '2030-09-22')
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / '一页 with spaces.txt'
+            target.write_bytes(b'old synthetic content')
+            export_page(page, target, 'txt')
+            self.assertEqual(target.read_bytes(), page.to_text().encode('utf-8'))
+            image_path = Path(temporary) / '一页 with spaces.png'
+            image_path.write_bytes(b'old synthetic image')
+            export_page(page, image_path, 'png')
+            image = QImage(str(image_path))
+            self.assertFalse(image.isNull())
+            self.assertEqual(image.width(), 1440)
+            self.assertEqual(set(Path(temporary).iterdir()), {target, image_path})
+
+    def test_failed_png_encoding_preserves_existing_file(self):
+        class IncompleteImage:
+            def save(self, output, format):
+                output.write(b'incomplete synthetic PNG')
+                return False
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'synthetic.png'
+            original = b'original synthetic keepsake'
+            target.write_bytes(original)
+            with patch('pressed_page.render_page', return_value=IncompleteImage()):
+                with self.assertRaisesRegex(OSError, 'PNG could not'):
+                    export_page(PressedPage('Synthetic words.'), target, 'png')
+            self.assertEqual(target.read_bytes(), original)
+            self.assertEqual(list(Path(temporary).iterdir()), [target])
+
+    def test_short_utf8_write_preserves_existing_file_without_direct_fallback(self):
+        fallback = []
+        class ShortWrite(QSaveFile):
+            def setDirectWriteFallback(self, enabled):
+                fallback.append(enabled)
+                super().setDirectWriteFallback(enabled)
+            def write(self, data):
+                return super().write(data[:3])
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'synthetic.txt'
+            original = b'original synthetic keepsake'
+            target.write_bytes(original)
+            with patch('pressed_page.QSaveFile', ShortWrite):
+                with self.assertRaisesRegex(OSError, 'completely'):
+                    export_page(PressedPage('Synthetic words.\n未截断。'), target, 'txt')
+            self.assertEqual(fallback, [False])
+            self.assertEqual(target.read_bytes(), original)
+            self.assertEqual(list(Path(temporary).iterdir()), [target])
+
+    def test_failed_commit_preserves_existing_file(self):
+        class FailedCommit(QSaveFile):
+            def commit(self):
+                self.cancelWriting()
+                return super().commit()
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'synthetic.txt'
+            original = b'original synthetic keepsake'
+            target.write_bytes(original)
+            with patch('pressed_page.QSaveFile', FailedCommit):
+                with self.assertRaisesRegex(OSError, 'committed'):
+                    export_page(PressedPage('Synthetic words.'), target, 'txt')
+            self.assertEqual(target.read_bytes(), original)
+            self.assertEqual(list(Path(temporary).iterdir()), [target])
+
     def test_words_and_newlines_remain_exact_in_utf8(self):
         text = 'A quiet moment.\n你好，今天也一起好好过。\n<not markup>'
         page = PressedPage(text, 'Small things', 'A note in the margin.', '2030-09-22')
