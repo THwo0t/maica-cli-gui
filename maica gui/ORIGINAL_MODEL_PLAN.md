@@ -3,6 +3,35 @@
 Updated: 2026-10-05. This is a new asset production effort, not a conversion of
 the creator rig previously used to test the renderer.
 
+## Visual rework - 2026-10-05
+
+The user rejected the assembled face/body proportions as uncanny. This is a
+failed visual review, regardless of the successful parameter and renderer tests
+below. The separate `legs15` authoring draft also fails this appearance gate and
+must not be promoted to a finished model or used as the proportions reference.
+It is preserved locally for rollback and technical reference.
+
+Observed problems are an oversized/elongated head relative to the narrow
+shoulders, small separated facial features, thin arms and small hands, and a
+short ponytail/small bow that lose the original silhouette. Independently
+generated components were scaled into place without a locked complete figure.
+Correct the production process before adding more gestures:
+
+1. Establish one coherent front-view master, with face, neck, shoulders, arms,
+   hands, skirt and legs judged together. `concept/monika-proportion-study-v2.png`
+   is a new visual study, not an approved master or a repaired Live2D model.
+2. Check the face at portrait scale and the silhouette at actual stage scale.
+   Resolve the study's edge haze, crop margins and residual asymmetry before
+   treating it as production artwork. An alpha channel alone is insufficient.
+3. Derive layers on that master's fixed canvas. Retain visible contours and
+   landmarks; redraw only concealed coverage. Do not independently regenerate
+   and arbitrarily rescale each visible feature into a different face/body.
+4. Recompose the neutral layers and compare them with the complete master before
+   rigging. Then check closed eyes, mouth and head poses for visible distortion.
+5. Reuse verified runtime tooling where appropriate, but keep functional tests
+   and aesthetic acceptance separate. Resume gestures after neutral appearance
+   is accepted. No finished-model release is justified by this visual study.
+
 Latest functional checkpoint: `expressions14`, using the unchanged `face-refine13`
 compiled rig and fourteen actual bindings. Ten separately authored SDK expression
 drafts now combine gaze, eye opening, vertical brows and curved mouth form. Actual
@@ -10,8 +39,7 @@ Qt testing verifies their parameter values, an independent wink with automatic
 blink on the other eye, five synthetic audio-mouth levels, stop and rapid neutral
 reset. The renderer now multiplies blink openness rather than erasing expressions.
 Bangs still obscure much of the brows; final symmetry, anatomical perspective and
-complete artwork/framing remain unaccepted. Next: remaining artwork and authored
-gestures, with expression aesthetics revisited after the brow/face refinement.
+complete artwork/framing remain unaccepted. Next: the visual rework above.
 These are partial-rig checkpoints, not a finished model or real-audio acceptance.
 
 ## Visual baseline

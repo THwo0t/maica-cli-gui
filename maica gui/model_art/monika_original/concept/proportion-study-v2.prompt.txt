@@ -1,0 +1,9 @@
+Tool: built-in image generation, transparent_background=true.
+Generation: f1850a85-f881-4f8e-a404-3a35a12bda3c.
+Reference: full-character study 6e4681a9-b0e5-4aad-9d89-851c38611b83,
+itself derived only from concept/monika-original-v1.png.
+Status: visual study, not an approved master or a repaired compiled rig.
+
+Exact edit prompt:
+
+Edit the supplied complete Monika illustration into a clean FRONT ORTHOGRAPHIC authoring master. Preserve her appealing face, adult anime head/body proportions, chestnut long ponytail, large white hair ribbon with long tails, green eyes, detailed school uniform and painting quality. Make the HEAD VERTICAL with both eyes on the SAME HORIZONTAL LINE, nose, center of lips, chin, neck ribbon and center of pelvis all on one vertical axis. Neck relaxed and shoulders level. She looks directly at viewer with a soft small smile. Two arms relaxed slightly away from torso; fully visible naturally sized hands. Keep natural proportions and continuous coherent anatomy: no large skull, long chin, thin shortened arms, tiny hands, or enlarged hips. Portrait composition from above hair ribbon to JUST BELOW BOTH KNEES; both entire kneecaps visible near the bottom with a modest margin, NO FEET AND NO SHOES in frame. Whole figure around 90 percent of image height. Keep long ponytail reaching near skirt hem and cheek hair framing the face without hiding eyes. REMOVE ALL outer glow, colored haze, shadow halo and background pixels: truly clean transparent cutout, sharp clean anti-aliased character edges with no luminous outline. One complete harmonious character ONLY. No drawing grid, no anatomy diagram, no labels, no borders, no text, no rig controls.

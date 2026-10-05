@@ -7,10 +7,17 @@ none of its textures or meshes are used here.
 
 ## Current checkpoint
 
-- One original concept illustration and fifteen independently generated component
-  drafts are available under `monika_original/`.
-- All sixteen selected files have an alpha channel. Their dimensions, content hashes
+- Visual review failed: the user rejected the assembled head/body proportions.
+  Further gesture authoring is deferred until the complete neutral figure is
+  corrected. Earlier binding tests remain technical evidence, not appearance
+  approval. See `../ORIGINAL_MODEL_PLAN.md` for the revised production sequence.
+- One original concept, one new whole-character proportion study and fifteen
+  independently generated component drafts are available under `monika_original/`.
+- All seventeen selected files have an alpha channel. Their dimensions, content hashes
   and generation identifiers are recorded in `monika_original/provenance.json`.
+- `concept/monika-proportion-study-v2.png` is a built-in image-generation preview.
+  Its exact edit prompt is stored beside it. It has not been split into aligned
+  layers or rigged; residual halo/crop/alignment still require review.
 - Components are not fully aligned. Their sizes differ; a shared canvas in the
   prompt does not guarantee pixel alignment in a generated image.
 - The face draft was losslessly wrapped in PSD and successfully decoded by the

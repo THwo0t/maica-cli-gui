@@ -1,11 +1,24 @@
 {
   "schema_version": 1,
   "updated_at": "2026-10-05",
-  "production_status": "component_drafts_unaligned",
+  "production_status": "visual_rework_required_whole_character_study",
   "runtime_ready": false,
   "tool": "built-in image generation",
   "reference_policy": "New original concept and its independently generated component drafts only; no old rig textures or private conversations",
   "assets": [
+    {
+      "path": "concept/monika-proportion-study-v2.png",
+      "generation_id": "f1850a85-f881-4f8e-a404-3a35a12bda3c",
+      "reference_generation_id": "6e4681a9-b0e5-4aad-9d89-851c38611b83",
+      "original_design_reference": "concept/monika-original-v1.png",
+      "prompt_file": "concept/proportion-study-v2.prompt.txt",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "0a9b274041b584a96555e0fb12121532de35f6a68037534ff33b2eac85681119",
+      "role": "Whole-character proportion rework preview after failed assembled-model visual review; not approved, layered or rigged; halo, crop and symmetry still require review",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
     {
       "path": "concept/monika-original-v1.png",
       "generation_id": "42427e28-c4b9-4598-917b-b67e8ca9aa0b",

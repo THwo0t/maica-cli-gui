@@ -5,7 +5,22 @@
   "host": "Wine 11.17, separate authenticated Xvfb display, TCP disabled",
   "original_component_count": 15,
   "parts_canvas": [2304, 3456],
-  "parts_status": "twenty visible upper-body ArtMeshes, fourteen compiled bindings and ten original SDK expression drafts; actual expression loading, parameter values, independent wink plus automatic blink, five synthetic audio-mouth levels, stop and rapid neutral reset passed; source face-refine13 unchanged; final artwork, expression aesthetics, anatomical perspective, lower-body coverage and authored motions remain unfinished",
+  "parts_status": "visual review failed: user rejected assembled face/body proportions; expressions14 functional evidence remains valid but does not establish appearance acceptance; legs15 is a preserved unaccepted authoring draft; whole-character proportion rework precedes further layers or gestures",
+  "visual_review": {
+    "date": "2026-10-05",
+    "status": "rework_required",
+    "findings": [
+      "Head and lower face are too large/elongated relative to narrow shoulders",
+      "Facial features, thin arms and small hands do not form a coherent whole",
+      "Short ponytail and small bow lose the intended Monika silhouette",
+      "Independent component scaling drifted from the complete original illustration"
+    ],
+    "new_study": "model_art/monika_original/concept/monika-proportion-study-v2.png",
+    "study_status": "whole-character preview only; not approved, layered or rigged",
+    "next_gate": "coherent complete master, then fixed-canvas neutral recomposition before rigging",
+    "local_unaccepted_source": "monika-original-legs15-visual-rework-required.cmo3",
+    "local_unaccepted_source_sha256": "5ec8b1e99177f41fe02e3d90ee9f17749bbcb42ec594c2d7b5d7298c450ea247"
+  },
   "post_save_verification": "Official editor reported Verify after save : SUCCESS",
   "local_checkpoint_directory": "maica gui/.live2d_models/original-authoring/checkpoint-2026-10-05",
   "saved_sources": [
