@@ -49,6 +49,21 @@ under the future moving iris, transparent margins, no glow/cast shadow.
 The resulting draft has outer lashes on the image right; anatomical placement
 must follow the actual image rather than blindly trust the requested side.
 
+## Closed eyelid
+
+Edit the independently generated eye-white layer into its closed counterpart.
+Keep warm dark chestnut tapered eyelashes and soft painted anime line quality.
+Replace the white almond aperture with one graceful downward-bowed closed lid,
+outer lashes on image right and a delicate inner corner on image left. No
+visible eye white, iris, pupil, eyebrow, face, hair or skin patch. Preserve the
+approximate width, center and corner orientation for alignment in the existing
+eye slot. Genuine alpha margins, no checkerboard pixels, captions, frames or
+detached shadow. Readable at small avatar scale, restrained rather than comic.
+The selected draft is `layers/closed-eyelid-v1.png`, generated with the built-in
+image tool using only `layers/eye-white-v1.png` as its reference. The later
+`eyelids09` checkpoint has paired meshes and verified visibility keyforms;
+final eye proportions and character appearance still require refinement.
+
 ## White bow
 
 Only the white satin hair bow, front view: small knot, two broad loops and two

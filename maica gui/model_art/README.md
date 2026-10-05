@@ -7,9 +7,9 @@ none of its textures or meshes are used here.
 
 ## Current checkpoint
 
-- One original concept illustration and fourteen independently generated component
+- One original concept illustration and fifteen independently generated component
   drafts are available under `monika_original/`.
-- All fifteen selected files have an alpha channel. Their dimensions, content hashes
+- All sixteen selected files have an alpha channel. Their dimensions, content hashes
   and generation identifiers are recorded in `monika_original/provenance.json`.
 - Components are not fully aligned. Their sizes differ; a shared canvas in the
   prompt does not guarantee pixel alignment in a generated image.
@@ -160,6 +160,26 @@ node "maica gui/model_art/rig_binding_probe.js" /path/to/live2dcubismcore.min.js
 Finite geometry is not proof of a beautiful or anatomically correct turn.
 Combined poses still need actual renderer captures and visual inspection.
 
+An optional `opacity_curves` object verifies authored piecewise-linear
+visibility independently of other grid axes, including diagonal gaze. Each
+drawable names a real parameter and ordered `[parameter_value, opacity]`
+keyframes covering that parameter's full range. For example, a closed lash
+can fade out by half-open while its iris fades in across the full opening:
+
+```json
+{"axes": {"ParamEyeLOpen": [0, 0.125, 0.5, 0.875, 1],
+          "ParamEyeBallX": [-1, 0, 1], "ParamEyeBallY": [-1, 0, 1]},
+ "opacity_curves": {
+   "ArtMesh18": {"parameter": "ParamEyeLOpen", "keyframes": [[0, 1], [0.5, 0], [1, 0]]},
+   "ArtMesh6": {"parameter": "ParamEyeLOpen", "keyframes": [[0, 0], [1, 1]]}
+ }}
+```
+
+This catches a visible iris during closure even if all vertices are finite.
+The curves are test expectations, not runtime overrides or a replacement for
+official mesh/deformer authoring. FREE's per-object parameter limit can be
+respected by giving a two-axis gaze ArtMesh an independent visibility parent.
+
 The original one-face proof has 27 parameters but no endpoint changes. This is
 the expected result before binding. The newer nine-drawable gaze proof still has
 27 parameters, but only horizontal gaze is bound. The newer mouth03 proof has
@@ -195,6 +215,21 @@ physics rather than after it. These results do not validate final artwork or
 real audio: closed-eye artwork, proportions, hair coverage, expressions and
 authored motions still need work. Full evidence and hashes are recorded in
 `authoring_checkpoint.json`; source/export/capture binaries remain Git-ignored.
+
+The newer `eyelids09` adds a generated closed-lash component as two mirrored
+meshes and separate one-parameter visibility parents for the two gaze-bound
+irises. The official editor verified its save at 10:17:39 SGT. Iris opacity
+reaches zero on closure; lash opacity fades to zero by half-open. The exact
+curves pass 729 eye/gaze combinations, and 78,732 broader poses remain finite.
+All eighteen previous meshes preserve default geometry within `6e-8`, opacity
+and relative order; the two new meshes are invisible at neutral. Seven actual
+Qt eye poses include both winks and a half-open pose. Viewed closed-eye captures
+no longer show the former green iris line. Mouth amplitude/stop and temporal
+blink/breath/physics regression also pass. The failed right-lash curve from
+`eyelids06` and intermediate sources remain local: approximate slider entry was
+not an editable exact keyform, so numeric entry corrected it before acceptance.
+These are bounded partial-rig checks, not final eye proportions, expressions,
+motion authoring, real audio or finished character acceptance.
 
 ## Publication boundary
 

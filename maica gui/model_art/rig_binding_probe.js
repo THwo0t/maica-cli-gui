@@ -83,6 +83,21 @@ function probePoseGrid(model, spec) {
   const drawableIds = Array.from(model.drawables.ids)
   for (const id of invariantIds)
     if (!drawableIds.includes(id)) throw new Error('Missing invariant drawable: ' + id)
+  const curves = Object.entries(spec.opacity_curves ?? {}).map(([id, curve]) => {
+    const drawable = drawableIds.indexOf(id)
+    const parameter = indices.indexOf(curve?.parameter)
+    const points = curve?.keyframes
+    if (drawable < 0 || parameter < 0 || !Array.isArray(points) || points.length < 2 ||
+      points.some((point, index) => !Array.isArray(point) || point.length !== 2 ||
+        !point.every(Number.isFinite) || point[1] < 0 || point[1] > 1 ||
+        point[0] < parameters.minimumValues[parameter] ||
+        point[0] > parameters.maximumValues[parameter] ||
+        (index > 0 && point[0] <= points[index - 1][0])) ||
+      points[0][0] !== parameters.minimumValues[parameter] ||
+      points.at(-1)[0] !== parameters.maximumValues[parameter])
+      throw new Error('Invalid opacity curve: ' + id)
+    return { id, drawable, parameter, points }
+  })
   const original = Array.from(parameters.values)
   const defaults = Array.from(parameters.defaultValues)
   const reset = values => values.forEach((value, index) => { parameters.values[index] = value })
@@ -111,6 +126,15 @@ function probePoseGrid(model, spec) {
           Math.abs(drawable.opacity - before.opacity) > epsilon || drawable.order !== before.order))
           throw new Error('Pose unexpectedly changed invariant drawable: ' + drawable.id)
       }
+      for (const { id, drawable, parameter, points } of curves) {
+        const value = parameters.values[parameter]
+        const end = Math.max(1, points.findIndex(point => point[0] >= value))
+        const [x0, y0] = points[end - 1]
+        const [x1, y1] = points[end]
+        const expected = y0 + (y1 - y0) * (value - x0) / (x1 - x0)
+        if (Math.abs(model.drawables.opacities[drawable] - expected) > epsilon)
+          throw new Error('Pose opacity differs from authored curve: ' + id)
+      }
       tested++
     }
     evaluate(0)
@@ -119,6 +143,7 @@ function probePoseGrid(model, spec) {
       axes: Object.fromEntries(indexedAxes.map(axis => [axis.id, axis.values])),
       combination_count: tested,
       invariant_drawables: [...invariantIds],
+      opacity_curve_drawables: curves.map(curve => curve.id),
       passed: true,
     }
   } finally {

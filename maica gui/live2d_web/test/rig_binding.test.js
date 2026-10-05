@@ -131,3 +131,39 @@ test('pose grid validates axes, tolerances and drawable identities', () => {
   }), /Missing invariant drawable/)
   assert.equal(probe.probePoseGrid(model, { axes: { Unused: [0, 0, 1] } }).combination_count, 2)
 })
+
+test('opacity curves catch hidden visibility errors across unrelated keyforms', () => {
+  const model = fixture()
+  const before = structuredClone({ parameters: model.parameters.values, drawables: model.drawables })
+  const spec = {
+    axes: { Fade: [0, .125, .5, .875, 1], EyeOpen: [0, .5, 1], MouthOpen: [0, 1] },
+    opacity_curves: { Eye: { parameter: 'Fade', keyframes: [[0, 0], [1, 1]] } },
+  }
+  assert.equal(probe.probePoseGrid(model, spec).combination_count, 30)
+  assert.deepEqual(model.parameters.values, before.parameters)
+  assert.deepEqual(model.drawables, before.drawables)
+  const update = model.update
+  model.update = function () {
+    update.call(this)
+    if (this.parameters.values[0] === 0 && this.parameters.values[2] === 0)
+      this.drawables.opacities[0] = 1
+  }
+  assert.throws(() => probe.probePoseGrid(model, spec), /Pose opacity differs from authored curve: Eye/)
+  assert.deepEqual(model.parameters.values, before.parameters)
+})
+
+test('opacity curves validate identities and finite complete ordered keyframes', () => {
+  for (const curve of [null, {}, { parameter: 'Unknown', keyframes: [[0, 0], [1, 1]] },
+    { parameter: 'Fade', keyframes: [[0, NaN], [1, 1]] },
+    { parameter: 'Fade', keyframes: [[0, 0], [0, 1]] },
+    { parameter: 'Fade', keyframes: [[.5, 0], [1, 1]] },
+    { parameter: 'Fade', keyframes: [[0, 0], [1, 2]] }])
+    assert.throws(() => probe.probePoseGrid(fixture(), {
+      axes: { Unused: [0] }, opacity_curves: { Eye: curve },
+    }), /Invalid opacity curve/)
+  assert.throws(() => probe.probePoseGrid(fixture(), {
+    axes: { Unused: [0] }, opacity_curves: {
+      Missing: { parameter: 'Fade', keyframes: [[0, 0], [1, 1]] },
+    },
+  }), /Invalid opacity curve/)
+})

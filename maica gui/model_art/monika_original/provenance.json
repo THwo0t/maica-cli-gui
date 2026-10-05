@@ -4,7 +4,7 @@
   "production_status": "component_drafts_unaligned",
   "runtime_ready": false,
   "tool": "built-in image generation",
-  "reference_policy": "New original concept only; no old rig textures or private conversations",
+  "reference_policy": "New original concept and its independently generated component drafts only; no old rig textures or private conversations",
   "assets": [
     {
       "path": "concept/monika-original-v1.png",
@@ -153,6 +153,17 @@
       "height": 1536,
       "sha256": "1085b093119f6170aa3c0bbe351da2b47eb99dd5217138af9e81533623bb4913",
       "role": "Continuous cheek-side chestnut lock for independent sway and physics",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/closed-eyelid-v1.png",
+      "generation_id": "c8d91587-e0ad-451e-98b1-0f36f33d915e",
+      "reference_asset": "layers/eye-white-v1.png",
+      "width": 1774,
+      "height": 887,
+      "sha256": "949e1178e46bea70067e2652f3f4d1a0809e5d51691ffe17d35cddcd8a1b3935",
+      "role": "Graceful closed eyelid with matching chestnut lashes; paired meshes and visibility keyforms verified in eyelids09, not final character appearance acceptance",
       "has_alpha": true,
       "transparent_corner": true
     }

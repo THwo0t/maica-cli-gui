@@ -50,7 +50,7 @@ assets and explicitly record generated-art provenance and rig/tool versions.
 
 ## Checkpoint - 2026-10-05
 
-Original concept plus fourteen independent component drafts are recorded under
+Original concept plus fifteen independent component drafts are recorded under
 `model_art/monika_original/`. They have alpha channels but are not aligned yet.
 The lossless PSD container has been decoded by the official 5.3.04 FREE editor
 in an isolated Wine prefix. A separate authenticated Xvfb display now supports
@@ -250,3 +250,34 @@ a green line, eye proportions and back-head/long ponytail coverage need work,
 and the head warp is not anatomical perspective. Mouth form, eyebrows, finished
 expressions/motions and framing remain unfinished. This source is a real but
 partial new rig, still local and excluded from finished-model Releases.
+
+## Closed-eye artwork checkpoint
+
+`eyelids09` was saved and verified by the official editor at 10:17:39 SGT.
+An independently generated thin chestnut closed lash is imported as two mirrored
+ArtMeshes, with draw order 565 and opening-dependent opacity. Each existing iris
+keeps its two gaze axes; a one-parameter parent supplies blink visibility within
+the FREE editor's per-object parameter limit. No old model artwork is reused.
+
+The development Core probe now supports explicit piecewise-linear opacity
+expectations. It caught a right-lash midpoint mismatch in `eyelids06/08`, rather
+than accepting finite geometry as correct closure. Exact numeric keyform entry
+resolved the mismatch. Both irises fade from zero to one; both closed lashes
+fade from one at closed to zero by half-open. All 729 eye/gaze combinations pass
+with face, front hair, brows and jacket invariant. The broader 78,732 poses pass
+again. The previous eighteen meshes preserve neutral geometry within `6e-8`,
+opacity and relative order, while the two new lashes are invisible at neutral.
+
+Seven actual embedded Qt captures verify gaze, closed eyes, both winks and a
+half-open pose. The collapsed green iris line is absent in viewed captures.
+Five synthetic mouth amplitudes still differ, and stopping returns exactly to
+closed mouth. A 257-sample run verifies automatic blinking, restrained breathing
+and opposing/settling ponytail physics. These tests use isolated configuration,
+no Engine, private memory, API request or real audio device. The raw export,
+derived runtime metadata, source checkpoints, failed intermediate and passing
+evidence are separately retained locally and excluded from Releases.
+
+Next bounded work is facial expression forms and proportion refinement, followed
+by concealed hair coverage and the longer ponytail/framing. Anatomical perspective,
+lower-body coverage, expressions, authored motions and real-audio acceptance
+remain incomplete; this is not a finished-model Release.
