@@ -331,6 +331,15 @@ and rendered evidence stay in the ignored local `expressions14-*` directories.
 
 ## Publication boundary
 
+Authoring is paused at `face19` by user request (2026-10-05). The dedicated
+`codex/live2d-checkpoint-2026-10-05` branch and matching checkpoint release
+preserve editable sources and original drafts independently of product work.
+The latest compiled eye revision passes 729 combined blink/gaze affine checks;
+full facial/body appearance is still rejected and requires rework. `jacket-v3`
+has a PSD ready for import, but has not replaced the current rig torso.
+The checkpoint archive includes a per-file SHA-256 manifest and excludes Core,
+the editor, third-party rigs and all application/user state.
+
 These original generated source images may be backed up with project source.
 They are intentionally absent from the runtime package resource allowlist
 until a new rig has passed visual and functional acceptance. Do not bundle the

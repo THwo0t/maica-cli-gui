@@ -1,11 +1,36 @@
 {
   "schema_version": 1,
   "updated_at": "2026-10-05",
-  "production_status": "headbase17_partial_rig_visual_rework_in_progress",
+  "production_status": "paused_independent_authoring_checkpoint_face19",
   "runtime_ready": false,
   "tool": "built-in image generation",
   "reference_policy": "New original concept and its independently generated component drafts only; no old rig textures or private conversations",
   "assets": [
+    {
+      "path": "concept/monika-anatomy-study-v3.png",
+      "generation_id": "f262f4ac-be67-4fb3-a729-e7852ef04661",
+      "original_design_reference": "concept/monika-proportion-study-v2.png",
+      "prompt_file": "concept/anatomy-study-v3.prompt.txt",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "01866ed08946ccf6b91a41b62a2f8feb600b244764f2ddc2d5cd0896ff0411cd",
+      "role": "Coherent face and relaxed-body anatomy study after the second rejected assembled-model review; unapproved reference, not a rig",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
+    {
+      "path": "layers/jacket-v3.png",
+      "generation_id": "84292e3b-30a6-44c5-b78c-8416346a52ea",
+      "reference_generation_id": "f9caac60-86e7-4efa-87bd-7ba77f0fc39d",
+      "original_design_reference": "layers/jacket-v1.png",
+      "prompt_file": "layers/jacket-v3.prompt.txt",
+      "width": 1213,
+      "height": 1296,
+      "sha256": "82a1186a1ecbfc8ac139b4567e84398f98a73e884f030c0b80a72e14b5489e0e",
+      "role": "Flatter chest drape and relaxed waist, stronger second revision; lossless PSD prepared but not imported into the saved rig",
+      "has_alpha": true,
+      "transparent_corner": true
+    },
     {
       "path": "layers/head-base-v2.png",
       "generation_id": "8da9083a-1acd-4981-aad7-620c862bbdf7",
@@ -26,7 +51,7 @@
       "width": 1254,
       "height": 1254,
       "sha256": "c0aea1bcad3213caf8a2e4e134f4dc719bf6a103f044e530efcb3bd8a158e086",
-      "role": "Narrow extended-neck texture draft; official PSD replacement in neck18, but mesh coverage, atlas and runtime export remain pending; not a finished seam correction",
+      "role": "Extended-neck texture imported and remeshed in neck18; SDK and Qt expressions checked, neck still too long and full anatomy unaccepted",
       "has_alpha": true,
       "transparent_corner": true
     },
