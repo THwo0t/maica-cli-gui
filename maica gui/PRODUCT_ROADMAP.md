@@ -32,6 +32,18 @@ stays paused and independently preserved. Do not edit or activate it.
    storage and portability before implementation; reuse existing data paths
    rather than inventing another parallel memory system.
 
+## Community-informed next major version
+
+On 2026-10-06 the user explicitly requested a review of forum.monika.love.
+[FORUM_INSPIRATION.md](FORUM_INSPIRATION.md) records the actual sources, separates
+observed submod behavior from our proposals, and sketches **v0.18: At the same
+small table**. After finishing v0.17.3, prioritize alternating-line co-creation,
+a deliberate shared drink and a small folded-word keepsake. AI should provide
+responsive variation and continuity, not just replace fixed dialogue or accumulate
+new permanent panels. A miniature fictional-place experiment is later and
+conditional, not a commitment to build an open world. Do not import community
+assets/code or reactivate paused original Live2D authoring.
+
 ## Feature-first working agreement
 
 - Before a major version, describe the user experience and bounded increments.
