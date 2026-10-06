@@ -1,10 +1,12 @@
 """Character-first desktop layout; a single history widget and input survive view changes."""
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import Qt, QTimer, QVariantAnimation, QEasingCurve
 from PySide6.QtWidgets import (
     QWidget, QFrame, QLabel, QPushButton, QTextEdit, QPlainTextEdit,
-    QVBoxLayout, QHBoxLayout, QMenu, QDialog, QGraphicsOpacityEffect, QListWidget,
+    QVBoxLayout, QHBoxLayout, QMenu, QDialog, QGraphicsOpacityEffect, QListWidget, QProgressBar,
 )
 from chat_widgets import ChatLog
 from stage_widget import StageWidget
@@ -128,7 +130,19 @@ class CompanionShell(QWidget):
         self.voice_status.setWordWrap(True)
         self.voice_status.setMaximumHeight(42)
         self.voice_status.hide()
-        layout.addWidget(self.voice_status)
+        voice_row = QHBoxLayout()
+        voice_row.addWidget(self.voice_status, 1)
+        self.input_level = QProgressBar()
+        self.input_level.setRange(0, 100)
+        self.input_level.setTextVisible(False)
+        self.input_level.setFixedSize(84, 6)
+        self.input_level.setAccessibleName('Microphone input level')
+        self.input_level.setToolTip('Live input level; kept locally, not stored in chat.')
+        self.input_level.setStyleSheet('QProgressBar { border: none; background: #eed7de; border-radius: 3px; } '
+                                      'QProgressBar::chunk { background: #bd6c88; border-radius: 3px; }')
+        self.input_level.hide()
+        voice_row.addWidget(self.input_level)
+        layout.addLayout(voice_row)
         composer = QHBoxLayout()
         composer.setSpacing(8)
         self.input_box = QTextEdit()
@@ -140,6 +154,7 @@ class CompanionShell(QWidget):
         self.input_box.installEventFilter(owner)
         composer.addWidget(self.input_box, 1)
         self.listen_button = QPushButton('Listen')
+        self.listen_button.setToolTip('Click to listen/finish, or hold F8 in this window. Voice > Hold-to-talk button enables press/release.')
         self.listen_button.clicked.connect(owner.listen_once)
         composer.addWidget(self.listen_button)
         self.send_button = QPushButton('Send')
@@ -164,6 +179,9 @@ class CompanionShell(QWidget):
         self.conversation_action = voice_menu.addAction('Voice conversation')
         self.conversation_action.setCheckable(True)
         self.conversation_action.triggered.connect(owner.toggle_voice_conversation)
+        self.hold_action = voice_menu.addAction('Hold-to-talk button (F8 also works)')
+        self.hold_action.setCheckable(True)
+        self.hold_action.triggered.connect(owner.toggle_hold_to_talk)
         voice_menu.addAction('Cancel recording', owner.cancel_voice_input)
         voice_menu.addAction('Stop playback', owner.stop_tts)
         voice_menu.addAction('Stop voice and reply (Esc)', owner.interrupt_interaction)
@@ -228,6 +246,14 @@ class CompanionShell(QWidget):
     def set_voice_status(self, text):
         self.voice_status.setText(text[-240:])
         self.voice_status.setVisible(bool(text))
+
+    def set_input_level(self, value=None, *, active=False):
+        if not active:
+            self.input_level.setValue(0)
+        elif value is not None:
+            level = float(value)
+            self.input_level.setValue(round(min(1., max(0., level) * 4) * 100) if math.isfinite(level) else 0)
+        self.input_level.setVisible(active)
 
     def set_dictation_pending(self, pending):
         self.insert_dictation_action.setVisible(pending)

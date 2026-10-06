@@ -61,6 +61,18 @@ credentials. Never attach private memories, audio recordings or keys to an issue
    include account identifiers, speech text or tokens. Close/reopen: timing history
    starts empty and the microphone remains off.
 
+### Hold-to-talk acceptance (v0.17.1)
+
+With the same disposable profile, focus the main window and hold F8. Capture
+must be visible, old playback stopped and the local input meter responsive.
+Pause within the phrase: held recognition should not finish because of silence,
+but the configured maximum duration remains. Release and review the appended
+draft before Send. Repeat using Voice > Hold-to-talk button; release outside it
+once. Switch windows or press Esc during capture: it must cancel, never send.
+Check F8 in another app/dialog and during IME composition: no recording should
+start. Opening the menu to enable the mode does not grant always-listening.
+These are real-device checks, not performed by unattended regression tests.
+
 ## Meaning of timings
 
 - Recognition start: accepted Listen action; first transcript: accepted nonempty

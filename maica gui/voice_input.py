@@ -64,13 +64,15 @@ class VoiceInputController(QObject):
             self.cancel()
             self.config = dict(config)
 
-    def start(self):
+    def start(self, *, auto_finish=None):
         if self.closed or self.busy:
             return False
         self.generation += 1
         session = InputSession(self.generation)
         self.session = session
         snapshot = dict(self.config)
+        if auto_finish is not None:
+            snapshot['stt_auto_finish'] = bool(auto_finish)
         self.event.emit({'kind': 'connecting'})
 
         def run():
@@ -79,13 +81,16 @@ class VoiceInputController(QObject):
                     self._update.emit(session.generation, event)
 
             try:
-                provider = self.provider_factory(snapshot)
-                if hasattr(provider, 'listen_stream'):
-                    result = provider.listen_stream(
-                        publish, session.stop, session.token)
+                if session.stop.is_set() or session.token.cancelled:
+                    result = {'ok': True, 'text': ''}
                 else:
-                    publish({'kind': 'listening'})
-                    result = provider.listen()
+                    provider = self.provider_factory(snapshot)
+                    if hasattr(provider, 'listen_stream'):
+                        result = provider.listen_stream(
+                            publish, session.stop, session.token)
+                    else:
+                        publish({'kind': 'listening'})
+                        result = provider.listen()
             except Exception as exc:
                 result = {'ok': False, 'text': '', 'error': compact_tts_error(
                     str(exc), snapshot.get('stt_bailian_api_key'), snapshot.get('tts_bailian_api_key'))}

@@ -80,6 +80,7 @@ from live2d_model import Live2DModelError, import_live2d_zip, validate_live2d_mo
 from runtime_settings import RuntimeSettingsController, merge_runtime_config  # noqa: E402
 from speech import SpeechController, available_audio_output_names  # noqa: E402
 from voice_input import VoiceInputController  # noqa: E402
+from hold_to_talk import HoldToTalk
 from tts import redact_secret  # noqa: E402
 from product_setup import connection_hint
 from pressed_page import PressedPageDialog
@@ -397,6 +398,10 @@ class MainWindow(QMainWindow):
             setattr(self, name, getattr(self.root_widget, name))
         self.root_widget.stage.avatar_resized.connect(self._refresh_avatar_geometry)
         self.image_composer.changed.connect(self._attachments_changed)
+        self.hold_to_talk = HoldToTalk(self, self.listen_button, self._begin_hold_to_talk,
+                                      self._finish_hold_to_talk, self._cancel_hold_to_talk,
+                                      self.listen_once)
+        self.hold_to_talk.changed.connect(self._refresh_voice_status)
 
     def _refresh_avatar_geometry(self):
         if self.avatar_controller is not None and not self._shutdown_started:
@@ -448,6 +453,7 @@ class MainWindow(QMainWindow):
                 event.accept()
             return
         self._shutdown_started = True
+        self.hold_to_talk.close()
         self._held_dictation = ''
         self._voice_output_turn = self._voice_output_phase = ''
         self._refresh_voice_status()
@@ -551,7 +557,10 @@ class MainWindow(QMainWindow):
         kind = str(event.get('kind') or '')
         payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
         output_turn = str(payload.get('turn_id') or '')
-        if output_turn and output_turn == getattr(self, '_reading_speech_turn', '') and kind in {'speech.finished', 'speech.failed', 'speech.cancelled'}:
+        reading_turn = getattr(self, '_reading_speech_turn', '')
+        if reading_turn and output_turn and (
+                output_turn == reading_turn and kind in {'speech.finished', 'speech.failed', 'speech.cancelled'}
+                or kind == 'speech.started' and output_turn != reading_turn):
             self._reading_speech_turn = ''
             if self.reading_dialog is not None:
                 self.reading_dialog.set_reading(False)
@@ -901,18 +910,52 @@ class MainWindow(QMainWindow):
         self._voice_draft = self.input_box.toPlainText()
         self.voice_input.start()
 
+    def toggle_hold_to_talk(self, enabled: bool) -> None:
+        self.hold_to_talk.set_button_mode(enabled)
+
+    def _begin_hold_to_talk(self):
+        if (self._shutdown_started or self.voice_input.busy or self._composer_is_composing()
+                or self._held_dictation or not (self.backend_ready_result or {}).get('ok')):
+            return None
+        # Held dictation is explicit review, never permission to auto-send/resume.
+        self._end_voice_conversation()
+        self.last_user_activity = dt.datetime.now()
+        if not self.input_box.isEnabled():
+            self.cancel_active_turn()
+        else:
+            self.stop_tts()
+        self._voice_draft = self.input_box.toPlainText()
+        if self.voice_input.start(auto_finish=False):
+            return self.voice_input.generation
+        return None
+
+    def _finish_hold_to_talk(self, generation):
+        if self.voice_input.busy and self.voice_input.generation == generation:
+            self.voice_input.finish()
+
+    def _cancel_hold_to_talk(self, generation):
+        if self.voice_input.busy and self.voice_input.generation == generation:
+            self.voice_input.cancel()
+
     def _handle_voice_input_event(self, event: dict) -> None:
         if self._shutdown_started:
             return
         kind = event.get('kind')
         if kind == 'level':
+            self.root_widget.set_input_level(event.get('value', 0), active=(
+                self.voice_input.busy and self.voice_input.phase == 'listening'))
             return
+        if kind in {'idle', 'cancelled'}:
+            self.hold_to_talk.retire()
         self._refresh_voice_status()
 
     def _refresh_voice_status(self) -> None:
         """Project owned phases into one compact line, without starting voice work."""
         finalizing = self.voice_input.busy and self.voice_input.phase == 'finalizing'
-        self.listen_button.setText('Finishing...' if finalizing else 'Finish' if self.voice_input.busy else 'Listen')
+        hold = getattr(self, 'hold_to_talk', None)
+        held = bool(hold and hold.held)
+        self.listen_button.setText('Finishing...' if finalizing else 'Release to finish' if held
+                                   else 'Finish' if self.voice_input.busy else 'Hold to talk' if hold and hold.button_mode else 'Listen')
         self.listen_button.setEnabled(not finalizing and not self._shutdown_started)
         text = ''
         if not self._shutdown_started:
@@ -922,6 +965,8 @@ class MainWindow(QMainWindow):
                     'listening': 'Listening... Press Finish when ready.',
                     'finalizing': 'Finishing recognition...',
                 }.get(self.voice_input.phase, '')
+                if held and self.voice_input.phase == 'listening':
+                    text = 'Listening... Release F8 or the button to finish.'
                 transcript = self.voice_input.transcript
                 if transcript:
                     text += '  ' + transcript[-160:]
@@ -937,8 +982,13 @@ class MainWindow(QMainWindow):
                 text = 'Listening resumes shortly...'
         self.root_widget.set_dictation_pending(bool(self._held_dictation))
         self.root_widget.set_voice_status(text)
+        self.root_widget.set_input_level(active=(not self._shutdown_started
+            and self.voice_input.busy and self.voice_input.phase == 'listening'))
 
     def cancel_voice_input(self) -> None:
+        hold = getattr(self, 'hold_to_talk', None)
+        if hold:
+            hold.retire()
         self._end_voice_conversation()
         self.voice_input.cancel()
         self._refresh_voice_status()

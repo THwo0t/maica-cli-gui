@@ -1,4 +1,26 @@
-# MAICA GUI v0.17.0
+# MAICA GUI v0.17.1
+
+## Hold to talk
+
+Hold **F8** while the main window is focused to dictate; release it to finish the
+phrase. Alternatively enable **Voice > Hold-to-talk button** and press/release
+the existing Listen button. This choice is local to the app session and does not
+start recording by itself. Normal click-to-listen/Finish remains the default.
+No global hotkey is installed; F8 in other windows or dialogs is not intercepted.
+
+Starting a held phrase interrupts old playback and leaves voice conversation.
+Complete recognition is appended to your draft for review, never automatically
+sent. IME composition and waiting dictation are preserved. Silence finishing is
+disabled for that held phrase only; the configured recording timeout still
+bounds it. Releasing during connection does not subsequently open the microphone.
+Changing windows, hiding the app, Esc and closing cancel an owned held capture.
+
+The small rose input meter uses existing live recognition levels. It is visible
+only during capture and clears on finishing/cancellation; it is not stored in
+chat or sent to the reply model. Bailian remains the realtime provider. Windows
+Speech compatibility still cannot recover an incomplete phrase on release.
+Reading controls now retire when another speech session replaces narration.
+See `RELEASE_NOTES_v0.17.1.md` for synthetic checks and native-device limitations.
 
 ## Read together
 

@@ -2,7 +2,13 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.17.0 - Read together**. Open **Menu > Read together** to
+Current preview: **v0.17.1 - Hold to talk**. Hold F8 in the focused main window
+to dictate, release to finish, and review the phrase in your draft. Or enable
+**Voice > Hold-to-talk button** for press/release on the existing Listen button.
+A quiet input meter uses existing recognition levels; nothing records at startup.
+See [`RELEASE_NOTES_v0.17.1.md`](maica%20gui/RELEASE_NOTES_v0.17.1.md).
+
+**Read together** remains available. Open **Menu > Read together** to
 paste text or explicitly open a UTF-8 document, select a passage and discuss it
 with Monika. Only the chosen passage is sent through your ordinary chat; opening
 or editing a document makes no request. You can read it with the existing voice
@@ -39,6 +45,7 @@ provided by the user and are never bundled with a Release.
 - Windows Speech Recognition STT MVP.
 - Duplex Bailian Paraformer STT with interim text, phrase finishing and draft preservation.
 - Opt-in voice conversation with playback-aware listening and microphone interruption.
+- Window-local F8/optional button hold-to-talk, draft review and a quiet live input meter.
 - Compact connection guidance and explicitly refreshed microphone choices.
 - Pressed Page: editable, locally exported passages selected from your conversation.
 - Read together: local reading desk, selected-passage discussion, narration and Pressed Pages.

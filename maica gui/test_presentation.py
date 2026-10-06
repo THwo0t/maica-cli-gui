@@ -32,7 +32,7 @@ class Owner(QMainWindow):
         for name in ('listen_once', 'cancel_voice_input', 'send_or_cancel', 'send_spire', 'toggle_tts', 'stop_tts', 'toggle_voice_conversation',
                      'interrupt_interaction', 'insert_recognized_text', 'discard_recognized_text',
                      'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
-                     'toggle_pet', 'toggle_debug_panel', 'open_pressed_page', 'open_connection_setup', 'open_reading_desk'):
+                     'toggle_pet', 'toggle_debug_panel', 'open_pressed_page', 'open_connection_setup', 'open_reading_desk', 'toggle_hold_to_talk'):
             setattr(self, name, Mock())
         self.voice_input = Mock()
         from voice_metrics import VoiceMetrics

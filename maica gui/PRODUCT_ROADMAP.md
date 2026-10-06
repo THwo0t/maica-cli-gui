@@ -51,7 +51,7 @@ stays paused and independently preserved. Do not edit or activate it.
 - Existing streaming STT, early PCM playback, random Wikipedia topics and
   Pressed Page export are baseline capabilities, not new milestone claims.
 
-## v0.16 archive
+## Implementation review
 
 v0.17.0 implementation review: the reading desk reuses ordinary chat, existing
 speech and Pressed Pages, with one menu entry and no schema/dependency changes.
@@ -60,6 +60,20 @@ idle topics wait while reading. Twelve synthetic reading checks include two
 consecutive completed discussions. Continue with hold-to-talk, not a new cycle
 of speculative parser or controller repairs. Native/provider acceptance remains
 separate from fake/offscreen checks.
+
+v0.17.1 scope: focused-window F8 and an optional mode for the existing Listen
+button, release-to-finish dictation and a small local level meter. Reuse the same
+recognizer, timeout, language and draft/IME review. Keep normal click recognition
+and opt-in half-duplex conversation; held dictation exits automatic turn-taking.
+No device discovery or cloud request is part of unattended validation. Include
+the reading-to-voice ownership handoff with this feature, not another repair-only
+increment. Continue next with Quiet company, not always-listening or Rust.
+Sixteen new fake/offscreen checks and the full clean-copy regression/smoke suite
+pass. Runtime packaging adds one small gesture module (199 pinned resources),
+not another recognizer, dependency or database. Native mic/provider acceptance
+is still pending; publication must also pass committed-snapshot and CI gates.
+
+## v0.16 archive
 
 The following historical scope and evidence are retained for rollback context.
 Earlier next-scope recommendations are superseded by the active plan above.

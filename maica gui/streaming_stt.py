@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import array
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import math
 import threading
@@ -47,6 +47,10 @@ class RecognitionTranscript:
 
 @contextmanager
 def microphone_chunks(config, stop, token):
+    token.check()
+    if stop.is_set():
+        yield iter(())
+        return
     import sounddevice as sd
     with sd.RawInputStream(samplerate=16000, blocksize=1600, channels=1,
                            dtype='int16', device=config.get('audio_input_device') or None) as stream:
@@ -70,6 +74,8 @@ class ParaformerStream:
     def listen(self, on_update=None, stop_event=None, cancel_token=None):
         token = cancel_token or CancellationToken()
         stop = stop_event or threading.Event()
+        if token.cancelled or stop.is_set():
+            return {'ok': False, 'text': '', 'cancelled': True, 'error': ''}
         update = on_update or (lambda _event: None)
         api_key = self.provider._api_key()
         if not api_key:
@@ -162,7 +168,9 @@ class ParaformerStream:
             threshold = float(self.config.get('stt_energy_threshold', .012))
             last_voice = None
             voiced_seconds = 0.0
-            with self.capture_factory(self.config, stop, token) as chunks:
+            # A quick release during the handshake must not subsequently open input.
+            with (self.capture_factory(self.config, stop, token) if not stop.is_set()
+                  else nullcontext(iter(()))) as chunks:
                 update({'kind': 'listening'})
                 for pcm in chunks:
                     token.check()
