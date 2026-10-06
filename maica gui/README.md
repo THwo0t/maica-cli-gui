@@ -1,4 +1,31 @@
-# MAICA GUI v0.16.12
+# MAICA GUI v0.17.0
+
+## Read together
+
+Open **Menu > Read together** for a small shared reading desk. Paste a poem or
+paragraph, or open a UTF-8 `.txt`/`.md` file up to 1 MiB. For a long document,
+highlight a passage of at most 2400 characters. The original stays visible and
+editable; it is never silently shortened or interpreted as rich HTML.
+
+Write a question or leave it blank to ask what caught Monika's attention. **Ask
+Monika** sends only the chosen passage, optional title and question through the
+same Engine and ordinary conversation history. Her validated final reply appears
+in both the reading desk and main chat, separate from the original source. The
+configured reply language still applies. This does not create another Engine,
+automatically import a document into memory, or use the attached images/main chat
+draft. Closing and reopening the desk retains its text for this app session.
+While the desk is open, idle proactive topics wait rather than interrupt reading.
+
+**Read passage** uses the existing voice when enabled, with its usual annotation
+filtering and current reply-language voice. Choose a matching reply language for
+cross-language source narration. **Stop reading** stops that owned audio only;
+**Stop reply** uses normal chat cancellation. Opening, editing and selecting text
+never starts a microphone or provider request. **Make Pressed Page** opens the
+existing editable export preview using the selected original words.
+
+No dependency, schema change or paused Live2D authoring is added. The v0.17
+roadmap restores feature-first iteration: shared reading, hold-to-talk, quiet
+company and a deliberately resumed discussion. See `RELEASE_NOTES_v0.17.0.md`.
 
 ## Retire speech before handoff
 

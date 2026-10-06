@@ -83,6 +83,8 @@ from voice_input import VoiceInputController  # noqa: E402
 from tts import redact_secret  # noqa: E402
 from product_setup import connection_hint
 from pressed_page import PressedPageDialog
+from reading_desk import ReadingDeskDialog, reading_prompt
+from language_runtime import conforms_to_language
 from voice_metrics import VoiceMetrics
 
 try:
@@ -285,6 +287,8 @@ class MainWindow(QMainWindow):
         self.data_dialog: DataManagerDialog | None = None
         self.settings_dialog: SettingsDialog | None = None
         self._pressed_pages = []
+        self.reading_dialog: ReadingDeskDialog | None = None
+        self._reading_speech_turn = ''
         self.eval_dialog: EvalDialog | None = None
         self.pet_window: Any = None
         from pet_link import PetLinkServer
@@ -457,6 +461,9 @@ class MainWindow(QMainWindow):
         self.voice_resume_timer.stop()
         self.voice_input.close()
         self.speech.close()
+        if self.reading_dialog is not None:
+            self.reading_dialog.set_reading(False)
+            self.reading_dialog.close()
         self.idle_timer.stop()
         self.typing_timer.stop()
         self.avatar_timer.stop()
@@ -544,6 +551,10 @@ class MainWindow(QMainWindow):
         kind = str(event.get('kind') or '')
         payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
         output_turn = str(payload.get('turn_id') or '')
+        if output_turn and output_turn == getattr(self, '_reading_speech_turn', '') and kind in {'speech.finished', 'speech.failed', 'speech.cancelled'}:
+            self._reading_speech_turn = ''
+            if self.reading_dialog is not None:
+                self.reading_dialog.set_reading(False)
         if kind == 'speech.started' and output_turn:
             self._voice_output_turn = output_turn
             self._voice_output_phase = 'preparing'
@@ -768,8 +779,8 @@ class MainWindow(QMainWindow):
         self.set_busy(True)
         self._request_turn('chat', text, images=images)
 
-    def _request_turn(self, source: str, text: str, images=()) -> None:
-        turn_id = str(uuid.uuid4())
+    def _request_turn(self, source: str, text: str, images=(), *, turn_id=None) -> None:
+        turn_id = turn_id or str(uuid.uuid4())
         self.voice_resume_timer.stop()
         self.voice_input.cancel()
         self._voice_pending_text = ''
@@ -1087,6 +1098,68 @@ class MainWindow(QMainWindow):
         self.eval_dialog.raise_()
         self.eval_dialog.activateWindow()
 
+    def open_reading_desk(self) -> None:
+        if self._shutdown_started:
+            return
+        if self.reading_dialog is None:
+            self.reading_dialog = ReadingDeskDialog(self)
+            self.reading_dialog.discuss_requested.connect(self.discuss_reading)
+            self.reading_dialog.read_requested.connect(self.read_passage)
+            self.reading_dialog.stop_requested.connect(self.stop_reading)
+            self.reading_dialog.page_requested.connect(self.open_pressed_page)
+        self.reading_dialog.show()
+        self.reading_dialog.raise_()
+        self.reading_dialog.activateWindow()
+
+    def discuss_reading(self, passage: str, question: str, title: str) -> None:
+        if self._shutdown_started or not self.reading_dialog:
+            return
+        if not self.input_box.isEnabled() or not (self.backend_ready_result or {}).get('ok'):
+            self.reading_dialog.status.setText('Wait for the current reply or connection before asking.')
+            return
+        if self._composer_is_composing():
+            self.reading_dialog.status.setText('Finish composing your main chat draft before asking. It will be preserved.')
+            return
+        prompt = reading_prompt(passage, question, title, self.current_config.get('language', 'en'))
+        self.cancel_voice_input()
+        self.stop_tts()
+        self.last_user_activity = dt.datetime.now()
+        self.idle_spire_sent = False
+        self.add_user_message(prompt)
+        self.set_busy(True)
+        turn_id = str(uuid.uuid4())
+        self.reading_dialog.begin_discussion(turn_id)
+        self._request_turn('chat', prompt, turn_id=turn_id)
+
+    def read_passage(self, passage: str) -> None:
+        if self._shutdown_started or not self.reading_dialog:
+            return
+        if not self.input_box.isEnabled():
+            self.reading_dialog.status.setText('Wait for the current reply before reading aloud.')
+            return
+        if not self.tts_enabled:
+            self.reading_dialog.status.setText('Enable voice in the Voice menu first, then choose Read passage.')
+            return
+        if not conforms_to_language(passage, str(self.current_config.get('language', 'en'))):
+            self.reading_dialog.status.setText('Choose a Reply language matching this passage before reading aloud.')
+            return
+        self.cancel_voice_input()
+        self.stop_tts()
+        self.last_user_activity = dt.datetime.now()
+        self._reading_speech_turn = 'reading-' + str(uuid.uuid4())
+        self.reading_dialog.set_reading(True)
+        self.reading_dialog.status.setText('Reading with your existing voice. Speech skips annotations; the source is unchanged.')
+        self.speech.begin(self._reading_speech_turn)
+        self.speech.finish(self._reading_speech_turn, passage)
+
+    def stop_reading(self) -> None:
+        if self._shutdown_started:
+            return
+        if self.reading_dialog and self.reading_dialog.turn_id == self.dialogue.active_turn_id and self.reading_dialog.turn_id:
+            self.cancel_active_turn()
+        elif self._reading_speech_turn and self.speech.active_turn_id == self._reading_speech_turn:
+            self.stop_tts()
+
     def toggle_pet(self) -> None:
         if PetWindow is None:
             self.add_system_message('Desktop pet is unavailable (monika_pet not importable).')
@@ -1259,6 +1332,8 @@ class MainWindow(QMainWindow):
         result_turn_id = str(result.get('turn_id') or '')
         if not self.dialogue.accept_result(result):
             return
+        if self.reading_dialog is not None:
+            self.reading_dialog.accept_result(result)
         self.presentation.finish_result(result)
         self.set_busy(False)
         if self._voice_pending_text:
@@ -1362,6 +1437,7 @@ class MainWindow(QMainWindow):
         if (self.idle_spire_sent or not self.input_box.isEnabled() or self.input_box.toPlainText().strip()
                 or self._composer_is_composing() or self._held_dictation
                 or self.image_composer.images or self.image_composer.loading
+                or (self.reading_dialog is not None and self.reading_dialog.isVisible())
                 or self.voice_conversation or self.voice_input.busy):
             return
         minutes = int(self.current_config.get('gui_idle_spire_minutes') or 12)

@@ -2,43 +2,19 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.16.12 - Retire speech before handoff**. See
-[`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
-[`RELEASE_NOTES_v0.16.12.md`](maica%20gui/RELEASE_NOTES_v0.16.12.md) for completed
-session retirement, cancellation cleanup and callback-safe next-turn playback. See
-[`RELEASE_NOTES_v0.16.11.md`](maica%20gui/RELEASE_NOTES_v0.16.11.md) for consistent
-final/streamed speech cleanup without reading action or code fragments. See
-[`RELEASE_NOTES_v0.16.10.md`](maica%20gui/RELEASE_NOTES_v0.16.10.md) for cancellation,
-producer failures and playback callback ownership. See
-[`RELEASE_NOTES_v0.16.9.md`](maica%20gui/RELEASE_NOTES_v0.16.9.md) for viewport-fit
-keepsakes and atomic export. See
-[`RELEASE_NOTES_v0.16.8.md`](maica%20gui/RELEASE_NOTES_v0.16.8.md) for manual
-dictation review and undoable insertion during input-method composition. See
-[`RELEASE_NOTES_v0.16.7.md`](maica%20gui/RELEASE_NOTES_v0.16.7.md) for window-scoped
-Esc interruption and IME-aware sending. See
-[`RELEASE_NOTES_v0.16.6.md`](maica%20gui/RELEASE_NOTES_v0.16.6.md) for compact voice
-phase feedback and explicit recording cancellation. See
-[`RELEASE_NOTES_v0.16.5.md`](maica%20gui/RELEASE_NOTES_v0.16.5.md) for startup
-ownership, persistent readiness and early-close checks. See
-[`RELEASE_NOTES_v0.16.4.md`](maica%20gui/RELEASE_NOTES_v0.16.4.md) for microphone
-cancellation and draft-safe sending. See
-[`RELEASE_NOTES_v0.16.3.md`](maica%20gui/RELEASE_NOTES_v0.16.3.md) and
-[`VOICE_ACCEPTANCE.md`](maica%20gui/VOICE_ACCEPTANCE.md) for stage timing and
-reproducible acceptance. The preceding
-[`v0.16.2`](maica%20gui/RELEASE_NOTES_v0.16.2.md) adds connection guidance,
-microphone choices and selected-text keepsakes;
-[`v0.16.1`](maica%20gui/RELEASE_NOTES_v0.16.1.md) adds bounded streaming PCM and
-[`v0.16.0`](maica%20gui/RELEASE_NOTES_v0.16.0.md) adds duplex recognition and voice
-turn-taking. Original Live2D authoring
-is paused and preserved in a separate unfinished checkpoint release; it is not
-enabled or bundled with this update. Previous image-message support is described in
-[`RELEASE_NOTES_v0.14.1.md`](maica%20gui/RELEASE_NOTES_v0.14.1.md) for explicit
-image uploads through the configured vision-capable chat API. See
-[`RELEASE_NOTES_v0.14.0.md`](maica%20gui/RELEASE_NOTES_v0.14.0.md) and
-[`ROSE_ATELIER_VALIDATION.md`](maica%20gui/ROSE_ATELIER_VALIDATION.md) for the new
-character-first interface and its validation boundaries. See
-[`STABILIZATION_PROGRESS.md`](maica%20gui/STABILIZATION_PROGRESS.md) for the
-v0.13.1-v0.13.7 milestones and validation boundaries.
+Current preview: **v0.17.0 - Read together**. Open **Menu > Read together** to
+paste text or explicitly open a UTF-8 document, select a passage and discuss it
+with Monika. Only the chosen passage is sent through your ordinary chat; opening
+or editing a document makes no request. You can read it with the existing voice
+or make an editable Pressed Page, without losing your main chat draft.
+See [`RELEASE_NOTES_v0.17.0.md`](maica%20gui/RELEASE_NOTES_v0.17.0.md) for this
+activity and [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the next
+feature milestones. Earlier changes remain documented in their versioned release
+notes and Git tags. Voice measurement and native acceptance instructions are in
+[`VOICE_ACCEPTANCE.md`](maica%20gui/VOICE_ACCEPTANCE.md).
+
+Original Live2D authoring is paused and preserved in a separate unfinished
+checkpoint release; it is neither activated nor bundled with this update.
 
 The project currently focuses on an independent PySide6 GUI. The CLI remains a
 debugger and maintenance console. The GUI supports layered PNG, VTube Studio,
@@ -65,6 +41,7 @@ provided by the user and are never bundled with a Release.
 - Opt-in voice conversation with playback-aware listening and microphone interruption.
 - Compact connection guidance and explicitly refreshed microphone choices.
 - Pressed Page: editable, locally exported passages selected from your conversation.
+- Read together: local reading desk, selected-passage discussion, narration and Pressed Pages.
 - GUI Data Manager for profile, memories, facts, import preview, export/import, and safe debug snapshots.
 - GUI Settings for common non-secret options.
 - GUI Diagnostics export for safe troubleshooting reports.

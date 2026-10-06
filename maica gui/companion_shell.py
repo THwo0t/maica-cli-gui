@@ -200,6 +200,7 @@ class CompanionShell(QWidget):
             ('Details', self.show_details), ('Diagnostics', owner.export_diagnostics),
             ('Evaluation', owner.open_eval), ('Desktop pet', owner.toggle_pet),
             ('Debug', owner.toggle_debug_panel),
+            ('Read together', owner.open_reading_desk),
             ('Pressed Page', owner.open_pressed_page),
         ):
             menu.addAction(label, handler)

@@ -1,4 +1,68 @@
-# MAICA v0.16 - Voice and everyday companionship
+# MAICA v0.17 - Shared moments, not endless maintenance
+
+Revised by direct user feedback on 2026-10-06. Baseline: v0.16.12.
+
+The v0.16.4-v0.16.12 sequence drifted into nine repair-led increments. Those
+repairs remain useful, but regression counts are not the product objective.
+Resume the original brief: real-time voice, a compact finished desktop companion,
+and quiet original activities inspired by MAS and AIRI. Original Live2D authoring
+stays paused and independently preserved. Do not edit or activate it.
+
+## Active feature milestones
+
+1. **v0.17.0 - Read together.** An optional reading desk opens from the existing
+   menu. Paste text or explicitly open a UTF-8 text file, select a passage, and
+   ask Monika about it through the existing Engine. Keep the source visible and
+   distinguish it from her interpretation. Read the selected passage through
+   existing TTS or turn it into an editable Pressed Page. Do not upload the
+   entire document, consume the main chat draft, or create a second Engine.
+2. **v0.17.1 - Hold to talk.** Add a window-local push-to-talk gesture and a quiet
+   input-level indication using existing recognition events. Holding starts
+   visible capture, releasing finishes the phrase, and starting interrupts old
+   playback. This is new interaction, not another release of existing streaming
+   recognition. Keep opt-in half-duplex conversation; no hidden microphone use.
+3. **v0.17.2 - Quiet company.** Let the user name a small activity and deliberately
+   start a quiet shared interval. Suppress idle topic interruptions while it is
+   active. An optional closing conversation responds to what the user says
+   happened, without productivity grades, compulsory timers or guilt. No desktop
+   surveillance, automatic memory harvesting or new permanent dashboard.
+4. **v0.17.3 - A thread to return to.** Let the user mark an actual question or
+   passage as an unfinished discussion and deliberately return to it later.
+   Keep this distinct from quote export and automatic memory summaries. Review
+   storage and portability before implementation; reuse existing data paths
+   rather than inventing another parallel memory system.
+
+## Feature-first working agreement
+
+- Before a major version, describe the user experience and bounded increments.
+  Each ordinary increment must name a new visible behavior, its entry point and
+  an observable acceptance scenario. Review this plan after each checkpoint.
+- Bundle ordinary fixes with a useful feature. Security, data-loss and blocking
+  crash repairs can still be separate urgent checkpoints; do not default every
+  heartbeat to searching for another hypothetical lifecycle defect.
+- Tests, clean packaging and credential audits remain delivery gates, not the
+  feature backlog. Keep commits for rollback; publish usable milestones rather
+  than creating a Release solely for another internal test count.
+- Use temporary state and fake providers in unattended runs. Only an explicit
+  per-session interaction starts microphone capture or cloud requests. Label
+  native device/provider acceptance separately from deterministic checks.
+- Keep one Engine, existing bilingual chains and actual sandbox boundaries.
+  Use UTF-8, preserve private state, and add no Rust without a measured hotspot.
+- Existing streaming STT, early PCM playback, random Wikipedia topics and
+  Pressed Page export are baseline capabilities, not new milestone claims.
+
+## v0.16 archive
+
+v0.17.0 implementation review: the reading desk reuses ordinary chat, existing
+speech and Pressed Pages, with one menu entry and no schema/dependency changes.
+Selection stays local until an explicit action, main drafts/images survive, and
+idle topics wait while reading. Twelve synthetic reading checks include two
+consecutive completed discussions. Continue with hold-to-talk, not a new cycle
+of speculative parser or controller repairs. Native/provider acceptance remains
+separate from fake/offscreen checks.
+
+The following historical scope and evidence are retained for rollback context.
+Earlier next-scope recommendations are superseded by the active plan above.
 
 Baseline: v0.15.0. Revised by user direction on 2026-10-05.
 
