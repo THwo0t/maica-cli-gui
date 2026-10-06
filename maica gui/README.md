@@ -1,4 +1,33 @@
-# MAICA GUI v0.17.1
+# MAICA GUI v0.17.2
+
+## Quiet company
+
+Open **Menu > Quiet company** and optionally name a little activity: a chapter,
+a cup of tea, rest, or simply being here. **Start quiet time** stops old speech
+and automatic voice conversation. There is no countdown, deadline, score or
+desktop observation. Starting and finishing work locally, even before a provider
+is configured. Deliberate chat and dictation remain available.
+
+While the interval is active, unsolicited idle topics and a delayed startup
+greeting wait. **Back to chat** hides the panel without ending the interval;
+the existing header shows **Menu (quiet)** so you can reopen it. **Finish quietly**
+ends it without a request or achievement report. The normal idle-topic delay
+starts afresh, rather than firing immediately after a long quiet moment.
+
+Your optional note stays in this app session. **Talk about it** deliberately
+sends your chosen activity, approximate shared minutes and your own account
+through ordinary chat. Only this action sends the note to the reply provider
+and normal chat history/memory rules. No progress is inferred from your desktop
+or fabricated as an observation. The validated final reply appears in both the
+panel and main chat, in the configured reply language. **Stop reply** cancels
+only that discussion; failures and cancellation keep the note available.
+
+Main drafts, images and IME composition are preserved. **Another quiet moment**
+clears this panel's local note and reply before you explicitly start again.
+Closing the application ends the local interval without automatic discussion,
+summary, recording or database write for the interval. Notes are not persisted
+across restarts. This feature adds no dependency, migration, permanent dashboard
+or change to paused Live2D authoring. See `RELEASE_NOTES_v0.17.2.md`.
 
 ## Hold to talk
 

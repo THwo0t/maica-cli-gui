@@ -51,6 +51,7 @@ class CompanionShell(QWidget):
         self.history_button.clicked.connect(self.toggle_history)
         header.addWidget(self.history_button)
         menu_button = QPushButton('Menu')
+        self.menu_button = menu_button
         header.addWidget(menu_button)
         layout.addLayout(header)
 
@@ -219,6 +220,7 @@ class CompanionShell(QWidget):
             ('Evaluation', owner.open_eval), ('Desktop pet', owner.toggle_pet),
             ('Debug', owner.toggle_debug_panel),
             ('Read together', owner.open_reading_desk),
+            ('Quiet company', owner.open_quiet_company),
             ('Pressed Page', owner.open_pressed_page),
         ):
             menu.addAction(label, handler)
@@ -246,6 +248,10 @@ class CompanionShell(QWidget):
     def set_voice_status(self, text):
         self.voice_status.setText(text[-240:])
         self.voice_status.setVisible(bool(text))
+
+    def set_quiet_company(self, active):
+        self.menu_button.setText('Menu (quiet)' if active else 'Menu')
+        self.menu_button.setToolTip('Quiet company is active. Reopen it from Menu to finish.' if active else '')
 
     def set_input_level(self, value=None, *, active=False):
         if not active:

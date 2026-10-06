@@ -73,6 +73,21 @@ pass. Runtime packaging adds one small gesture module (199 pinned resources),
 not another recognizer, dependency or database. Native mic/provider acceptance
 is still pending; publication must also pass committed-snapshot and CI gates.
 
+v0.17.2 implementation review: Quiet company adds one menu entry and a local
+interval, not a productivity tracker. A hidden active panel still suppresses
+idle topics; finishing resets the normal idle window. Start/finish perform no
+provider request or interval database write. An explicitly shared account reuses
+ordinary chat, bilingual prompts and turn ownership, preserving main drafts and
+attachments. Fourteen deterministic dialog/window checks include two consecutive
+completed discussions, fake time, IME, cancellation, shutdown and an unavailable
+provider. No extra timer, saved setting, dependency or schema is needed.
+The full clean-copy regression/smoke suite, normal/2x offscreen layout checks and
+the maintained-source audit pass; runtime packaging pins 200 public resources.
+Native desktop/voice acceptance stays separate; exact committed tests, CI and
+public artifact audits are still publication gates. Proceed next to v0.17.3's
+deliberately saved discussion thread: first review existing storage/portability,
+then expose a restrained resume action, not a new automatic-summary repair loop.
+
 ## v0.16 archive
 
 The following historical scope and evidence are retained for rollback context.

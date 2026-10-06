@@ -85,6 +85,7 @@ from tts import redact_secret  # noqa: E402
 from product_setup import connection_hint
 from pressed_page import PressedPageDialog
 from reading_desk import ReadingDeskDialog, reading_prompt
+from quiet_company import QuietCompanyDialog
 from language_runtime import conforms_to_language
 from voice_metrics import VoiceMetrics
 
@@ -290,6 +291,7 @@ class MainWindow(QMainWindow):
         self._pressed_pages = []
         self.reading_dialog: ReadingDeskDialog | None = None
         self._reading_speech_turn = ''
+        self.quiet_dialog: QuietCompanyDialog | None = None
         self.eval_dialog: EvalDialog | None = None
         self.pet_window: Any = None
         from pet_link import PetLinkServer
@@ -470,6 +472,9 @@ class MainWindow(QMainWindow):
         if self.reading_dialog is not None:
             self.reading_dialog.set_reading(False)
             self.reading_dialog.close()
+        if self.quiet_dialog is not None:
+            self.quiet_dialog.finish_interval()
+            self.quiet_dialog.close()
         self.idle_timer.stop()
         self.typing_timer.stop()
         self.avatar_timer.stop()
@@ -1161,6 +1166,67 @@ class MainWindow(QMainWindow):
         self.reading_dialog.raise_()
         self.reading_dialog.activateWindow()
 
+    def open_quiet_company(self) -> None:
+        if self._shutdown_started:
+            return
+        if self.quiet_dialog is None:
+            self.quiet_dialog = QuietCompanyDialog(self)
+            self.quiet_dialog.start_requested.connect(self.start_quiet_company)
+            self.quiet_dialog.active_changed.connect(self._quiet_company_changed)
+            self.quiet_dialog.discuss_requested.connect(self.discuss_quiet_company)
+            self.quiet_dialog.stop_requested.connect(self.stop_quiet_discussion)
+        self.quiet_dialog.show()
+        self.quiet_dialog.raise_()
+        self.quiet_dialog.activateWindow()
+
+    def start_quiet_company(self, activity: str) -> None:
+        if self._shutdown_started or self.quiet_dialog is None:
+            return
+        if self.dialogue.active_turn_id:
+            self.quiet_dialog.status.setText('Let the current reply finish, or stop it before starting quiet time.')
+            return
+        self.cancel_voice_input()
+        self.stop_tts()
+        self.quiet_dialog.begin_interval(activity)
+
+    def _quiet_company_changed(self, active: bool) -> None:
+        if self._shutdown_started:
+            return
+        self.root_widget.set_quiet_company(active)
+        self.last_user_activity = dt.datetime.now()
+        self.idle_spire_sent = False
+
+    def discuss_quiet_company(self) -> None:
+        desk = self.quiet_dialog
+        if self._shutdown_started or desk is None:
+            return
+        if not self.input_box.isEnabled() or not (self.backend_ready_result or {}).get('ok'):
+            desk.status.setText('Wait for the current reply or connection before sharing. Your note stays local.')
+            return
+        if self._composer_is_composing():
+            desk.status.setText('Finish composing your main draft before sharing. It will be preserved.')
+            return
+        try:
+            prompt = desk.prompt(self.current_config.get('language', 'en'))
+        except ValueError as exc:
+            desk.status.setText(str(exc))
+            return
+        desk.finish_interval()
+        self.cancel_voice_input()
+        self.stop_tts()
+        self.last_user_activity = dt.datetime.now()
+        self.idle_spire_sent = False
+        self.add_user_message(prompt)
+        self.set_busy(True)
+        turn_id = str(uuid.uuid4())
+        desk.begin_discussion(turn_id)
+        self._request_turn('chat', prompt, turn_id=turn_id)
+
+    def stop_quiet_discussion(self) -> None:
+        if (not self._shutdown_started and self.quiet_dialog is not None
+                and self.quiet_dialog.turn_id and self.quiet_dialog.turn_id == self.dialogue.active_turn_id):
+            self.cancel_active_turn()
+
     def discuss_reading(self, passage: str, question: str, title: str) -> None:
         if self._shutdown_started or not self.reading_dialog:
             return
@@ -1384,6 +1450,8 @@ class MainWindow(QMainWindow):
             return
         if self.reading_dialog is not None:
             self.reading_dialog.accept_result(result)
+        if self.quiet_dialog is not None:
+            self.quiet_dialog.accept_result(result)
         self.presentation.finish_result(result)
         self.set_busy(False)
         if self._voice_pending_text:
@@ -1453,7 +1521,7 @@ class MainWindow(QMainWindow):
                 self.add_monika_message(content, 'neutral')
 
     def maybe_show_startup_greeting(self, payload: dict[str, Any]) -> None:
-        if self.startup_greeting_shown:
+        if self.startup_greeting_shown or (self.quiet_dialog is not None and self.quiet_dialog.active):
             return
         if not self.current_config.get('gui_startup_greeting_enabled', True):
             return
@@ -1488,6 +1556,7 @@ class MainWindow(QMainWindow):
                 or self._composer_is_composing() or self._held_dictation
                 or self.image_composer.images or self.image_composer.loading
                 or (self.reading_dialog is not None and self.reading_dialog.isVisible())
+                or (self.quiet_dialog is not None and self.quiet_dialog.active)
                 or self.voice_conversation or self.voice_input.busy):
             return
         minutes = int(self.current_config.get('gui_idle_spire_minutes') or 12)
