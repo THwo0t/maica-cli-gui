@@ -1,4 +1,19 @@
-# MAICA GUI v0.16.9
+# MAICA GUI v0.16.10
+
+## Owned PCM interruption
+
+Streaming PCM playback now rechecks cancellation and synthesis failure before
+announcing successful completion. A producer failure arriving during the current
+audio tick is reported as failure; cancellation stops output without a false
+finished signal. Neither can accidentally resume opt-in voice conversation.
+
+If a synchronous playback-start or amplitude callback stops or replaces output,
+the old tick returns without accessing cleaned objects or updating the new audio
+timeline. A replacement requested during the old output's zero-amplitude signal
+also retains ownership. Normal completion can still start the next ordered audio
+segment. No new option, dependency, recording or provider request is introduced.
+See `RELEASE_NOTES_v0.16.10.md` for synthetic regression and native acceptance
+boundaries.
 
 ## Pressed Pages that fit
 

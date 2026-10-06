@@ -93,6 +93,157 @@ class Sink:
 
 
 class PlaybackTests(unittest.TestCase):
+    def test_error_between_pump_checks_is_not_successful_completion(self):
+        player = QtPCMPlayer(sink_factory=Sink)
+        buffer = PCMBuffer(CancellationToken())
+        self.addCleanup(buffer.close)
+        self.addCleanup(player.stop)
+        buffer.write(b'\0\0' * 100)
+        buffer.finish()
+        failed, finished = [], []
+        player.failed.connect(lambda path, error: failed.append((path, error)))
+        player.finished.connect(finished.append)
+        player.play('interrupted', buffer, 1000)
+        player.timer.stop()
+        player.sink.advance()
+        snapshot = buffer.snapshot
+        checks = 0
+
+        def interrupted_snapshot():
+            nonlocal checks
+            checks += 1
+            if checks == 2:
+                buffer.finish('Synthesis interrupted')
+            return snapshot()
+
+        with patch.object(buffer, 'snapshot', interrupted_snapshot):
+            player._pump()
+        self.assertEqual(failed, [('interrupted', 'Synthesis interrupted')])
+        self.assertEqual(finished, [])
+        self.assertIsNone(player.sink)
+
+    def test_cancel_between_pump_checks_does_not_finish(self):
+        token = CancellationToken()
+        buffer = PCMBuffer(token)
+        player = QtPCMPlayer(sink_factory=Sink)
+        self.addCleanup(buffer.close)
+        self.addCleanup(player.stop)
+        buffer.write(b'\0\0' * 100)
+        buffer.finish()
+        failed, finished = [], []
+        player.failed.connect(lambda *_: failed.append(True))
+        player.finished.connect(finished.append)
+        player.play('cancelled', buffer, 1000)
+        player.timer.stop()
+        player.sink.advance()
+        snapshot = buffer.snapshot
+        checks = 0
+
+        def cancelled_snapshot():
+            nonlocal checks
+            checks += 1
+            if checks == 2:
+                token.cancel()
+            return snapshot()
+
+        with patch.object(buffer, 'snapshot', cancelled_snapshot):
+            player._pump()
+        self.assertEqual(finished, [])
+        self.assertEqual(failed, [])
+        self.assertIsNone(player.sink)
+
+    def test_stop_in_started_callback_does_not_resume_pump(self):
+        player = QtPCMPlayer(sink_factory=Sink)
+        buffer = PCMBuffer(CancellationToken())
+        self.addCleanup(buffer.close)
+        self.addCleanup(player.stop)
+        player.play('one', buffer, 1000)
+        player.timer.stop()
+        buffer.write(b'\x00\x20' * 100)
+        levels = []
+        player.amplitude_for.connect(lambda path, value: levels.append((path, value)))
+        player.started.connect(lambda _: player.stop())
+        player._pump()
+        self.assertEqual(levels, [('one', 0.0)])
+        self.assertIsNone(player.buffer)
+
+    def test_replace_in_started_callback_does_not_touch_new_timeline(self):
+        player = QtPCMPlayer(sink_factory=Sink)
+        old, new = PCMBuffer(CancellationToken()), PCMBuffer(CancellationToken())
+        self.addCleanup(old.close)
+        self.addCleanup(new.close)
+        self.addCleanup(player.stop)
+        player.play('old', old, 1000)
+        player.timer.stop()
+        first_sink = player.sink
+        old.write(b'\x00\x20' * 100)
+        new.write(b'\x00\x20' * 100)
+        levels = []
+        player.amplitude_for.connect(lambda path, value: levels.append((path, value)))
+        player.started.connect(lambda path: player.play('new', new, 1000) if path == 'old' else None)
+        player._pump()
+        player.timer.stop()
+        self.assertTrue(first_sink.closed)
+        self.assertEqual(player.path, 'new')
+        self.assertEqual([path for path, _ in levels], ['old', 'new'])
+        self.assertAlmostEqual(player.level, .25 * .68)
+
+    def test_stop_in_amplitude_callback_does_not_resume_pump(self):
+        player = QtPCMPlayer(sink_factory=Sink)
+        buffer = PCMBuffer(CancellationToken())
+        self.addCleanup(buffer.close)
+        self.addCleanup(player.stop)
+        player.play('one', buffer, 1000)
+        player.timer.stop()
+        buffer.write(b'\x00\x20' * 100)
+        player.amplitude_for.connect(lambda _, value: player.stop() if value > 0 else None)
+        player._pump()
+        self.assertIsNone(player.buffer)
+        self.assertFalse(player.timer.isActive())
+
+    def test_replacement_during_stop_zero_signal_owns_output(self):
+        player = QtPCMPlayer(sink_factory=Sink)
+        old, pending, latest = [PCMBuffer(CancellationToken()) for _ in range(3)]
+        for buffer in (old, pending, latest):
+            self.addCleanup(buffer.close)
+            buffer.write(b'\x00\x20' * 100)
+        self.addCleanup(player.stop)
+        player.play('old', old, 1000)
+        player.timer.stop()
+        levels = []
+        player.amplitude_for.connect(lambda path, value: levels.append((path, value)))
+        player.amplitude_for.connect(lambda path, value: player.play('latest', latest, 1000)
+                                     if path == 'old' and value == 0 else None)
+        player.play('superseded', pending, 1000)
+        player.timer.stop()
+        self.assertEqual(player.path, 'latest')
+        self.assertIs(player.buffer, latest)
+        self.assertNotIn('superseded', [path for path, _ in levels])
+
+    def test_finished_callback_can_start_next_output(self):
+        player = QtPCMPlayer(sink_factory=Sink)
+        first, second = PCMBuffer(CancellationToken()), PCMBuffer(CancellationToken())
+        for buffer in (first, second):
+            self.addCleanup(buffer.close)
+            buffer.write(b'\x00\x20' * 100)
+            buffer.finish()
+        self.addCleanup(player.stop)
+        finished = []
+        player.finished.connect(finished.append)
+        player.finished.connect(lambda path: player.play('second', second, 1000)
+                                if path == 'first' else None)
+        player.play('first', first, 1000)
+        player.timer.stop()
+        player.sink.advance()
+        player._pump()
+        player.timer.stop()
+        self.assertEqual(finished, ['first'])
+        self.assertEqual(player.path, 'second')
+        player.sink.advance()
+        player._pump()
+        self.assertEqual(finished, ['first', 'second'])
+        self.assertIsNone(player.sink)
+
     def test_playback_starts_before_eof_and_finish_waits_for_drain(self):
         sinks = []
         def factory(format):

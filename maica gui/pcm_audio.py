@@ -108,6 +108,7 @@ class QtPCMPlayer(QObject):
         self.bins = deque()
         self.level = 0.0
         self.playing = False
+        self._generation = 0
         self.timer = QTimer(self)
         self.timer.setInterval(20)
         self.timer.timeout.connect(self._pump)
@@ -117,7 +118,10 @@ class QtPCMPlayer(QObject):
         self.device_name = str(output_device)
 
     def play(self, path, buffer, sample_rate):
+        generation = self._generation + 1
         self.stop()
+        if generation != self._generation:
+            return  # A stop notification already selected newer output.
         self.path, self.buffer, self.sample_rate = str(path), buffer, sample_rate
         format = QAudioFormat()
         format.setSampleRate(sample_rate)
@@ -146,6 +150,7 @@ class QtPCMPlayer(QObject):
     def _pump(self):
         if self.buffer is None or self.sink is None or self.output is None:
             return
+        generation = self._generation
         size, done, error, cancelled = self.buffer.snapshot()
         if cancelled:
             self.stop()
@@ -177,12 +182,22 @@ class QtPCMPlayer(QObject):
         if self.written and not self.playing and (processed > 0 or self.sink.state() == QtAudio.State.ActiveState):
             self.playing = True
             self.started.emit(self.path)
+            if generation != self._generation:
+                return
         while self.bins and self.bins[0][1] <= processed:
             self.bins.popleft()
         raw = self.bins[0][2] if self.bins and self.bins[0][0] <= processed else 0.0
         self.level += (raw - self.level) * (.68 if raw > self.level else .32)
         self.amplitude_for.emit(self.path, min(1.0, self.level * self.sensitivity))
+        if generation != self._generation:
+            return
         size, done, error, cancelled = self.buffer.snapshot()
+        if cancelled:
+            self.stop()
+            return
+        if error:
+            self._fail(error)
+            return
         if done and not size and not self.pending:
             if not self.written:
                 self._fail('Synthesis returned no PCM audio')
@@ -198,6 +213,7 @@ class QtPCMPlayer(QObject):
             self.failed.emit(path, error)
 
     def stop(self):
+        self._generation += 1
         path, self.path = self.path, ''
         self.timer.stop()
         self.buffer = None

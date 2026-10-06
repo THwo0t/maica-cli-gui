@@ -2,8 +2,10 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.16.9 - Pressed Pages that fit**. See
+Current preview: **v0.16.10 - Owned PCM interruption**. See
 [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
+[`RELEASE_NOTES_v0.16.10.md`](maica%20gui/RELEASE_NOTES_v0.16.10.md) for cancellation,
+producer failures and playback callback ownership. See
 [`RELEASE_NOTES_v0.16.9.md`](maica%20gui/RELEASE_NOTES_v0.16.9.md) for viewport-fit
 keepsakes and atomic export. See
 [`RELEASE_NOTES_v0.16.8.md`](maica%20gui/RELEASE_NOTES_v0.16.8.md) for manual

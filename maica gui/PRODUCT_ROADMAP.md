@@ -143,6 +143,19 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   product version, runtime resources and the published v0.16.9 archive remain
   unchanged. Committed-snapshot tests and exact-revision hosted CI are still
   required before describing the new workflow as verified on both platforms.
+  The committed snapshot and GitHub run `37388257741` subsequently passed all
+  three jobs at `d7e9db4`. Job annotation checks were empty; the existing
+  v0.16.9 archive digest stayed unchanged. The separate rollback checkpoint is
+  `ci-checkpoint-2026-10-06`, not another product Release.
+- v0.16.10: Six synthetic negative regressions reproduce false completion and
+  reentrant output corruption in the old pump; the fix and a positive ordered
+  completion handoff pass all 15 PCM checks. The full clean-copy suite, isolated
+  launcher, UTF-8/compilation/diff checks, 197-resource manifest and 325-file
+  working source audit pass. Only PCM ownership and the version resource hashes
+  changed. Committed-snapshot tests, exact-revision CI and remote asset digest
+  verification remain publication gates. No recording, provider call, private
+  state or paused model work was used. Next scope should follow a reproduced
+  product issue, not add controls or claim native timing from fake audio.
 
 ## Completed increment: v0.16.9 - Pressed Pages that fit
 
@@ -169,7 +182,7 @@ also replaces an existing synthetic export with incomplete bytes.
 No new module, dependency, permanent control, provider call, memory migration or
 Live2D work. Native visual/voice/device acceptance remains a separate check.
 
-## Next bounded increment: CI maintenance, 2026-10-06
+## Completed increment: CI maintenance, 2026-10-06
 
 Keep product version `0.16.9` and its already published archive unchanged. This
 increment addresses warnings from the verified release workflow, not new voice
@@ -205,6 +218,25 @@ workflow uses hosted GitHub runners, not the user's Arch interpreter or a
 self-hosted runner. Native recording, acoustic latency, Chinese IME and actual
 voice-provider acceptance remain pending explicit user interaction; do not infer
 them from CI or add always-listening, echo cancellation or Rust without evidence.
+
+## Completed implementation: v0.16.10 - Owned PCM interruption
+
+Review streaming playback without adding controls, dependencies or model work.
+The PCM pump rechecks buffer state near completion but currently ignores an error
+or cancellation arriving between its two checks. Synchronous start/amplitude
+callbacks can also stop or replace output before the old pump resumes.
+
+1. Reproduce producer failure, cancellation and reentrant stop/replacement with
+   the existing synthetic sink and buffer. No recording or provider requests.
+2. Tie each pump and play request to an output generation. After callback delivery
+   an invalidated pump returns without touching a newer timeline. Recheck terminal
+   buffer state before announcing a drained stream as successfully finished.
+3. Retain bounded PCM, ordered synthesis, actual-playback signals and file-provider
+   compatibility. Do not change text segmentation, turn-taking or TTS settings.
+4. Run targeted and full clean-copy/committed-snapshot tests, resource/source
+   audits and exact-revision CI before publishing another source preview.
+
+Native audio, actual provider timing and acoustic behavior remain unverified.
 
 ## Submission review
 
