@@ -2,8 +2,10 @@
 
 A MAICA/MAS-inspired local desktop companion prototype.
 
-Current preview: **v0.16.11 - One speech annotation boundary**. See
+Current preview: **v0.16.12 - Retire speech before handoff**. See
 [`PRODUCT_ROADMAP.md`](maica%20gui/PRODUCT_ROADMAP.md) for the product milestones and
+[`RELEASE_NOTES_v0.16.12.md`](maica%20gui/RELEASE_NOTES_v0.16.12.md) for completed
+session retirement, cancellation cleanup and callback-safe next-turn playback. See
 [`RELEASE_NOTES_v0.16.11.md`](maica%20gui/RELEASE_NOTES_v0.16.11.md) for consistent
 final/streamed speech cleanup without reading action or code fragments. See
 [`RELEASE_NOTES_v0.16.10.md`](maica%20gui/RELEASE_NOTES_v0.16.10.md) for cancellation,

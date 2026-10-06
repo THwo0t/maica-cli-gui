@@ -373,10 +373,15 @@ class SpeechController(QObject):
         if self._session is not None and behavior == 'queue':
             self._deferred.setdefault(turn_id, DeferredSpeech(turn_id, config=dict(self.config)))
             return
+        generation = self._generation
         self.cancel('replaced by a new turn', quiet=True)
+        if self._closed or self._generation != generation:
+            return
         self._begin_now(turn_id)
 
     def _begin_now(self, turn_id: str, config=None) -> None:
+        if self._closed:
+            return
         self._generation += 1
         session = SpeechSession(str(turn_id), self._generation, CancellationToken(), config=dict(self.config if config is None else config))
         with self._lock:
@@ -437,12 +442,14 @@ class SpeechController(QObject):
         if session is None:
             self.player.stop()
             return
-        self.metrics_ready.emit(session.timings.finish('cancelled'))
         session.token.cancel(reason)
         self.player.stop()
         self._delete_artifacts(session)
+        summary = session.timings.finish('cancelled')
         if not quiet:
             self._emit('speech.cancelled', {'turn_id': session.turn_id, 'reason': reason})
+        if summary is not None:
+            self.metrics_ready.emit(summary)
 
     def close(self) -> None:
         with self._lock:
@@ -461,18 +468,23 @@ class SpeechController(QObject):
         turn_id = session.turn_id
         deferred = dict(self._deferred)
         config = session.config
+        generation = self._generation
         self.cancel('final dialogue replaced the streamed draft', quiet=True)
-        self._begin_now(turn_id, config)
-        self._deferred = deferred
-        replacement = self._current(turn_id)
-        if replacement is None:
+        if self._closed or self._generation != generation:
             return
+        self._begin_now(turn_id, config)
+        replacement = self._current(turn_id)
+        if replacement is None or replacement.generation != generation + 1:
+            return
+        self._deferred = deferred
         for segment in SentenceSegmenter().feed(final_text, final=True):
             self._queue_if_safe(replacement, segment)
         replacement.input_finished = True
         self._maybe_finish(replacement)
 
     def _queue_if_safe(self, session: SpeechSession, segment: str) -> None:
+        if self._session is not session or session.token.cancelled:
+            return
         clean = clean_tts_text(segment)
         if not clean:
             return
@@ -601,13 +613,15 @@ class SpeechController(QObject):
         self._maybe_finish(session)
 
     def _play_next(self, session: SpeechSession) -> None:
-        if session.playing:
+        if self._session is not session or session.token.cancelled or session.playing:
             return
         while session.next_play in session.failed:
             error = session.failed.pop(session.next_play)
             session.next_play += 1
             if error != 'cancelled':
                 self._emit('speech.failed', {'turn_id': session.turn_id, 'error': error})
+                if self._session is not session:
+                    return
         artifact = session.ready.pop(session.next_play, None)
         if artifact is None:
             return
@@ -641,9 +655,9 @@ class SpeechController(QObject):
             return
         self._release_path(path)
         session.active = None
-        self._emit('audio.finished', {'turn_id': session.turn_id})
         session.playing = False
         session.next_play += 1
+        self._emit('audio.finished', {'turn_id': session.turn_id})
         self._play_next(session)
         self._maybe_finish(session)
 
@@ -669,13 +683,18 @@ class SpeechController(QObject):
             session.next_play += 1
             if error != 'cancelled':
                 self._emit('speech.failed', {'turn_id': session.turn_id, 'error': error})
+                if self._session is not session:
+                    return
         if session.next_play < session.next_sequence:
             return
-        self._emit('speech.finished', {'turn_id': session.turn_id})
-        self.metrics_ready.emit(session.timings.finish('finished'))
+        summary = session.timings.finish('finished')
+        # Direct Qt observers may start the next session before emit returns.
         with self._lock:
             if self._session is session:
                 self._session = None
+        self._emit('speech.finished', {'turn_id': session.turn_id})
+        if summary is not None:
+            self.metrics_ready.emit(summary)
         self._promote_deferred()
 
     def _promote_deferred(self) -> None:

@@ -170,6 +170,50 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   Native acoustic/provider acceptance remains unverified; do not introduce Rust,
   always-listening or paused model work from synthetic evidence. Future parsing
   changes should also have a concrete failing input, not speculative restrictions.
+  The committed snapshot and all three jobs in GitHub run `37400031633`
+  subsequently passed. The draft-first source upload was verified by size and
+  SHA-256 before publication; the v0.16.10 archive remains unchanged.
+
+## Implemented increment: v0.16.12 - Retire speech before handoff
+
+Review the existing SpeechController's completion and cancellation notifications,
+not the text parser, providers or UI. Qt direct signal callbacks can immediately
+start or close another voice session while the old terminal handler is still
+running. Reproduce ownership and timing with temporary audio files and a fake
+player before changing runtime code.
+
+1. Verify completion observers see the old session retired, with one finished
+   timing result. Starting replacement speech in a callback must not reclassify
+   the completed session as cancelled or emit an invalid duplicate timing result.
+2. Retire cancelled output, cancel synthesis and release owned artifacts before
+   notifying observers. A metrics callback that starts replacement voice must
+   not be followed by an old handler stopping that new output.
+3. Preserve queue ordering, file/PCM providers, streaming cleanup and the compact
+   UI. Recheck session ownership after event delivery; old callbacks must not
+   advance a new voice timeline. A final-correction callback that closes output
+   must not revive synthesis after executor shutdown. No new module, option or
+   dependency.
+4. Repeat targeted/full clean-copy and committed-snapshot checks, resource/source
+   audits, isolated startup and exact-revision CI before preview publication.
+
+No microphone/provider request, private state or paused model work. Synthetic
+handoff evidence is not native acoustic/provider acceptance.
+
+Nine new handoff tests run against the old runtime: six assertion failures and
+two errors reproduce invalid retirement, interrupted replacement, late failure
+delivery and shutdown scheduling. The ordinary three-turn queued handoff remains
+valid. After repair all 32 speech-integrity, 15 PCM and six timing checks pass.
+The broader local review and remaining publication gates are recorded below.
+
+Local review: the full clean-copy suite, isolated offscreen startup/history/shutdown,
+206 maintained UTF-8 text files, compilation/JSON/diff checks, 197 pinned resources
+and the 327-file working-source credential/resource audit pass. The command
+sandbox blocks temporary QLocalServer IPC; the explicitly approved clean-copy
+rerun passes those and strict service-isolation tests without loosening project
+permissions. An existing UTF-8 BOM resource-summary JSON is unchanged. Exact
+committed-snapshot, hosted CI and remote asset gates still precede publication.
+Next scope remains a reproduced product issue, not another voice mode or control;
+native device/provider acceptance remains pending explicit user interaction.
 
 ## Completed increment: v0.16.9 - Pressed Pages that fit
 

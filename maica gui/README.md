@@ -1,4 +1,21 @@
-# MAICA GUI v0.16.11
+# MAICA GUI v0.16.12
+
+## Retire speech before handoff
+
+Speech completion observers now see a retired session, not a still-playing old
+turn. Starting the next voice from a completion callback preserves its output and
+does not mark the previous successful playback as cancelled. Timing is finalized
+once; no empty duplicate Qt timing signal is emitted.
+
+Cancellation first cancels synthesis, stops old output and releases owned audio,
+then notifies observers. A callback that starts a newer session cannot be stopped
+or overwritten when the old handler resumes. Closing during final-reply correction
+does not revive voice or submit synthesis to a shut-down executor. Failure delivery
+stops when its old session loses ownership, and normal queued turns retain order.
+
+This is an existing-controller repair, with no new UI, setting, dependency,
+provider request or database change. See `RELEASE_NOTES_v0.16.12.md` for regression
+evidence and native acceptance boundaries.
 
 ## One speech annotation boundary
 

@@ -32,8 +32,10 @@ class Player(QObject):
         super().__init__()
         self.paths = []
         self.texts = []
+        self.current_path = ''
 
     def play(self, path):
+        self.current_path = str(path)
         self.paths.append(str(path))
         self.texts.append(Path(path).read_text(encoding='utf-8'))
         self.started.emit(str(path))
@@ -42,7 +44,7 @@ class Player(QObject):
         pass
 
     def stop(self):
-        pass
+        self.current_path = ''
 
 
 def wait_until(predicate):
@@ -184,6 +186,156 @@ class SpeechTests(unittest.TestCase):
         self.controller.begin('two')
         self.controller.close()
         self.assertEqual(self.controller.active_turn_id, '')
+
+    def test_finished_callback_observes_retired_session_and_preserves_next_voice(self):
+        old = self.play('old', 'Old voice.')
+        metrics, retired = [], []
+        self.controller.metrics_ready.connect(metrics.append)
+
+        def replace(event):
+            if event['kind'] == 'speech.finished' and event['payload']['turn_id'] == 'old':
+                retired.append(self.controller.active_turn_id)
+                self.play('new', 'New voice.')
+
+        self.controller.event.connect(replace)
+        self.player.finished.emit(old)
+        self.assertEqual(retired, [''])
+        self.assertEqual([item['status'] for item in metrics], ['finished'])
+        self.assertEqual(self.controller.active_turn_id, 'new')
+        self.assertEqual(self.player.current_path, self.player.paths[-1])
+
+    def test_cancel_metrics_callback_cannot_stop_replacement_voice(self):
+        old = self.play('old', 'Old voice.')
+        token = self.controller._session.token
+        retired = []
+
+        def replace(summary):
+            if summary and summary['status'] == 'cancelled':
+                retired.append((token.cancelled, Path(old).exists(), self.player.current_path))
+                self.play('new', 'New voice.')
+
+        self.controller.metrics_ready.connect(replace)
+        self.controller.cancel('explicit interruption')
+        self.controller.metrics_ready.disconnect(replace)
+        self.assertEqual(retired, [(True, False, '')])
+        self.assertEqual(self.controller.active_turn_id, 'new')
+        self.assertEqual(self.player.current_path, self.player.paths[-1])
+
+    def test_finished_metrics_callback_closing_controller_does_not_reclassify_completion(self):
+        old = self.play('old', 'Old voice.')
+        metrics = []
+        self.controller.metrics_ready.connect(metrics.append)
+
+        def close_after_finish(summary):
+            if summary and summary['status'] == 'finished':
+                self.controller.close()
+
+        self.controller.metrics_ready.connect(close_after_finish)
+        self.player.finished.emit(old)
+        self.assertEqual([item['status'] for item in metrics], ['finished'])
+        self.assertIsNone(self.controller._session)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_finished_callback_in_queue_mode_starts_next_without_false_cancellation(self):
+        self.controller.configure({'language': 'en', 'speech_queue_behavior': 'queue'})
+        old = self.play('old', 'Old voice.')
+        metrics, retired = [], []
+        self.controller.metrics_ready.connect(metrics.append)
+
+        def enqueue(event):
+            if event['kind'] == 'speech.finished' and event['payload']['turn_id'] == 'old':
+                retired.append(self.controller.active_turn_id)
+                self.controller.begin('new')
+                self.controller.finish('new', 'New voice.')
+
+        self.controller.event.connect(enqueue)
+        self.player.finished.emit(old)
+        wait_until(lambda: len(self.player.paths) == 2)
+        self.assertEqual(retired, [''])
+        self.assertEqual([item['status'] for item in metrics], ['finished'])
+        self.assertEqual(self.controller.active_turn_id, 'new')
+
+    def test_audio_finished_callback_sees_completed_segment_state(self):
+        old = self.play('old', 'Old voice.')
+        session = self.controller._session
+        retired = []
+
+        def inspect(event):
+            if event['kind'] == 'audio.finished':
+                retired.append((session.active, session.playing, session.next_play))
+
+        self.controller.event.connect(inspect)
+        self.player.finished.emit(old)
+        self.assertEqual(retired, [(None, False, 1)])
+        self.assertIsNone(self.controller._session)
+
+    def test_queue_promotes_once_and_ignores_duplicate_old_completion(self):
+        self.controller.configure({'language': 'en', 'speech_queue_behavior': 'queue'})
+        old = self.play('old', 'Old voice.')
+        metrics = []
+        self.controller.metrics_ready.connect(metrics.append)
+        for turn in ('second', 'third'):
+            self.controller.begin(turn)
+            self.controller.finish(turn, turn.capitalize() + ' voice.')
+        self.player.finished.emit(old)
+        wait_until(lambda: len(self.player.paths) == 2)
+        second = self.player.paths[-1]
+        self.player.finished.emit(old)
+        self.assertEqual(self.controller.active_turn_id, 'second')
+        self.assertEqual(self.player.current_path, second)
+        self.player.finished.emit(second)
+        wait_until(lambda: len(self.player.paths) == 3)
+        self.player.finished.emit(self.player.paths[-1])
+        self.assertIsNone(self.controller._session)
+        self.assertEqual(self.player.texts, ['Old voice.', 'Second voice.', 'Third voice.'])
+        self.assertEqual([item['status'] for item in metrics], ['finished'] * 3)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_failure_callback_replacement_suppresses_old_followup_errors(self):
+        self.controller.begin('old')
+        old = self.controller._session
+        old.input_finished = True
+        old.next_sequence = 2
+        old.failed = {0: 'first failure', 1: 'late failure'}
+
+        def replace(event):
+            if event['kind'] == 'speech.failed':
+                self.play('new', 'New voice.')
+
+        self.controller.event.connect(replace)
+        self.controller._maybe_finish(old)
+        failures = [event['payload']['error'] for event in self.events
+                    if event['kind'] == 'speech.failed']
+        self.assertEqual(failures, ['first failure'])
+        self.assertEqual(self.controller.active_turn_id, 'new')
+        self.assertEqual(self.player.current_path, self.player.paths[-1])
+
+    def test_new_begin_cannot_overwrite_a_newer_cancellation_callback(self):
+        self.play('old', 'Old voice.')
+
+        def replace(summary):
+            if summary and summary['status'] == 'cancelled':
+                self.play('newest', 'Newest voice.')
+
+        self.controller.metrics_ready.connect(replace)
+        self.controller.begin('superseded')
+        self.controller.metrics_ready.disconnect(replace)
+        self.assertEqual(self.controller.active_turn_id, 'newest')
+        self.assertEqual(self.player.current_path, self.player.paths[-1])
+
+    def test_final_restart_cannot_revive_output_closed_by_cancellation_callback(self):
+        self.controller.begin('old')
+        self.controller.append_text('old', 'Old draft. ')
+        wait_until(lambda: bool(self.player.paths))
+
+        def close(summary):
+            if summary and summary['status'] == 'cancelled':
+                self.controller.close()
+
+        self.controller.metrics_ready.connect(close)
+        self.controller.finish('old', 'Corrected reply.')
+        self.assertIsNone(self.controller._session)
+        self.assertFalse(self.player.current_path)
 
 
 class TextTests(unittest.TestCase):
