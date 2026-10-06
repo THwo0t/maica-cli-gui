@@ -156,6 +156,20 @@ hotspot; current avoidable latency is recording/upload sequencing and buffering.
   verification remain publication gates. No recording, provider call, private
   state or paused model work was used. Next scope should follow a reproduced
   product issue, not add controls or claim native timing from fake audio.
+  The committed snapshot, all three jobs in GitHub run `37393863436` and the
+  published source asset subsequently passed verification. One HTTP 408 upload
+  failed; recovery uploaded and verified a draft before publishing. No earlier
+  Release, security setting or private state was changed.
+- v0.16.11: Eight negative tests reproduce 25 old annotation/code subcase failures;
+  four further tests cover preservation, idempotence and debug-tail boundaries.
+  All 23 speech-integrity and 15 PCM checks, the full clean-copy suite, isolated
+  launcher, UTF-8/compilation/JSON/diff checks, 197-resource manifest and 326-file
+  working source audit pass. Final and streamed speech use the existing parser,
+  without a new module, dependency, option or chat-body change. Committed-snapshot,
+  exact-revision CI and remote asset verification remain publication gates.
+  Native acoustic/provider acceptance remains unverified; do not introduce Rust,
+  always-listening or paused model work from synthetic evidence. Future parsing
+  changes should also have a concrete failing input, not speculative restrictions.
 
 ## Completed increment: v0.16.9 - Pressed Pages that fit
 
@@ -237,6 +251,27 @@ callbacks can also stop or replace output before the old pump resumes.
    audits and exact-revision CI before publishing another source preview.
 
 Native audio, actual provider timing and acoustic behavior remain unverified.
+
+## Completed implementation: v0.16.11 - One speech annotation boundary
+
+The final TTS cleaner uses one-pass, 160-character regular expressions while
+streaming already tracks nested annotations. Synthetic final-only input reproduces
+spoken remnants from long, nested and unclosed actions. The proper regression
+fixtures also reproduce spoken code and the final-only/blocked-stream handoffs.
+
+1. Add negative tests for long/nested/unclosed annotations, structured fields and
+   inline/fenced code, plus final-only and blocked-stream controller handoffs.
+2. Reuse the existing streaming annotation parser for final TTS cleanup. Keep
+   annotation content opaque, remove complete code spans from final text, and
+   withhold unclosed code/structured fragments rather than reading internal fields.
+   Debug/MTrigger tails follow the same boundary across lines and chunks; markers
+   inside an opaque span must not truncate subsequent dialogue.
+3. Preserve dialogue, metadata attributes, text segmentation, bilingual decisions,
+   PCM/file providers and the existing UI. No new module, option or dependency.
+4. Repeat clean-copy/committed-snapshot, startup, resource/credential audits and
+   exact-revision CI. Only publish an audited source preview after those gates.
+
+No microphone/provider use, private memory inspection or original model work.
 
 ## Submission review
 

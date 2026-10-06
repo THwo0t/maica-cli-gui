@@ -1,4 +1,22 @@
-# MAICA GUI v0.16.10
+# MAICA GUI v0.16.11
+
+## One speech annotation boundary
+
+Final replies and streaming voice share the same nested-annotation rules. Long
+or nested parenthesized/bracketed/starred actions no longer leak into final-only
+or file-provider speech. An unclosed annotation or code fragment withholds its
+tail while retaining the preceding safe dialogue. There is no 160-character
+cutoff that makes longer directions suddenly readable.
+
+Complete inline/fenced code spans are omitted from final speech while surrounding
+dialogue remains available. Streaming code still waits for the authoritative final
+reply; raw JSON fields are not read as dialogue. Backticks inside an already
+suppressed annotation do not block the following spoken words. Chat text,
+emotion/action attributes, language settings and voice controls are unchanged.
+Standalone debug/MTrigger markers also withhold their internal tail across chunks
+and lines; the same words inside an opaque action or code span do not truncate
+the following dialogue.
+See `RELEASE_NOTES_v0.16.11.md` for synthetic validation and native boundaries.
 
 ## Owned PCM interruption
 

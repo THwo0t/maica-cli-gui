@@ -21,6 +21,7 @@ if str(ROOT_DIR / 'maica cli') not in sys.path:
     sys.path.insert(0, str(ROOT_DIR / 'maica cli'))
 from text_utils import redact_secret
 from desktop_paths import GUI_DIR, STATE_DIR, FROZEN
+from speech_text import StreamingSpeechFilter
 TTS_CACHE_DIR = (STATE_DIR if FROZEN else GUI_DIR) / '.tts_cache'
 
 
@@ -59,8 +60,10 @@ def compact_tts_error(text: str, *secrets: str) -> str:
 
 def clean_tts_text(text: str) -> str:
     """Remove stage directions and metadata before sending text to TTS."""
+    # Interpret metadata lines only after opaque code/action spans are removed.
+    text = StreamingSpeechFilter().feed(text, final=True)
     cleaned_lines: list[str] = []
-    for raw_line in str(text or '').splitlines():
+    for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line:
             continue
@@ -69,22 +72,8 @@ def clean_tts_text(text: str) -> str:
             continue
         cleaned_lines.append(line)
     text = ' '.join(cleaned_lines)
-    text = re.split(r'\[(?:debug|mtrigger[^\]]*)\]', text, maxsplit=1, flags=re.I)[0]
 
-    # Remove common stage directions: (smiles), （轻轻握住你的手）, [emotion], *sighs*.
-    paired_patterns = [
-        r'\([^()\n]{0,160}\)',
-        r'（[^（）\n]{0,160}）',
-        r'\[[^\[\]\n]{0,160}\]',
-        r'【[^【】\n]{0,160}】',
-        r'\{[^{}\n]{0,160}\}',
-        r'\*[^*\n]{0,160}\*',
-    ]
-    for pattern in paired_patterns:
-        text = re.sub(pattern, ' ', text)
-
-    # Remove leaked code-fence or response-format fragments if a model misbehaves.
-    text = re.sub(r'```(?:json)?|```', ' ', text, flags=re.I)
+    # Remove bare response-format fragments if a model misbehaves.
     text = re.sub(r'\b(?:emotion|action|segments|metadata)\s*[:=]\s*["\']?[\w -]{0,40}["\']?', ' ', text, flags=re.I)
     text = re.sub(r'\s+', ' ', text).strip()
     text = re.sub(r'\s+([,.!?;:])', r'\1', text)

@@ -15,6 +15,7 @@ from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtWidgets import QApplication, QLabel
 from speech import SpeechController
 from speech_text import SentenceSegmenter, StreamingSpeechFilter
+from tts import clean_tts_text
 from live2d_access import Live2DResourcePolicy
 
 APP = QApplication.instance() or QApplication([])
@@ -97,6 +98,31 @@ class SpeechTests(unittest.TestCase):
         wait_until(lambda: len(self.player.paths) == 2)
         self.assertEqual(self.player.texts, ['Hello.', 'Stay here.'])
 
+    def test_final_only_voice_filters_long_nested_and_unclosed_annotations(self):
+        text = 'Hello. (' + 'stageword ' * 30 + ') (smiles (softly) while nodding) Stay here. [unfinished action'
+        self.controller.begin('one')
+        self.controller.finish('one', text)
+        wait_until(lambda: bool(self.player.paths))
+        self.player.finished.emit(self.player.paths[-1])
+        wait_until(lambda: len(self.player.paths) == 2)
+        self.assertEqual(self.player.texts, ['Hello.', 'Stay here.'])
+        self.player.finished.emit(self.player.paths[-1])
+        wait_until(lambda: self.controller._session is None)
+
+    def test_blocked_code_stream_only_speaks_clean_final(self):
+        text = 'Hello. ```python\ninternal_command()\n``` Stay here.'
+        self.gate.clear()
+        self.controller.begin('one')
+        for char in text:
+            self.controller.append_text('one', char)
+        self.assertTrue(self.controller._session.blocked)
+        self.controller.finish('one', text)
+        self.gate.set()
+        wait_until(lambda: bool(self.player.paths))
+        self.player.finished.emit(self.player.paths[-1])
+        wait_until(lambda: len(self.player.paths) >= 2)
+        self.assertEqual(self.player.texts, ['Hello.', 'Stay here.'])
+
     def test_late_finished_error_and_amplitude_cannot_advance_new_session(self):
         old = self.play('old', 'Old voice.')
         new = self.play('new', 'New voice. Next sentence.')
@@ -161,6 +187,74 @@ class SpeechTests(unittest.TestCase):
 
 
 class TextTests(unittest.TestCase):
+    def test_final_cleaner_removes_long_annotations_without_length_cutoff(self):
+        for opening, closing in (('(', ')'), ('\uff08', '\uff09'), ('[', ']'),
+                                 ('\u3010', '\u3011'), ('{', '}'), ('*', '*')):
+            with self.subTest(opening=opening):
+                text = 'Hello. ' + opening + 'stageword ' * 30 + closing + ' Stay.'
+                self.assertEqual(clean_tts_text(text), 'Hello. Stay.')
+
+    def test_final_cleaner_removes_nested_annotations(self):
+        for annotation in ('(smiles (softly) while nodding)', '[action [smile] toward you]',
+                           '\uff08\u5fae\u7b11\uff08\u8f7b\u8f7b\uff09\u70b9\u5934\uff09',
+                           '\u3010\u52a8\u4f5c\u3010\u5fae\u7b11\u3011\u3011',
+                           '{action: {type: nod}}'):
+            with self.subTest(annotation=annotation):
+                self.assertEqual(clean_tts_text('Hello. ' + annotation + ' Stay.'), 'Hello. Stay.')
+
+    def test_final_cleaner_drops_unclosed_annotation_tail(self):
+        for opening in ('(', '\uff08', '[', '\u3010', '{', '*'):
+            with self.subTest(opening=opening):
+                self.assertEqual(clean_tts_text('Hello. ' + opening + 'unfinished action'), 'Hello.')
+
+    def test_final_cleaner_removes_closed_code_and_preserves_dialogue(self):
+        for code in ('`internal_command()`', '```python\ninternal_command()\n```',
+                     '````text\ninternal_command()\n````'):
+            with self.subTest(code=code):
+                self.assertEqual(clean_tts_text('Hello. ' + code + ' Stay.'), 'Hello. Stay.')
+        self.assertEqual(clean_tts_text('Hello. `unfinished code'), 'Hello.')
+
+    def test_raw_nested_json_is_not_read_as_dialogue(self):
+        self.assertEqual(clean_tts_text('{"text":"Hello.","action":{"type":"nod"}}'), '')
+
+    def test_stream_and_final_agree_on_nested_annotations(self):
+        text = 'Hello. {action: {type: nod}} (with `an unfinished code marker) *leans `near* Stay.'
+        filter_ = StreamingSpeechFilter()
+        streamed = ''.join(filter_.feed(char) for char in text)
+        self.assertFalse(filter_.blocked)
+        self.assertEqual(clean_tts_text(streamed), 'Hello. Stay.')
+        self.assertEqual(clean_tts_text(text), 'Hello. Stay.')
+
+    def test_plain_dialogue_and_cleanup_idempotence(self):
+        for text in ("I missed you. You're welcome.", 'Dr. Ada measured 3.14 units.',
+                     '\u6211\u5728\u8fd9\u91cc\u3002\u6162\u6162\u8bf4\uff0c\u6211\u4eec\u4e0d\u7740\u6025\u3002'):
+            with self.subTest(text=text):
+                self.assertEqual(clean_tts_text(text), text)
+                self.assertEqual(clean_tts_text(clean_tts_text(text)), text)
+        self.assertEqual(clean_tts_text('Hello.*leans closer*Stay.'), 'Hello. Stay.')
+        self.assertEqual(clean_tts_text('[smile] Hello.\n[debug] hidden\nStill internal'), 'Hello.')
+
+    def test_final_code_delimiters_match_complete_runs(self):
+        self.assertEqual(clean_tts_text('Hello. ``internal `detail` `` Stay.'), 'Hello. Stay.')
+        for text in ('Hello. `internal`` Stay.', 'Hello. ```internal`` Stay.'):
+            with self.subTest(text=text):
+                self.assertEqual(clean_tts_text(text), 'Hello.')
+
+    def test_internal_debug_tail_is_withheld_across_chunks(self):
+        for marker in ('[debug]', '[DEBUG]', '[MTrigger-model: update]'):
+            with self.subTest(marker=marker):
+                text = 'Hello.\n' + marker + ' internal status\nStill internal'
+                filter_ = StreamingSpeechFilter()
+                streamed = ''.join(filter_.feed(char) for char in text)
+                self.assertTrue(filter_.blocked)
+                self.assertEqual(clean_tts_text(streamed), 'Hello.')
+                self.assertEqual(clean_tts_text(text), 'Hello.')
+
+    def test_debug_inside_opaque_spans_does_not_truncate_following_dialogue(self):
+        for span in ('(nods [debug] internally)', '```text\n[debug] internal\n```'):
+            with self.subTest(span=span):
+                self.assertEqual(clean_tts_text('Hello. ' + span + ' Stay.'), 'Hello. Stay.')
+
     def test_decimals_abbreviations_ellipsis_and_chinese(self):
         segmenter = SentenceSegmenter()
         self.assertEqual(segmenter.feed('Dr. Ada measured 3.'), [])
