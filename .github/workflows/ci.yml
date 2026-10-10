@@ -52,11 +52,18 @@ jobs:
       - name: Install native build dependencies
         run: |
           python -m pip install pyinstaller
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r 'maica gui/requirements.txt'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r 'maica cli/requirements.txt'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check service isolation and packaged state paths
         run: |
-          python -B 'maica gui/test_packaging_structure.py' PackagingTests.test_frozen_service_with_no_home_uses_explicit_state_directory PackagingTests.test_configured_state_base_does_not_eagerly_resolve_home
+          python -B 'maica gui/test_packaging_structure.py' PackagingTests.test_frozen_service_with_no_home_uses_explicit_state_directory PackagingTests.test_configured_state_base_does_not_eagerly_resolve_home PackagingTests.test_windows_short_state_parent_resolves_to_the_same_directory PackagingTests.test_windows_native_commands_check_exit_immediately PackagingTests.test_windows_check_block_propagates_native_failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B 'maica gui/test_vector_integrity.py' VectorTests.test_real_subprocess_bootstrap_is_ephemeral_and_apply_restarts_instance
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build, audit and boot the native package
-        run: python 'maica gui/build_package.py'
+        run: |
+          python 'maica gui/build_package.py'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

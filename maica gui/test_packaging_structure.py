@@ -73,6 +73,39 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(len(checkouts), 2)
         self.assertIn('package-manager-cache: false', workflow)
 
+    def test_windows_native_commands_check_exit_immediately(self):
+        windows = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8').split('  windows-package:\n', 1)[1]
+        lines = windows.splitlines()
+        commands = [index for index, line in enumerate(lines) if line.strip().startswith('python ')]
+        self.assertEqual(len(commands), 6)
+        for index in commands:
+            self.assertEqual(lines[index + 1].strip(), 'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }')
+
+    @unittest.skipUnless(shutil.which('pwsh'), 'PowerShell is required for native exit propagation')
+    def test_windows_check_block_propagates_native_failure(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        block = re.search(r'      - name: Check service isolation and packaged state paths\n'
+                          r'        run: \|\n((?:          [^\n]*\n)+)', workflow).group(1)
+        lines = [line[10:] for line in block.splitlines()]
+        commands = [index for index, line in enumerate(lines) if line.startswith('python ')]
+        self.assertEqual(len(commands), 2)
+        executable = str(Path(sys.executable)).replace("'", "''")
+        with tempfile.TemporaryDirectory() as temporary:
+            marker = Path(temporary) / 'later-command.txt'
+            marker_path = str(marker).replace("'", "''")
+            for failure in (*range(len(commands)), None):
+                with self.subTest(failure=failure):
+                    marker.unlink(missing_ok=True)
+                    script = list(lines)
+                    for ordinal, index in enumerate(commands):
+                        code = 17 if ordinal == failure else 0
+                        script[index] = f"& '{executable}' -c 'import sys; sys.exit({code})'"
+                    script.append(f"Set-Content -LiteralPath '{marker_path}' -Value 'reached' -Encoding utf8")
+                    result = subprocess.run([shutil.which('pwsh'), '-NoProfile', '-NonInteractive', '-Command',
+                                             '\n'.join(script)], capture_output=True, text=True, encoding='utf-8', timeout=30)
+                    self.assertEqual(result.returncode, 0 if failure is None else 17, result.stderr)
+                    self.assertEqual(marker.exists(), failure is None)
+
     def test_chat_never_interprets_model_html_or_file_images(self):
         from PySide6.QtWidgets import QApplication
         from PySide6.QtCore import Qt
@@ -212,7 +245,30 @@ class PackagingTests(unittest.TestCase):
                 with patch.dict(os.environ, {'MAICA_STATE_DIR': temporary + '/service-state'}, clear=True), \
                      patch.object(Path, 'home', side_effect=RuntimeError('No home in isolated Windows child')):
                     paths = runpy.run_path(str(ROOT / 'maica cli/app_paths.py'))
-                    self.assertEqual(paths['STATE_DIR'], Path(temporary) / 'service-state')
+                    self.assertEqual(paths['STATE_DIR'], (Path(temporary) / 'service-state').resolve())
+                    self.assertFalse(paths['STATE_DIR'].exists())
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows 8.3 paths require the native filesystem')
+    def test_windows_short_state_parent_resolves_to_the_same_directory(self):
+        import ctypes
+        from ctypes import wintypes
+        short_name = ctypes.WinDLL('kernel32', use_last_error=True).GetShortPathNameW
+        short_name.argtypes = (wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD)
+        short_name.restype = wintypes.DWORD
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary).resolve()
+            length = short_name(str(parent), None, 0)
+            self.assertGreater(length, 0, ctypes.get_last_error())
+            buffer = ctypes.create_unicode_buffer(length)
+            self.assertGreater(short_name(str(parent), buffer, length), 0, ctypes.get_last_error())
+            alias = Path(buffer.value)
+            self.assertEqual(alias.resolve(), parent)
+            with patch.object(sys, 'frozen', True, create=True), patch.object(sys, '_MEIPASS', temporary, create=True):
+                with patch.dict(os.environ, {'MAICA_STATE_DIR': str(alias / 'service-state')}, clear=True), \
+                     patch.object(Path, 'home', side_effect=RuntimeError('No home in isolated Windows child')):
+                    paths = runpy.run_path(str(ROOT / 'maica cli/app_paths.py'))
+                    self.assertEqual(paths['STATE_DIR'], parent / 'service-state')
+                    self.assertNotEqual(paths['STATE_DIR'], paths['CLI_DIR'])
                     self.assertFalse(paths['STATE_DIR'].exists())
 
     def test_configured_state_base_does_not_eagerly_resolve_home(self):

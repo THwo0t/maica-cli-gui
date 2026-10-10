@@ -175,6 +175,23 @@ Exact-commit regression, audited new source ZIP and exact-SHA CI are separate
 remaining gates; do not amend or republish the prior checkpoint as if it passed
 these new interaction assertions.
 
+The independent UI gate subsequently passed on Qt 6.11.1 and 6.12.0. However,
+8a73ae3's CI run 38068212552 cannot close the entire checkpoint: Windows reported
+an explicit-state path assertion failure on long/8.3 spelling, then a successful
+second native command masked its exit code. Native package build/audit/boot really
+passed; preserve both facts rather than declaring the product broken or calling
+the overall green run complete. This narrow CI follow-up canonicalizes the
+expected state path, keeps HOME blocked and state uncreated, checks every native
+exit immediately, and adds real Windows alias / deliberate failure-propagation
+tests. Linux skips do not verify those two Windows-only capabilities. Require a
+new exact-SHA CI and review the Windows raw log for unmasked checks before the
+final audited source backup. Do not reopen the UI, add features or create tags/
+Releases; retain 8a73ae3, 0bef39f and the published older rollback points.
+The gate-only clean-copy run passes 28 groups / 396 cases plus smoke checks;
+two native Windows cases are explicitly skipped on Arch, not accepted locally.
+The source/resource audit remains 354 / 134 / 205 with no findings. Exact-commit
+and actual native Windows checks/log review remain required before final closure.
+
 ## Feature-first working agreement
 
 - Before a major version, describe the user experience and bounded increments.
