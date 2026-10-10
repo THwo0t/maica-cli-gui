@@ -40,7 +40,7 @@ class CanonicalTextEdit(QPlainTextEdit):
         # Independent cursor endpoints follow individual edits even when Qt
         # coalesces contentsChange. A diff cannot disambiguate repeated paragraphs.
         for token in _tokens(text):
-            if token in {'\r\n', '\r'}:
+            if token in {'\r\n', '\r', '\u2029'}:
                 start = QTextCursor(self.document())
                 start.setPosition(offset)
                 end = QTextCursor(self.document())

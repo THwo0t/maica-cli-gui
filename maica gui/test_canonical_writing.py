@@ -28,7 +28,8 @@ from store import Store
 from writing_desk import WritingDesk
 
 APP = QApplication.instance() or QApplication([])
-FIXTURES = ('A\u00a0player waits. [window]', 'A player\r\nwaits. [window]', 'A player\u2028waits. [window]')
+FIXTURES = ('A\u00a0player waits. [window]', 'A player\r\nwaits. [window]',
+            'A player\u2028waits. [window]', 'A player\u2029Last line')
 
 
 class CanonicalWritingTests(unittest.TestCase):
@@ -67,7 +68,7 @@ class CanonicalWritingTests(unittest.TestCase):
                     self.assertEqual(desk.parts[0]['edited'], edited)
 
     def test_local_edit_preserves_untouched_unicode_spans_and_partial_undo(self):
-        raw = '😀 A\u00a0player\r\nwaits\u2028[window]\r\n'
+        raw = '😀 A\u00a0player\r\nwaits\u2028[window]\u2029Last line\r\n'
         editor = self.editor(raw)
         self.append(editor, '!')
         cursor = editor.textCursor()

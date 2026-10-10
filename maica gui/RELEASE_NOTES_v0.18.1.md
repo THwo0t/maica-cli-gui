@@ -4,7 +4,7 @@ This bounded maintenance milestone fixes a blocking preservation defect in
 **Menu > Read together > Write** and saved creative threads. No new activity,
 Engine, dependency, model or migration step is added. The v0.18.0 tag is retained.
 
-- Canonical NBSP, CRLF and Unicode line separators survive proposal adoption,
+- Canonical NBSP, CRLF and Unicode line/paragraph separators survive proposal adoption,
   local saving, reopening, portable import and UTF-8 TXT export. Untouched Monika
   contributions are not marked edited. Local edits/undo/redo retain unchanged
   source spans, including repeated paragraphs and compound Qt edit blocks.
@@ -34,7 +34,7 @@ tag does not downgrade a database, and a portable ZIP is not a schema snapshot.
 
 ## Validation and limits
 
-Fixed original NBSP/CRLF/U+2028 fixtures cover save, ZIP export/import/dedup, a new
+Fixed original NBSP/CRLF/U+2028/U+2029 fixtures cover save, ZIP export/import/dedup, a new
 MainWindow, clean load/Save with the same ID, local Open shared page, exactly one
 explicit creative continuation and actual TXT `read_bytes()` equality. Additional
 fake/offscreen checks cover author/edit flags, selection, metadata-only changes,

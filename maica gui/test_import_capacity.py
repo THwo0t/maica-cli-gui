@@ -180,7 +180,7 @@ class ImportWindowTests(unittest.TestCase):
             marker = ImageAttachment(b'\xff\xd8\xff\xff\xd9', 1, 1)
             window.image_composer.images = [marker]
             source = Store(store.path.parent / 'incoming.db')
-            work = [dict(author='monika', text='A\u00a0player\r\nwaits\u2028[window]', edited=False)]
+            work = [dict(author='monika', text='A\u00a0player\r\nwaits\u2028[window]\u2029Last line', edited=False)]
             try:
                 change_thread(source, 'save', dict(title='Incoming', text=format_work(work), note='',
                                                   purpose='creative', work=work), snapshot(source)['state'])

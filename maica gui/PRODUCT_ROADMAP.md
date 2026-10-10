@@ -96,7 +96,7 @@ the same increment or resume paused original Live2D authoring.
 ### v0.18.1 bounded preservation review
 
 The shared-page gate exposed a blocking Qt normalization defect: NBSP, CRLF and
-Unicode line separators could make untouched proposals appear edited, make a
+Unicode line/paragraph separators could make untouched proposals appear edited, make a
 reopened creative thread dirty, or disagree with its attributed work. Preserve
 canonical source separately from Qt display text; use tracked edit positions,
 not ambiguous repeated-paragraph diffs. Actual save/export snapshots determine
@@ -113,6 +113,11 @@ feature or repair sequence. Keep the v0.18.0 rollback tag unchanged and publish
 v0.18.1 only after clean/exact-revision tests, resource audits and exact-SHA CI.
 Native/provider/audio acceptance remains separate. Review the shared activity
 before choosing the next feature; original Live2D authoring remains paused.
+Independent review also reproduced U+2029 paragraph separators becoming LF in an
+untouched imported page, blocking Save/Open/Continue. Track their original source
+with the same canonical adapter; extend the fixed fixtures and mixed 50+1 import
+case before publishing. Do not release the known-incomplete 49c03a7 candidate;
+retain it and d4cafd9 as checkpoints, then gate publication on the corrected SHA.
 
 ## Feature-first working agreement
 

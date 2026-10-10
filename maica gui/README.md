@@ -1,7 +1,7 @@
 # MAICA GUI v0.18.1
 
-The shared-page maintenance preview preserves NBSP, CRLF and Unicode line
-separators through adoption, saving, reopening, portable import and UTF-8 export.
+The shared-page maintenance preview preserves NBSP, CRLF and Unicode line/
+paragraph separators through adoption, saving, reopening, portable import and UTF-8 export.
 Unchanged proposals are not marked edited; local edits and undo retain untouched
 source spans. Approved database upgrades now keep a verified, non-rotating
 pre-upgrade recovery copy under `backups/migrations/<old>-to-<new>/`. Schema
