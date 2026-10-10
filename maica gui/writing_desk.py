@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
 )
 from creative_writing import checked_parts, format_work, writing_prompt
+from canonical_text import CanonicalTextEdit
 
 
 class WritingDesk(QWidget):
@@ -49,7 +50,7 @@ class WritingDesk(QWidget):
         self.preview.setReadOnly(True)
         self.preview.setPlaceholderText('Your shared page will grow here, with both authors visible.')
         work.addWidget(self.preview, 2)
-        self.draft = QPlainTextEdit()
+        self.draft = CanonicalTextEdit()
         self.draft.setPlaceholderText('Your next fragment, or a revision of the selected fragment...')
         self.draft.setMaximumHeight(110)
         work.addWidget(self.draft)
@@ -64,12 +65,12 @@ class WritingDesk(QWidget):
         self.mode.addItem('Invite a contribution', 'contribute')
         self.mode.addItem('Discuss the writing', 'discuss')
         proposal.addWidget(self.mode)
-        self.direction = QPlainTextEdit()
+        self.direction = CanonicalTextEdit()
         self.direction.setPlaceholderText('An invitation or question. You can also invite her to begin.')
         self.direction.setMaximumHeight(110)
         proposal.addWidget(self.direction)
         proposal.addWidget(QLabel('Monika\'s proposal - not part of the page yet'))
-        self.proposal = QPlainTextEdit()
+        self.proposal = CanonicalTextEdit()
         self.proposal.setPlaceholderText('A validated final reply appears here. Edit it before adopting, if you like.')
         for editor in (self.preview, self.draft, self.proposal):
             editor.setFont(QFont('Noto Serif', 12))
@@ -127,12 +128,12 @@ class WritingDesk(QWidget):
             for editor in (self.draft, self.direction, self.proposal)))
 
     def pending_draft(self):
-        text = self.draft.toPlainText()
+        text = self.draft.canonicalText()
         return text != self.parts[self.editing]['text'] if self.editing is not None else bool(text)
 
     def dirty(self):
         return ((self.title.text(), self.parts) != self.saved or self.pending_draft()
-                or bool(self.proposal.toPlainText() and self.proposal_mode == 'contribute'))
+                or bool(self.proposal.canonicalText() and self.proposal_mode == 'contribute'))
 
     def confirmed_discard(self):
         if self.composing():
@@ -160,7 +161,7 @@ class WritingDesk(QWidget):
         self.proposal.setReadOnly(busy)
         self.remove_button.setEnabled(not busy and self.editing is not None)
         self.adopt_button.setEnabled(not busy and bool(self.original_proposal)
-                                     and self.proposal_mode == 'contribute' and bool(self.proposal.toPlainText().strip()))
+                                     and self.proposal_mode == 'contribute' and bool(self.proposal.canonicalText().strip()))
         for button in (self.keep_button, self.page_button, self.read_button):
             button.setEnabled(not busy and bool(self.parts))
         self.ask_button.setText('Stop reply' if busy else 'Invite Monika')
@@ -171,7 +172,7 @@ class WritingDesk(QWidget):
         if self.turn_id or self.composing():
             return
         parts = deepcopy(self.parts)
-        text = self.draft.toPlainText()
+        text = self.draft.canonicalText()
         if self.editing is None:
             parts.append(dict(author='you', text=text, edited=False))
         else:
@@ -221,7 +222,7 @@ class WritingDesk(QWidget):
     def prompt(self, language):
         if self.composing() or self.pending_draft():
             raise ValueError('Finish composing and apply your fragment first. It will not be sent silently.')
-        return writing_prompt(format_work(self.parts), self.direction.toPlainText(), self.title.text(),
+        return writing_prompt(format_work(self.parts), self.direction.canonicalText(), self.title.text(),
                               language, self.mode.currentData())
 
     def ask(self):
@@ -255,7 +256,7 @@ class WritingDesk(QWidget):
     def adopt(self):
         if not self.adopt_button.isEnabled() or self.composing():
             return
-        text = self.proposal.toPlainText()
+        text = self.proposal.canonicalText()
         parts = [*self.parts, dict(author='monika', text=text, edited=text != self.original_proposal)]
         try:
             checked_parts(parts)

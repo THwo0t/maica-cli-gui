@@ -93,6 +93,27 @@ Stop at this bounded milestone. Review whether shared writing feels inviting
 before choosing local-song playback or one scene object. Do not start either in
 the same increment or resume paused original Live2D authoring.
 
+### v0.18.1 bounded preservation review
+
+The shared-page gate exposed a blocking Qt normalization defect: NBSP, CRLF and
+Unicode line separators could make untouched proposals appear edited, make a
+reopened creative thread dirty, or disagree with its attributed work. Preserve
+canonical source separately from Qt display text; use tracked edit positions,
+not ambiguous repeated-paragraph diffs. Actual save/export snapshots determine
+whether current work is preserved; late callbacks cannot mark newer edits saved.
+
+Fixed original fixtures cover adoption, local edits/undo/redo, metadata changes,
+restart, repeated portable import, explicit continuation and exact TXT bytes.
+The full 50+1 import worker/UI fixture includes a mixed-Unicode creative item.
+Pin verified pre-upgrade recovery copies outside rolling backup retention, with
+no-clobber publication, schema/integrity checks and rejected directory links.
+Only temporary schema-5 databases are used: no real user upgrade or real schema-5
+recovery copy is claimed. This is a bounded data-preservation repair, not another
+feature or repair sequence. Keep the v0.18.0 rollback tag unchanged and publish
+v0.18.1 only after clean/exact-revision tests, resource audits and exact-SHA CI.
+Native/provider/audio acceptance remains separate. Review the shared activity
+before choosing the next feature; original Live2D authoring remains paused.
+
 ## Feature-first working agreement
 
 - Before a major version, describe the user experience and bounded increments.

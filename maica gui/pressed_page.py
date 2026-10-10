@@ -8,8 +8,9 @@ from PySide6.QtCore import QEvent, QIODevice, QRectF, QSaveFile, Qt, QTimer, Sig
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPen, QPixmap, QTextDocument
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-    QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
+from canonical_text import CanonicalTextEdit
 
 MAX_PAGE_HEIGHT = 4096
 
@@ -132,9 +133,9 @@ class PressedPageDialog(QDialog):
         form = QFormLayout(editor)
         self.title = QLineEdit('A small page')
         self.title.setMaxLength(100)
-        self.excerpt = QPlainTextEdit(excerpt)
+        self.excerpt = CanonicalTextEdit(excerpt)
         self.excerpt.setMinimumWidth(260)
-        self.note = QPlainTextEdit()
+        self.note = CanonicalTextEdit()
         self.note.setPlaceholderText('An optional thought of your own...')
         self.note.setMaximumHeight(96)
         form.addRow('Title', self.title)
@@ -176,7 +177,7 @@ class PressedPageDialog(QDialog):
         self.refresh()
 
     def page(self):
-        return PressedPage(self.excerpt.toPlainText(), self.title.text(), self.note.toPlainText(), self.date)
+        return PressedPage(self.excerpt.canonicalText(), self.title.text(), self.note.canonicalText(), self.date)
 
     def refresh(self):
         self._preview_image = QImage()

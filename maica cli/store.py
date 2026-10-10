@@ -8,6 +8,7 @@ from contextlib import closing
 import json
 import os
 import sqlite3
+import stat
 import tempfile
 import uuid
 from pathlib import Path
@@ -52,7 +53,10 @@ class Store(DatabaseRuntime):
                 if populated and current < SCHEMA_VERSION:
                     if not allow_migration:
                         raise MigrationRequired(current, SCHEMA_VERSION)
-                    self.migration_backup = self.backup_database(keep=12)
+                    self.migration_backup = self.backup_database(
+                        backup_dir=self.path.parent / 'backups' / 'migrations' / f'{current}-to-{SCHEMA_VERSION}',
+                        preserve=True, expected_schema=current,
+                    )
                     if self.migration_backup is None:
                         raise RuntimeError('Database upgrade requires a verified backup')
                 if current < SCHEMA_VERSION:
@@ -683,13 +687,27 @@ class Store(DatabaseRuntime):
             (limit,),
         ).fetchall()
 
-    def backup_database(self, backup_dir: str | Path | None = None, keep: int = 8) -> Path | None:
+    def backup_database(self, backup_dir: str | Path | None = None, keep: int = 8, *,
+                        preserve: bool = False, expected_schema: int | None = None) -> Path | None:
         if not self.path.exists():
             return None
         backup_root = Path(backup_dir) if backup_dir else self.path.parent / 'backups'
-        backup_root.mkdir(parents=True, exist_ok=True)
+        if preserve:
+            current = Path(backup_root.absolute().anchor)
+            for component in backup_root.absolute().parts[1:]:
+                current /= component
+                try:
+                    current.mkdir(mode=0o700)
+                except FileExistsError:
+                    pass
+                if not stat.S_ISDIR(current.lstat().st_mode):
+                    raise OSError('Migration backup directory must not contain links or non-directories')
+        else:
+            backup_root.mkdir(parents=True, exist_ok=True)
         if self.conn.in_transaction:
             raise RuntimeError('Finish or roll back the active transaction before backing up')
+        if expected_schema is None:
+            expected_schema = self.conn.execute('PRAGMA user_version').fetchone()[0]
         stamp = dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         target = backup_root / f'{self.path.stem}-{stamp}-{uuid.uuid4().hex[:8]}{self.path.suffix}'
         fd, temporary = tempfile.mkstemp(prefix='.snapshot-', suffix='.db', dir=backup_root)
@@ -700,11 +718,26 @@ class Store(DatabaseRuntime):
                 rows = destination.execute('PRAGMA integrity_check').fetchall()
                 if rows != [('ok',)]:
                     raise RuntimeError('Database backup failed integrity verification')
+                if preserve and destination.execute('PRAGMA user_version').fetchone()[0] != expected_schema:
+                    raise RuntimeError('Migration backup has the wrong schema version')
             with open(temporary, 'rb') as snapshot:
                 os.fsync(snapshot.fileno())
-            os.replace(temporary, target)
+            if preserve:
+                # Atomic no-clobber publication: never replace an earlier recovery
+                # copy, even if the timestamp/identity were accidentally reused.
+                os.link(temporary, target)
+                if os.name != 'nt':
+                    directory = os.open(backup_root, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        os.fsync(directory)
+                    finally:
+                        os.close(directory)
+            else:
+                os.replace(temporary, target)
         finally:
             Path(temporary).unlink(missing_ok=True)
+        if preserve:
+            return target
         backups = sorted(
             backup_root.glob(f'{self.path.stem}-*{self.path.suffix}'),
             key=lambda item: item.stat().st_mtime,

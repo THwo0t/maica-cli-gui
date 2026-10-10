@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
 )
 from return_threads import validate_fields, continuation_prompt
+from canonical_text import CanonicalTextEdit
 
 
 class ReturnThreadsDialog(QDialog):
@@ -57,11 +58,11 @@ class ReturnThreadsDialog(QDialog):
         self.title.setPlaceholderText('An optional short title')
         right.addWidget(self.title)
         right.addWidget(QLabel('Original question or passage (up to 2400 characters)'))
-        self.source = QPlainTextEdit()
+        self.source = CanonicalTextEdit()
         self.source.setPlaceholderText('Your question, or the exact words you chose to come back to...')
         right.addWidget(self.source, 2)
         right.addWidget(QLabel('Your saved note (optional)'))
-        self.note = QPlainTextEdit()
+        self.note = CanonicalTextEdit()
         self.note.setMaximumHeight(80)
         right.addWidget(self.note)
         edits = QHBoxLayout()
@@ -71,7 +72,7 @@ class ReturnThreadsDialog(QDialog):
         for button in (self.save_button, self.close_thread_button, self.delete_button):
             edits.addWidget(button)
         right.addLayout(edits)
-        self.question = QPlainTextEdit()
+        self.question = CanonicalTextEdit()
         self.question.setPlaceholderText('What would you like to discuss now? (optional, not saved with the thread)')
         self.question.setMaximumHeight(65)
         right.addWidget(self.question)
@@ -112,7 +113,7 @@ class ReturnThreadsDialog(QDialog):
         self.update_controls()
 
     def fields(self):
-        fields = dict(title=self.title.text(), text=self.source.toPlainText(), note=self.note.toPlainText())
+        fields = dict(title=self.title.text(), text=self.source.canonicalText(), note=self.note.canonicalText())
         if self.work is not None:
             fields.update(purpose='creative', work=self.work)
         return fields
@@ -235,7 +236,7 @@ class ReturnThreadsDialog(QDialog):
         self.pending = ''
         if result.get('ok'):
             dirty = self.dirty()
-            question, reply = self.question.toPlainText(), self.reply.toPlainText()
+            question, reply = self.question.canonicalText(), self.reply.toPlainText()
             self.items, self.state = result['items'], result['state']
             if result.get('action') != 'load':
                 identifier = result.get('selected_id', '')
@@ -295,7 +296,7 @@ class ReturnThreadsDialog(QDialog):
         item = next((item for item in self.items if item['id'] == self.selected_id), None)
         if not item or item['closed'] or self.dirty():
             raise ValueError('Save your edits and choose an open thread before continuing.')
-        return continuation_prompt(item, self.question.toPlainText(), language)
+        return continuation_prompt(item, self.question.canonicalText(), language)
 
     def request_discussion(self):
         if self.turn_id:

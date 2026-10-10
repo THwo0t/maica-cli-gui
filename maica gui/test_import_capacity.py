@@ -21,6 +21,7 @@ from return_threads import snapshot, change_thread
 from return_threads_dialog import ReturnThreadsDialog
 from store import Store
 from image_attachments import ImageAttachment
+from creative_writing import format_work
 import test_return_threads as thread_tests
 
 APP = QApplication.instance() or QApplication([])
@@ -179,8 +180,10 @@ class ImportWindowTests(unittest.TestCase):
             marker = ImageAttachment(b'\xff\xd8\xff\xff\xd9', 1, 1)
             window.image_composer.images = [marker]
             source = Store(store.path.parent / 'incoming.db')
+            work = [dict(author='monika', text='A\u00a0player\r\nwaits\u2028[window]', edited=False)]
             try:
-                change_thread(source, 'save', dict(title='Incoming', text='New original', note=''), snapshot(source)['state'])
+                change_thread(source, 'save', dict(title='Incoming', text=format_work(work), note='',
+                                                  purpose='creative', work=work), snapshot(source)['state'])
                 package = store.path.parent / 'incoming.zip'
                 export_user_data(source, package)
             finally:
@@ -211,6 +214,8 @@ class ImportWindowTests(unittest.TestCase):
             self.assertEqual(shelf.note.toPlainText(), 'Unsaved local note.')
             self.assertEqual(window.input_box.toPlainText(), 'Main composer stays intact.')
             self.assertIs(window.image_composer.images[0], marker)
+            self.assertEqual(shelf.items[0]['work'], work)
+            self.assertEqual(shelf.items[0]['text'], format_work(work))
             window.image_composer.images = []
 
     def wait(self, predicate):

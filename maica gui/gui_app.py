@@ -1234,7 +1234,9 @@ class MainWindow(QMainWindow):
         owned = bool(desk.pending and result.get('request_id') == desk.pending)
         desk.accept_storage(result)
         if owned and result.get('ok') and result.get('action') == 'save' and desk.work is not None and self.reading_dialog:
-            self.reading_dialog.writing.mark_saved(desk.source.toPlainText(), desk.title.text())
+            saved = next((item for item in result.get('items', []) if item['id'] == result.get('selected_id')), None)
+            if saved and saved.get('purpose') == 'creative':
+                self.reading_dialog.writing.mark_saved(saved['text'], saved['title'])
         prefill = getattr(desk, 'pending_prefill', None)
         if prefill and not desk.pending:
             desk.pending_prefill = None
