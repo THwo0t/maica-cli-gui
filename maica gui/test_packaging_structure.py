@@ -262,6 +262,7 @@ class PackagingTests(unittest.TestCase):
             buffer = ctypes.create_unicode_buffer(length)
             self.assertGreater(short_name(str(parent), buffer, length), 0, ctypes.get_last_error())
             alias = Path(buffer.value)
+            self.assertNotEqual(alias, parent, 'A distinct Windows 8.3 alias is required for this native check')
             self.assertEqual(alias.resolve(), parent)
             with patch.object(sys, 'frozen', True, create=True), patch.object(sys, '_MEIPASS', temporary, create=True):
                 with patch.dict(os.environ, {'MAICA_STATE_DIR': str(alias / 'service-state')}, clear=True), \
