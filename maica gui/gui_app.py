@@ -85,6 +85,7 @@ from tts import redact_secret  # noqa: E402
 from product_setup import connection_hint
 from pressed_page import PressedPageDialog
 from reading_desk import ReadingDeskDialog, reading_prompt
+from listening_desk import ListeningDeskDialog
 from quiet_company import QuietCompanyDialog
 from return_threads_dialog import ReturnThreadsDialog
 from language_runtime import conforms_to_language
@@ -293,6 +294,7 @@ class MainWindow(QMainWindow):
         self.settings_dialog: SettingsDialog | None = None
         self._pressed_pages = []
         self.reading_dialog: ReadingDeskDialog | None = None
+        self.listening_dialog: ListeningDeskDialog | None = None
         self._reading_speech_turn = ''
         self.quiet_dialog: QuietCompanyDialog | None = None
         self.return_threads_dialog: ReturnThreadsDialog | None = None
@@ -478,6 +480,9 @@ class MainWindow(QMainWindow):
         self.scene_timer.stop()
         self.voice_resume_timer.stop()
         self.voice_input.close()
+        if self.listening_dialog is not None:
+            self.listening_dialog.music.shutdown()
+            self.listening_dialog.close()
         self.speech.close()
         if self.reading_dialog is not None:
             self.reading_dialog.set_reading(False)
@@ -574,6 +579,8 @@ class MainWindow(QMainWindow):
         kind = str(event.get('kind') or '')
         payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
         output_turn = str(payload.get('turn_id') or '')
+        if self.listening_dialog is not None:
+            self.listening_dialog.music.speech_event(event)
         reading_turn = getattr(self, '_reading_speech_turn', '')
         if reading_turn and output_turn and (
                 output_turn == reading_turn and kind in {'speech.finished', 'speech.failed', 'speech.cancelled'}
@@ -736,6 +743,8 @@ class MainWindow(QMainWindow):
             self._voice_output_turn = self._voice_output_phase = ''
             self.speech.cancel('TTS disabled by settings', quiet=True)
             self._stop_avatar_speaking()
+        if previous_output and not self.speech.active_turn_id and self.listening_dialog is not None:
+            self.listening_dialog.music.set_focus('speech', previous_output, False)
         self._refresh_voice_status()
 
     def _apply_avatar_settings(self, config: dict[str, Any], force: bool = False) -> None:
@@ -960,6 +969,8 @@ class MainWindow(QMainWindow):
         if self._shutdown_started:
             return
         kind = event.get('kind')
+        if self.listening_dialog is not None and kind != 'level':
+            self.listening_dialog.music.set_focus('input', 'current-capture', self.voice_input.busy)
         if kind == 'level':
             self.root_widget.set_input_level(event.get('value', 0), active=(
                 self.voice_input.busy and self.voice_input.phase == 'listening'))
@@ -1200,6 +1211,51 @@ class MainWindow(QMainWindow):
         self.quiet_dialog.show()
         self.quiet_dialog.raise_()
         self.quiet_dialog.activateWindow()
+
+    def open_listening_desk(self) -> None:
+        if self._shutdown_started:
+            return
+        if self.listening_dialog is None:
+            self.listening_dialog = ListeningDeskDialog(self)
+            self.listening_dialog.discuss_requested.connect(self.discuss_song)
+            self.listening_dialog.stop_requested.connect(self.stop_song_discussion)
+        desk = self.listening_dialog
+        if self._voice_output_turn:
+            desk.music.set_focus('speech', self._voice_output_turn, True)
+        desk.music.set_focus('input', 'current-capture', self.voice_input.busy)
+        desk.show()
+        desk.raise_()
+        desk.activateWindow()
+
+    def discuss_song(self) -> None:
+        desk = self.listening_dialog
+        if self._shutdown_started or desk is None:
+            return
+        if not self.input_box.isEnabled() or not (self.backend_ready_result or {}).get('ok'):
+            desk.status.setText('Wait for the current reply or connection. Your thought stays local.')
+            return
+        if self._composer_is_composing():
+            desk.status.setText('Finish composing your main draft first. It will be preserved.')
+            return
+        try:
+            prompt = desk.prompt(self.current_config.get('language', 'en'))
+        except ValueError as exc:
+            desk.status.setText(str(exc))
+            return
+        self.cancel_voice_input()
+        self.stop_tts()
+        self.last_user_activity = dt.datetime.now()
+        self.idle_spire_sent = False
+        self.add_user_message(prompt)
+        self.set_busy(True)
+        turn_id = str(uuid.uuid4())
+        desk.begin_discussion(turn_id)
+        self._request_turn('chat', prompt, turn_id=turn_id)
+
+    def stop_song_discussion(self) -> None:
+        desk = self.listening_dialog
+        if not self._shutdown_started and desk and desk.turn_id and desk.turn_id == self.dialogue.active_turn_id:
+            self.cancel_active_turn()
 
     def open_return_threads(self) -> None:
         if self._shutdown_started:
@@ -1612,6 +1668,8 @@ class MainWindow(QMainWindow):
             self.reading_dialog.writing.accept_result(result)
         if self.quiet_dialog is not None:
             self.quiet_dialog.accept_result(result)
+        if self.listening_dialog is not None:
+            self.listening_dialog.accept_result(result)
         if self.return_threads_dialog is not None:
             self.return_threads_dialog.accept_result(result)
         self.presentation.finish_result(result)
@@ -1718,6 +1776,7 @@ class MainWindow(QMainWindow):
                 or self._composer_is_composing() or self._held_dictation
                 or self.image_composer.images or self.image_composer.loading
                 or (self.reading_dialog is not None and self.reading_dialog.isVisible())
+                or (self.listening_dialog is not None and self.listening_dialog.isVisible())
                 or (self.return_threads_dialog is not None and self.return_threads_dialog.isVisible())
                 or (self.quiet_dialog is not None and self.quiet_dialog.active)
                 or self.voice_conversation or self.voice_input.busy):

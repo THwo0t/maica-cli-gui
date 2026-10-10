@@ -220,6 +220,7 @@ class CompanionShell(QWidget):
             ('Evaluation', owner.open_eval), ('Desktop pet', owner.toggle_pet),
             ('Debug', owner.toggle_debug_panel),
             ('Read together', owner.open_reading_desk),
+            ('Listen together', owner.open_listening_desk),
             ('Quiet company', owner.open_quiet_company),
             ('Threads to return to', owner.open_return_threads),
             ('Pressed Page', owner.open_pressed_page),

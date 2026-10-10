@@ -1,4 +1,4 @@
-# MAICA v0.18 - At the same small table
+# MAICA v0.19 - Give you this song
 
 Revised by direct user feedback on 2026-10-06. Baseline: v0.16.12.
 
@@ -9,6 +9,41 @@ and quiet original activities inspired by MAS and AIRI. Original Live2D authorin
 stays paused and independently preserved. Do not edit or activate it.
 
 ## Active feature milestones
+
+### Next bounded major increment: v0.19.0
+
+[v0.19.0_PLAN.md](v0.19.0_PLAN.md) moves from shared writing to deliberately
+selected local music and a personal association. Reuse Qt audio and one Engine;
+keep audio/files local and distinguish the user's words from acoustic analysis.
+The optional Listen together desk must yield audio focus to TTS/recording, remain
+quiet without a deliberate invitation, and stop on close. No account integration,
+playlist/download service, automatic memory, new permanent toolbar or Live2D work.
+Finish and audit this usable increment before extending it. Real provider/audio
+acceptance remains separate from fake/offscreen tests and native package CI.
+
+Implementation review: the optional desk now plays a deliberately chosen local
+file with transport, seeking and volume. Only an explicit title/thought share
+uses the one ordinary chat chain; no acoustic knowledge is implied. TTS and
+current microphone ownership pause playback, with token-checked speech releases
+and preserved manual intent. Closing stops playback without erasing the local
+note. Synthetic tests include two bilingual worker/Engine replies, unchanged main
+draft/images and actual Qt buffer decoding without a speaker. The native decoder
+fixture required buffer-before-player destruction; keep that lifecycle explicit.
+Finish full clean/exact tests, source/resource audits and exact-SHA CI before
+publishing. Do not extend into playlists, automatic song memories or another
+scene object in this increment. Original Live2D remains untouched.
+
+Local gate review: the final clean-copy suite passes 30 groups / 414 cases plus
+smoke checks; two native Windows-only cases are skipped on Arch. Twelve listening
+cases cover actual Qt buffer decoding, fake audio focus, two bilingual owned
+worker/Engine exchanges and quiet settings cancellation. Legacy layout/voice
+fixtures now include the new optional window; no assertions were removed. Normal
+and 2x offscreen layouts were inspected. The maintained audit passes 360 files,
+137 Python/spec sources and 206 pinned public runtime resources. Exact committed
+regression, audited source ZIP and exact-SHA CI remain separate release gates.
+Review this experience before choosing the next bounded feature; do not let
+publication work become another repair-led sequence. Real speakers, native IME
+and provider timing remain unverified without deliberate user interaction.
 
 1. **v0.17.0 - Read together.** An optional reading desk opens from the existing
    menu. Paste text or explicitly open a UTF-8 text file, select a passage, and

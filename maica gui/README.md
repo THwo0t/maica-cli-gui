@@ -1,4 +1,27 @@
-# MAICA GUI v0.18.3 Candidate
+# MAICA GUI v0.19.0 Preview
+
+## Give you this song
+
+Open **Menu > Listen together**, choose a local WAV/MP3/FLAC/Ogg/Opus file,
+then press **Play**. Selection does not autoplay. Seek, pause, stop and adjust
+the session-only volume; playback yields to existing TTS or microphone capture.
+It resumes only while you still intend playback. Closing the desk stops music;
+reopening keeps your title/thought but does not restart it. No playlist, account
+login, download or new audio dependency is required. Codec/device support depends
+on the installed Qt multimedia backend; playback errors stay local and concise.
+
+You may optionally fill in a title and a personal association, then **Share this
+thought**. Only those fields go through the existing chat/voice chain. Audio,
+file paths, embedded tags and cover art are not sent. Monika is responding to
+your words, not hearing/analyzing the file. Sharing works without playback;
+normal chat memory behavior applies only after an explicit share. Opening,
+playing and editing do not request a model, record the microphone or save a
+track history. Main drafts and image attachments stay intact. The title and
+thought are session-local until explicitly shared; they are not a saved playlist.
+
+See `v0.19.0_PLAN.md` and `RELEASE_NOTES_v0.19.0.md` for scope and acceptance
+limits. Native synthetic WAV decoding, fake-player focus tests and CI are not
+physical audio, actual music/TTS timing or real-provider acceptance.
 
 ## Return to our shared page
 
@@ -34,8 +57,8 @@ validation update immediately without switching modes. The initial 0bef39f code
 checkpoint remains a rollback point, not evidence that these later blockers were
 already resolved.
 
-This is a tested code checkpoint candidate, not a new GitHub Release. No new tag
-or Release is authorized in this increment; v0.18.1 remains the published preview.
+v0.18.2-v0.18.3 were source checkpoint candidates without new tags or Releases.
+Their completed writing features are included in the subsequent v0.19.0 preview.
 Native interactive desktop/provider/audio acceptance is separate from fake and
 offscreen checks. Personal state and paused Live2D authoring are untouched.
 
