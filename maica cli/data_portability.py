@@ -18,7 +18,7 @@ from language_runtime import source_hash
 from sfe import PROFILE_FACT_KEYS_EN
 from store import Store, PROFILE_DEFAULTS
 from system_time import local_timestamp
-from return_threads import PROFILE_KEY as THREADS_KEY, decode_threads, merge_threads
+from return_threads import PROFILE_KEY as THREADS_KEY, decode_threads, merge_threads, ThreadCapacityError
 
 FORMAT = 'maica-cli-gui-user-data'
 EXPORT_TABLES = ('profile', 'memories', 'facts', 'summaries', 'events', 'translation_cache')
@@ -318,7 +318,7 @@ def _process(store, stage, *, apply=False, replace=False, overwrite_profile=Fals
 
 
 def preview_user_data(source_zip: str | Path, store: Store | None = None, *, replace: bool = False,
-                      overwrite_profile: bool = False) -> dict:
+                      overwrite_profile: bool = False, all_modes: bool = False) -> dict:
     with _stage(source_zip) as stage:
         result = {'ok': True, 'format': FORMAT, 'version': stage['manifest']['version'],
                   'exported_at': stage['manifest'].get('exported_at'), 'tables': stage['tables'],
@@ -326,7 +326,18 @@ def preview_user_data(source_zip: str | Path, store: Store | None = None, *, rep
         if store:
             with store.transaction(write=False):
                 result['database_state'] = store.database_state()
-                result['changes'] = _process(store, stage, replace=replace, overwrite_profile=overwrite_profile)
+                if all_modes:
+                    modes = {}
+                    for name, replacing in (('merge', False), ('replace', True)):
+                        try:
+                            changes = _process(store, stage, replace=replacing, overwrite_profile=overwrite_profile)
+                            modes[name] = {'ok': True, 'changes': changes, 'error': ''}
+                        except ThreadCapacityError as exc:
+                            modes[name] = {'ok': False, 'changes': None, 'error': str(exc)}
+                    result['modes'] = modes
+                    result['changes'] = modes['replace' if replace else 'merge']['changes']
+                else:
+                    result['changes'] = _process(store, stage, replace=replace, overwrite_profile=overwrite_profile)
         return result
 
 

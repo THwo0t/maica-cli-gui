@@ -4,10 +4,15 @@ import json
 import uuid
 
 from system_time import local_timestamp
+from creative_writing import checked_parts, format_work, writing_prompt
 
 PROFILE_KEY = 'return_threads'
 MAX_THREADS = 50
 LIMITS = {'title': 100, 'text': 2400, 'note': 1200}
+
+
+class ThreadCapacityError(ValueError):
+    pass
 
 
 def decode_threads(raw):
@@ -18,10 +23,11 @@ def decode_threads(raw):
         raise ValueError('Unsupported saved-thread format. Existing data was not changed.')
     items = data['items']
     if len(items) > MAX_THREADS:
-        raise ValueError('Keep at most 50 threads; export or remove one first. Nothing was trimmed.')
+        raise ThreadCapacityError('Keep at most 50 threads; export or remove one first. Nothing was trimmed.')
     seen = set()
     for item in items:
-        if not isinstance(item, dict) or set(item) != {*LIMITS, 'id', 'closed', 'created_at', 'updated_at'}:
+        required = {*LIMITS, 'id', 'closed', 'created_at', 'updated_at'}
+        if not isinstance(item, dict) or not required <= set(item) or set(item) - required - {'purpose', 'work'}:
             raise ValueError('Invalid saved thread.')
         if not isinstance(item['id'], str):
             raise ValueError('Invalid thread identity.')
@@ -43,6 +49,14 @@ def encode_threads(items):
 
 
 def validate_fields(fields):
+    if fields.get('purpose', 'chat') not in {'chat', 'creative'}:
+        raise ValueError('Unknown saved-thread purpose.')
+    if fields.get('purpose') == 'creative':
+        parts = checked_parts(fields.get('work'))
+        if not parts or format_work(parts) != fields.get('text'):
+            raise ValueError('The attributed work and saved text disagree.')
+    elif 'work' in fields:
+        raise ValueError('Attributed work requires a creative thread.')
     for field, limit in LIMITS.items():
         value = fields.get(field)
         if not isinstance(value, str) or len(value) > limit or '\x00' in value:
@@ -74,6 +88,8 @@ def change_thread(store, action, fields, expected):
                 raise ValueError('This thread no longer exists. Reload before saving.')
             now = local_timestamp()
             item = {key: fields[key] for key in LIMITS}
+            if fields.get('purpose') == 'creative':
+                item.update(purpose='creative', work=fields['work'])
             item.update(id=identifier or str(uuid.uuid4()), closed=existing['closed'] if existing else False,
                         created_at=existing['created_at'] if existing else now, updated_at=now)
             items = [item if old['id'] == identifier else old for old in items] if existing else [*items, item]
@@ -112,6 +128,8 @@ def continuation_prompt(item, question='', language='en'):
     validate_fields(item)
     if not isinstance(question, str) or len(question) > 1200:
         raise ValueError('Keep this continuation under 1200 characters. Nothing was trimmed.')
+    if item.get('purpose') == 'creative':
+        return writing_prompt(item['text'], question or item['note'], item['title'], language)
     payload = json.dumps({'saved_title': item['title'], 'original_question_or_passage': item['text'],
                           'my_saved_note': item['note'], 'what_I_want_to_discuss_now': question}, ensure_ascii=False)
     if str(language).lower().startswith('zh'):

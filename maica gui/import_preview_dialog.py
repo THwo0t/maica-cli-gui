@@ -13,18 +13,19 @@ class ImportPreviewDialog(QDialog):
         self.resize(540, 480)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel('Validated user data. A verified database backup is required before import.'))
-        report = QPlainTextEdit()
-        report.setReadOnly(True)
-        report.setPlainText(json.dumps({'version': preview.get('version'), 'records': preview.get('tables'),
-                                       'merge_preview': preview.get('changes')}, indent=2))
-        layout.addWidget(report)
+        self.report = QPlainTextEdit()
+        self.report.setReadOnly(True)
+        layout.addWidget(self.report)
         self.mode = QComboBox()
         self.mode.addItem('Merge: keep existing records and profile values', False)
         self.mode.addItem('Replace: clear current user data and chat history', True)
         layout.addWidget(self.mode)
+        self.mode_status = QLabel()
+        self.mode_status.setWordWrap(True)
+        layout.addWidget(self.mode_status)
         self.overwrite_profile = QCheckBox('Allow imported profile values to overwrite current values')
         layout.addWidget(self.overwrite_profile)
-        warning = QLabel('Replace clears profile, memories, facts, summaries, events, translations, chat history and maintenance progress. Merge counts above do not apply to replacement.')
+        warning = QLabel('Replace clears profile, memories, facts, summaries, events, translations, chat history and maintenance progress. Counts above describe the selected mode.')
         warning.setWordWrap(True)
         layout.addWidget(warning)
         threads = QLabel('Saved return threads merge by identity, keeping local edits. Profile overwrite permits '
@@ -49,10 +50,15 @@ class ImportPreviewDialog(QDialog):
 
     def _update(self, *args):
         replace = bool(self.mode.currentData())
+        name = 'replace' if replace else 'merge'
+        mode = self.preview.get('modes', {}).get(name, {'ok': True, 'changes': self.preview.get('changes'), 'error': ''})
+        self.report.setPlainText(json.dumps({'version': self.preview.get('version'), 'records': self.preview.get('tables'),
+                                           name + '_preview': mode['changes']}, indent=2))
+        self.mode_status.setText(mode.get('error') or 'This mode is available. No data has changed.')
         self.password.setEnabled(replace)
         self.confirm_replace.setEnabled(replace)
         self.overwrite_profile.setEnabled(not replace)
-        self.ok.setEnabled(not replace or (self.confirm_replace.isChecked() and bool(self.password.text())))
+        self.ok.setEnabled(mode['ok'] and (not replace or (self.confirm_replace.isChecked() and bool(self.password.text()))))
 
     def options(self) -> dict:
         result = {'fingerprint': self.preview['fingerprint'], 'replace': bool(self.mode.currentData()),

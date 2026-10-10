@@ -281,6 +281,10 @@ class GuiEngineWorker(QObject):
     def chat(self, text: str, turn_id: str = '') -> None:
         self._start_request('chat', text, turn_id)
 
+    @Slot(str, str)
+    def creative(self, text: str, turn_id: str = '') -> None:
+        self._start_request('creative', text, turn_id)
+
     @Slot(str, str, object)
     def chat_with_images(self, text: str, turn_id: str, images: object) -> None:
         self._start_request('chat', text, turn_id, images=images)
@@ -429,7 +433,8 @@ class GuiEngineWorker(QObject):
         try:
             if self.engine is None:
                 self._ensure_engine()
-            self._sync_embedding_service()
+            if mode != 'creative':
+                self._sync_embedding_service()
             stream_started = False
 
             def on_runtime_event(event: dict[str, Any]) -> None:
@@ -454,6 +459,8 @@ class GuiEngineWorker(QObject):
                 )
             else:
                 attachment_options = {'images': images} if images else {}
+                if mode == 'creative':
+                    attachment_options['purpose'] = 'creative'
                 result = self.engine.chat(
                     text,
                     event_callback=on_runtime_event,
@@ -584,7 +591,7 @@ class GuiEngineWorker(QObject):
             elif action == 'preview_import':
                 target = Path(str(kwargs.get('path') or '')).expanduser()
                 if target:
-                    result = preview_user_data(target, engine.store)
+                    result = preview_user_data(target, engine.store, all_modes=True)
                     self._pending_imports = {str(target): result}
                     extra['import_preview'] = result
                     extra['import_path'] = str(target)
@@ -597,6 +604,9 @@ class GuiEngineWorker(QObject):
                     if not preview or options.get('fingerprint') != preview['fingerprint']:
                         raise ValueError('A fresh import preview is required')
                     replace = bool(options.get('replace'))
+                    selected = preview.get('modes', {}).get('replace' if replace else 'merge', {'ok': True})
+                    if not selected['ok']:
+                        raise ValueError(selected['error'])
                     if replace:
                         expected = str(engine.config.get('database_reset_password') or '')
                         supplied = str(options.get('password') or '')

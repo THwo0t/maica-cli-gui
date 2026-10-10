@@ -1,4 +1,49 @@
-# MAICA GUI v0.17.3
+# MAICA GUI v0.18.0
+
+## A shared page
+
+Open **Menu > Read together > Write** to make a short poem or vignette together.
+Add your fragment locally, then deliberately **Invite Monika** to contribute or
+discuss the writing. Her validated final proposal appears separately: edit it,
+**Adopt proposal**, or discard it. There is no compulsory one-line alternation,
+grading, daily task or affection reward. Both authors remain visible; revisions
+of a Monika fragment are marked **edited**. Literary blank lines, indentation,
+brackets and ordinary words such as "player" remain intact.
+
+Opening, switching tabs, revising and adopting make no provider request. Only an
+explicit invitation sends the approved work and your direction through the one
+Engine. Unapplied fragments are not silently sent. Main drafts/images and IME
+composition are preserved. Creative turns have explicit provenance: no file
+tools, factual MTrigger, affection increment, ordinary-history injection or
+automatic factual summary. The fictional conversation is retained separately
+in messages with `purpose=creative`, not treated as player biography.
+
+**Keep for later** prefills an unsaved attributed return thread; choose **Save
+locally** there to persist it. **Open shared page** restores the work, and its
+continuation retains creative purpose. **Make Pressed Page** opens the existing
+editable export preview; only an actual successful export marks matching work
+preserved. **Read page** deliberately narrates the approved page using the existing
+enabled voice and annotation filtering. Generating a proposal does not narrate
+the entire work. No microphone starts on opening or switching tabs.
+
+Hiding the desk retains work in this app session. Reset/app exit asks before
+discarding unsaved work; export or save for cross-restart retention. The initial
+short-page limit is 40 fragments / 2400 characters including attribution, aligned
+with existing export/shelf limits. Overflow is rejected without trimming.
+Reply-language changes affect new proposals, not your existing original words.
+
+Existing databases require an explicitly approved upgrade to schema 6, with a
+verified pre-upgrade SQLite backup. This adds a default `chat` message purpose;
+old dialogue is not rewritten. Do not open an upgraded database with v0.17.3:
+code rollback also requires restoring its verified old-schema backup. This
+release has not migrated any real user database as part of development.
+
+Import Preview now evaluates merge and replace separately. A full 50-thread
+shelf disables an overflowing merge without blocking a valid replacement preview.
+Replacement still requires password, confirmation, current file/database checks
+and a verified backup. Reload after replacement preserves an unsaved shelf note
+as a new draft when its old identity no longer exists.
+See `RELEASE_NOTES_v0.18.0.md` for validation and acceptance boundaries.
 
 ## Threads to return to
 
@@ -31,7 +76,8 @@ adds new identities and preserves local edits; profile overwrite replaces matchi
 identities but keeps unrelated threads. Replace restores only the incoming shelf.
 Profile/database reset also clears it; clearing memories alone does not.
 Older versions may skip this newly allowlisted profile field on import, so retain
-your ZIP when rolling back. No schema/dependency/config migration is required.
+your ZIP when rolling back. The shelf itself needs no extra schema/dependency/config
+migration; v0.18.0's message-purpose upgrade described above still applies.
 See `RELEASE_NOTES_v0.17.3.md` for validation and acceptance boundaries.
 
 ## Quiet company

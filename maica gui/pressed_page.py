@@ -4,7 +4,7 @@ import datetime as dt
 import math
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QIODevice, QRectF, QSaveFile, Qt, QTimer
+from PySide6.QtCore import QEvent, QIODevice, QRectF, QSaveFile, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPen, QPixmap, QTextDocument
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -115,6 +115,8 @@ def export_page(page, target, format):
 
 
 class PressedPageDialog(QDialog):
+    exported = Signal(str, str)
+
     def __init__(self, excerpt, parent=None, today=None):
         super().__init__(parent)
         self.setWindowTitle('Pressed Page')
@@ -229,7 +231,9 @@ class PressedPageDialog(QDialog):
         if not target:
             return
         try:
-            export_page(self.page(), target, format)
+            page = self.page()
+            export_page(page, target, format)
+            self.exported.emit(page.excerpt, page.title)
             self.status.setText('Exported. No memory, model request or automatic library entry was created.')
         except (OSError, ValueError) as exc:
             self.status.setText(str(exc))

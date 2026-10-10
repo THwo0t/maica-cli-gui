@@ -22,7 +22,7 @@ def summarize_batch(store, config, client, token=None, through_id=None):
         state = store.database_state()
         watermark = store.last_summary_source_end_id()
         through_id = through_id if through_id is not None else 2**63 - 1
-        rows = store.conn.execute('SELECT * FROM messages WHERE id>? AND id<=? ORDER BY id LIMIT ?',
+        rows = store.conn.execute("SELECT * FROM messages WHERE purpose='chat' AND id>? AND id<=? ORDER BY id LIMIT ?",
                                   (watermark, through_id, limit)).fetchall()
     if len(rows) < minimum:
         return {'ok': True, 'summary_id': 0, 'remaining': len(rows)}
@@ -51,7 +51,7 @@ def summarize_batch(store, config, client, token=None, through_id=None):
         with token._lock, store.transaction():
             token.check()
             current = store.database_state()
-            current_rows = store.conn.execute('SELECT * FROM messages WHERE id>? AND id<=? ORDER BY id',
+            current_rows = store.conn.execute("SELECT * FROM messages WHERE purpose='chat' AND id>? AND id<=? ORDER BY id",
                                                (watermark, rows[-1]['id'])).fetchall()
             if (any(current[key] != state[key] for key in ('db_id', 'epoch', 'memory_revision'))
                     or store.last_summary_source_end_id() != watermark or _fingerprint(current_rows) != fingerprint):

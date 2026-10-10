@@ -6,8 +6,9 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
-    QPushButton, QSplitter, QVBoxLayout, QWidget,
+    QPushButton, QSplitter, QTabWidget, QVBoxLayout, QWidget,
 )
+from writing_desk import WritingDesk
 
 MAX_DOCUMENT_BYTES = 1024 * 1024
 MAX_PASSAGE_CHARS = 2400
@@ -61,11 +62,18 @@ class ReadingDeskDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Read together')
+        self.setWindowTitle('Read and write together')
         self.resize(940, 660)
         self.turn_id = ''
         self.reading = False
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        outer.addWidget(self.tabs)
+        reader = QWidget()
+        self.tabs.addTab(reader, 'Read')
+        self.writing = WritingDesk(self)
+        self.tabs.addTab(self.writing, 'Write')
+        layout = QVBoxLayout(reader)
         intro = QLabel('A little reading desk for two. Only the passage you choose is sent when you ask; '
                        'it becomes part of ordinary chat history. Opening or editing a document makes no request.')
         intro.setWordWrap(True)
@@ -208,6 +216,8 @@ class ReadingDeskDialog(QDialog):
     def set_reading(self, reading):
         self.reading = reading
         self.read_button.setText('Stop reading' if reading else 'Read passage')
+        self.writing.reading = reading
+        self.writing.update_controls()
 
     def open_file(self):
         target, _ = QFileDialog.getOpenFileName(self, 'Open text to read together', '', 'UTF-8 text (*.txt *.md);;All files (*)')

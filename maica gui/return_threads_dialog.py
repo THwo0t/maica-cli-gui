@@ -1,5 +1,6 @@
 """A small explicit shelf of unfinished questions; one Engine owns continuation."""
 import uuid
+from copy import deepcopy
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -13,6 +14,7 @@ class ReturnThreadsDialog(QDialog):
     storage_requested = Signal(str, dict)
     discuss_requested = Signal()
     stop_requested = Signal()
+    write_requested = Signal(dict)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -24,9 +26,10 @@ class ReturnThreadsDialog(QDialog):
         self.baseline = dict(title='', text='', note='')
         self.pending = ''
         self.turn_id = ''
+        self.work = None
         layout = QVBoxLayout(self)
-        intro = QLabel('Keep a question open, not every conversation. Saving is local; only Continue with Monika '
-                       'sends the selected original and note into ordinary chat history. Nothing resumes automatically.')
+        intro = QLabel('Keep a question or shared page, not every conversation. Saving is local; only Continue '
+                       'sends the selected original and note. Shared pages retain their fictional purpose. Nothing resumes automatically.')
         intro.setWordWrap(True)
         layout.addWidget(intro)
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -86,8 +89,11 @@ class ReturnThreadsDialog(QDialog):
         footer = QHBoxLayout()
         self.continue_button = QPushButton('Continue with Monika')
         self.continue_button.setProperty('btnRole', 'primary')
+        self.write_button = QPushButton('Open shared page')
+        self.write_button.clicked.connect(self.open_shared_page)
         back = QPushButton('Back to chat')
         footer.addStretch()
+        footer.addWidget(self.write_button)
         footer.addWidget(self.continue_button)
         footer.addWidget(back)
         layout.addLayout(footer)
@@ -106,7 +112,10 @@ class ReturnThreadsDialog(QDialog):
         self.update_controls()
 
     def fields(self):
-        return dict(title=self.title.text(), text=self.source.toPlainText(), note=self.note.toPlainText())
+        fields = dict(title=self.title.text(), text=self.source.toPlainText(), note=self.note.toPlainText())
+        if self.work is not None:
+            fields.update(purpose='creative', work=self.work)
+        return fields
 
     def dirty(self):
         return self.fields() != self.baseline
@@ -131,10 +140,12 @@ class ReturnThreadsDialog(QDialog):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
 
-    def new_thread(self, text='', note='', title=''):
+    def new_thread(self, text='', note='', title='', work=None):
         if self.pending or self.turn_id or not self.can_leave_draft():
             return
         self.selected_id = ''
+        self.work = deepcopy(work)
+        self.source.setReadOnly(work is not None)
         self.baseline = dict(title='', text='', note='')
         self.title.setText(title)
         self.source.setPlainText(text)
@@ -169,7 +180,11 @@ class ReturnThreadsDialog(QDialog):
         if item is None:
             return
         self.selected_id = identifier
+        self.work = deepcopy(item.get('work'))
+        self.source.setReadOnly(self.work is not None)
         self.baseline = {key: item[key] for key in ('title', 'text', 'note')}
+        if self.work is not None:
+            self.baseline.update(purpose='creative', work=self.work)
         self.title.setText(item['title'])
         self.source.setPlainText(item['text'])
         self.note.setPlainText(item['note'])
@@ -190,6 +205,8 @@ class ReturnThreadsDialog(QDialog):
         self.delete_button.setEnabled(not busy and item is not None)
         self.continue_button.setEnabled(bool(self.turn_id) or (not busy and item is not None and not item['closed']))
         self.continue_button.setText('Stop reply' if self.turn_id else 'Continue with Monika')
+        self.write_button.setVisible(self.work is not None)
+        self.write_button.setEnabled(not busy and item is not None)
 
     def request_storage(self, action):
         if self.pending or self.turn_id:
@@ -228,6 +245,8 @@ class ReturnThreadsDialog(QDialog):
                     self.filter.setCurrentIndex(int(item['closed']))
                 else:
                     self.selected_id = ''
+                    self.work = None
+                    self.source.setReadOnly(False)
                     self.baseline = dict(title='', text='', note='')
                     self.title.clear()
                     self.source.clear()
@@ -236,7 +255,10 @@ class ReturnThreadsDialog(QDialog):
                     self.reply.clear()
                 self.status.setText('Saved locally. No model request or factual memory was created.')
             else:
-                if self.selected_id and not dirty:
+                if self.selected_id and not any(item['id'] == self.selected_id for item in self.items):
+                    self.selected_id = ''
+                    self.baseline = dict(title='', text='', note='')
+                elif self.selected_id and not dirty:
                     self.load_item(self.selected_id)
                 self.status.setText('Shelf reloaded; your draft is unchanged. Review edits before saving.')
             if result.get('action') != 'delete':
@@ -246,6 +268,14 @@ class ReturnThreadsDialog(QDialog):
         else:
             self.status.setText(str(result.get('error') or 'Could not update the local shelf. Your draft is unchanged.'))
         self.update_controls()
+
+    def open_shared_page(self):
+        if self.pending or self.turn_id or self.composing() or self.dirty():
+            self.status.setText('Save your edits and finish composing before opening this work.')
+            return
+        item = next((item for item in self.items if item['id'] == self.selected_id), None)
+        if item and item.get('purpose') == 'creative':
+            self.write_requested.emit(item)
 
     def toggle_closed(self):
         item = next((item for item in self.items if item['id'] == self.selected_id), None)

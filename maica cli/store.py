@@ -20,7 +20,7 @@ from text_utils import split_query_tokens
 from database_runtime import DatabaseRuntime, FutureSchemaError, MigrationRequired, atomic
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 PROFILE_DEFAULTS = {
     'player_name': 'player',
@@ -164,6 +164,9 @@ class Store(DatabaseRuntime):
             self.conn.execute(f'PRAGMA user_version = {version}')
 
     def _migration_step(self, version: int) -> None:
+        if version == 6:
+            self._ensure_column('messages', 'purpose', "TEXT NOT NULL DEFAULT 'chat' CHECK(purpose IN ('chat','creative'))")
+            self._execute_schema('CREATE INDEX IF NOT EXISTS idx_messages_purpose_id ON messages(purpose, id);')
         if version == 3:
             self._execute_schema("""
                 CREATE INDEX IF NOT EXISTS idx_messages_session_id ON messages(session_id, id);
@@ -511,24 +514,26 @@ class Store(DatabaseRuntime):
         return deleted
 
     @atomic
-    def add_message(self, role: str, content: str, session_id: int = 1, language: str = '') -> None:
+    def add_message(self, role: str, content: str, session_id: int = 1, language: str = '', *, purpose: str = 'chat') -> None:
+        if purpose not in {'chat', 'creative'}:
+            raise ValueError('Unknown message purpose')
         language = target_language(language) if language else text_language(content)
         self.conn.execute(
-            'INSERT INTO messages(session_id, role, content, language, created_at) VALUES (?, ?, ?, ?, ?)',
-            (session_id, role, content, language, self.now()),
+            'INSERT INTO messages(session_id, role, content, language, created_at, purpose) VALUES (?, ?, ?, ?, ?, ?)',
+            (session_id, role, content, language, self.now(), purpose),
         )
         self._commit()
 
     def recent_messages(self, limit: int = 16, session_id: int = 1) -> list[dict[str, str]]:
         rows = self.conn.execute(
-            'SELECT role, content FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT ?',
+            "SELECT role, content FROM messages WHERE session_id = ? AND purpose='chat' ORDER BY id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
         return [{'role': row['role'], 'content': row['content']} for row in reversed(rows)]
 
     def recent_message_rows(self, limit: int = 40, session_id: int = 1) -> list[sqlite3.Row]:
         rows = self.conn.execute(
-            'SELECT * FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT ?',
+            "SELECT * FROM messages WHERE session_id = ? AND purpose='chat' ORDER BY id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
         return list(reversed(rows))

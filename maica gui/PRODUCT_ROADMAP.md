@@ -1,4 +1,4 @@
-# MAICA v0.17 - Shared moments, not endless maintenance
+# MAICA v0.18 - At the same small table
 
 Revised by direct user feedback on 2026-10-06. Baseline: v0.16.12.
 
@@ -48,9 +48,8 @@ community assets/code or reactivate paused original Live2D authoring.
 
 ### v0.18 research-to-implementation gate
 
-The user most recently asked to think before making features. The current bounded
-design is [v0.18.0_PLAN.md](v0.18.0_PLAN.md), not a shipped feature. The existing
-version stays v0.17.3 until an implementation passes its delivery gates. Start by
+The bounded design is [v0.18.0_PLAN.md](v0.18.0_PLAN.md). Implementation was then
+authorized; a v0.18.0 candidate is now connected, not yet native/API accepted. Start by
 proving fictional co-creation cannot trigger factual memory or affection changes:
 the current rule MTrigger scans the entire user input, including quoted passages,
 and the summary worker reads ordinary messages without creative provenance.
@@ -64,8 +63,35 @@ existing return-thread shelf for deliberate export/continuation. Do not introduc
 another scrapbook, automatic private-joke harvesting or a second Engine.
 
 Review after the first usable increment before adding song playback or scene
-objects. This plan review changes no runtime, model, configuration or user data;
-it is not grounds for a new feature Release.
+objects. Tests and exact-revision publication gates still apply; a design document
+alone is not grounds for a feature Release.
+
+### v0.18.0 implementation review
+
+The existing reading desk now has a Write tab: user-approved attributed work,
+an unapplied fragment, an explicit contribution/discussion invitation and a
+separate final proposal. Adoption/revision/discard are local. No forced one-line
+format, grading, memory harvesting or new dashboard. Existing speech, Pressed
+Page and return threads provide deliberate narration, export and continuation.
+Unsaved reset/exit needs a decision; hiding retains local work. Saved creative
+threads retain structured authors and purpose, including portable merge/import.
+
+Schema 6 adds `messages.purpose` with old rows defaulting to ordinary chat;
+upgrades retain explicit consent and verified backups. Fiction skips factual
+triggers, affection/ordinary turn counters, tools, normal prompt history and
+factual summary batches. Literary parsing preserves whitespace/brackets and
+does not apply global player-word replacement. Ordinary chat remains unchanged.
+The narrow import recovery fix evaluates both modes: a full shelf cannot prevent
+replacement preview, while merge bounds, password/confirmation, backup and
+fingerprint/state guards remain enforced. Reload preserves drafts whose old IDs
+were replaced. Twenty-six new fake/offscreen checks cover these boundaries, not
+actual provider quality or native audio. The clean-copy regression/smoke suite,
+348-file source/UTF-8 audit, 204-resource manifest and normal/2x layout checks
+pass locally. Exact committed regression and CI remain separate publication gates.
+
+Stop at this bounded milestone. Review whether shared writing feels inviting
+before choosing local-song playback or one scene object. Do not start either in
+the same increment or resume paused original Live2D authoring.
 
 ## Feature-first working agreement
 
@@ -149,8 +175,9 @@ non-injection into SFE, IME and two bilingual consecutive continuations.
 The full clean-copy regression/smoke suite and 341-file maintained-source audit
 pass with 202 pinned runtime resources. Normal/2x dialog and reading-button checks
 are offscreen evidence, not native acceptance. Exact committed tests, CI and
-artifact verification remain publication gates. Review next: v0.18's alternating
-line co-creation first, followed by a shared cup and folded-word keepsake; do not
+artifact verification remain publication gates. Review next: v0.18's free-form
+co-creation first; later activities follow the revised research priorities, not
+the superseded alternating-line/cup/folded-word sequence. Do not
 turn this milestone into another repair-only sequence or resume paused models.
 
 Publication review: CI installed newly released Qt 6.12 while local Qt remained

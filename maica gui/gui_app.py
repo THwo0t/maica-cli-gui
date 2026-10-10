@@ -219,6 +219,7 @@ class EvalDialog(QDialog):
 
 class MainWindow(QMainWindow):
     chat_requested = Signal(str, str)
+    creative_requested = Signal(str, str)
     image_chat_requested = Signal(str, str, object)
     spire_requested = Signal(str, str)
     cancel_requested = Signal()
@@ -374,6 +375,7 @@ class MainWindow(QMainWindow):
         self.scene_snapshot_requested.connect(self.worker.scene_snapshot)
         self.worker.pet_action.connect(self._apply_pet_action)
         self.chat_requested.connect(self.worker.chat)
+        self.creative_requested.connect(self.worker.creative)
         self.image_chat_requested.connect(self.worker.chat_with_images)
         self.spire_requested.connect(self.worker.spire)
         self.cancel_requested.connect(self.worker.cancel_active)
@@ -458,6 +460,9 @@ class MainWindow(QMainWindow):
                 event.ignore()
             else:
                 event.accept()
+            return
+        if self.reading_dialog is not None and not self.reading_dialog.writing.confirmed_discard():
+            event.ignore()
             return
         self._shutdown_started = True
         self.hold_to_talk.close()
@@ -813,6 +818,8 @@ class MainWindow(QMainWindow):
         self.presentation.expect(turn_id)
         if source == 'spire':
             self.spire_requested.emit(text, turn_id)
+        elif source == 'creative':
+            self.creative_requested.emit(text, turn_id)
         elif images:
             self.image_chat_requested.emit(text, turn_id, images)
         else:
@@ -1152,6 +1159,7 @@ class MainWindow(QMainWindow):
         self._pressed_pages.append(dialog)
         dialog.destroyed.connect(lambda: self._pressed_pages.remove(dialog))
         dialog.show()
+        return dialog
 
     def open_eval(self) -> None:
         if self.eval_dialog is None:
@@ -1170,6 +1178,12 @@ class MainWindow(QMainWindow):
             self.reading_dialog.stop_requested.connect(self.stop_reading)
             self.reading_dialog.page_requested.connect(self.open_pressed_page)
             self.reading_dialog.thread_requested.connect(self.keep_reading_thread)
+            writing = self.reading_dialog.writing
+            writing.discuss_requested.connect(self.discuss_writing)
+            writing.stop_requested.connect(self.stop_writing)
+            writing.read_requested.connect(self.read_passage)
+            writing.page_requested.connect(self.export_writing_page)
+            writing.keep_requested.connect(self.keep_writing_thread)
         self.reading_dialog.show()
         self.reading_dialog.raise_()
         self.reading_dialog.activateWindow()
@@ -1195,6 +1209,7 @@ class MainWindow(QMainWindow):
             desk.storage_requested.connect(self.thread_storage_requested)
             desk.discuss_requested.connect(self.discuss_return_thread)
             desk.stop_requested.connect(self.stop_return_thread)
+            desk.write_requested.connect(self.restore_writing_page)
         desk = self.return_threads_dialog
         desk.show()
         desk.raise_()
@@ -1216,7 +1231,10 @@ class MainWindow(QMainWindow):
         desk = self.return_threads_dialog
         if self._shutdown_started or desk is None:
             return
+        owned = bool(desk.pending and result.get('request_id') == desk.pending)
         desk.accept_storage(result)
+        if owned and result.get('ok') and result.get('action') == 'save' and desk.work is not None and self.reading_dialog:
+            self.reading_dialog.writing.mark_saved(desk.source.toPlainText(), desk.title.text())
         prefill = getattr(desk, 'pending_prefill', None)
         if prefill and not desk.pending:
             desk.pending_prefill = None
@@ -1245,7 +1263,63 @@ class MainWindow(QMainWindow):
         self.set_busy(True)
         turn_id = str(uuid.uuid4())
         desk.begin_discussion(turn_id)
-        self._request_turn('chat', prompt, turn_id=turn_id)
+        self._request_turn('creative' if desk.work is not None else 'chat', prompt, turn_id=turn_id)
+
+    def keep_writing_thread(self, item: dict) -> None:
+        self.open_return_threads()
+        desk = self.return_threads_dialog
+        if desk is not None:
+            fields = (item['text'], item['note'], item['title'], item['work'])
+            if desk.pending:
+                desk.pending_prefill = fields
+            else:
+                desk.new_thread(*fields)
+
+    def restore_writing_page(self, item: dict) -> None:
+        self.open_reading_desk()
+        if self.reading_dialog.writing.restore(item):
+            self.reading_dialog.tabs.setCurrentWidget(self.reading_dialog.writing)
+
+    def export_writing_page(self, text: str) -> None:
+        dialog = self.open_pressed_page(text)
+        if dialog is not None:
+            writing = self.reading_dialog.writing
+            dialog.title.setText(writing.title.text())
+            dialog.exported.connect(writing.mark_saved)
+
+    def discuss_writing(self) -> None:
+        if self._shutdown_started or self.reading_dialog is None:
+            return
+        writing = self.reading_dialog.writing
+        if not self.input_box.isEnabled() or not (self.backend_ready_result or {}).get('ok'):
+            writing.status.setText('Wait for the current reply or connection before inviting Monika.')
+            return
+        if self._composer_is_composing():
+            writing.status.setText('Finish composing your main chat draft first. It will be preserved.')
+            return
+        try:
+            prompt = writing.prompt(self.current_config.get('language', 'en'))
+        except ValueError as exc:
+            writing.status.setText(str(exc))
+            return
+        self.cancel_voice_input()
+        self.stop_tts()
+        self.last_user_activity = dt.datetime.now()
+        self.idle_spire_sent = False
+        self.add_user_message(prompt)
+        self.set_busy(True)
+        turn_id = str(uuid.uuid4())
+        writing.begin_discussion(turn_id)
+        self._request_turn('creative', prompt, turn_id=turn_id)
+
+    def stop_writing(self) -> None:
+        if self._shutdown_started or self.reading_dialog is None:
+            return
+        writing = self.reading_dialog.writing
+        if writing.turn_id and writing.turn_id == self.dialogue.active_turn_id:
+            self.cancel_active_turn()
+        elif writing.reading:
+            self.stop_reading()
 
     def stop_return_thread(self) -> None:
         desk = self.return_threads_dialog
@@ -1323,21 +1397,23 @@ class MainWindow(QMainWindow):
     def read_passage(self, passage: str) -> None:
         if self._shutdown_started or not self.reading_dialog:
             return
+        status = (self.reading_dialog.writing.status if self.reading_dialog.tabs.currentWidget() is self.reading_dialog.writing
+                  else self.reading_dialog.status)
         if not self.input_box.isEnabled():
-            self.reading_dialog.status.setText('Wait for the current reply before reading aloud.')
+            status.setText('Wait for the current reply before reading aloud.')
             return
         if not self.tts_enabled:
-            self.reading_dialog.status.setText('Enable voice in the Voice menu first, then choose Read passage.')
+            status.setText('Enable voice in the Voice menu first, then choose Read passage.')
             return
         if not conforms_to_language(passage, str(self.current_config.get('language', 'en'))):
-            self.reading_dialog.status.setText('Choose a Reply language matching this passage before reading aloud.')
+            status.setText('Choose a Reply language matching this passage before reading aloud.')
             return
         self.cancel_voice_input()
         self.stop_tts()
         self.last_user_activity = dt.datetime.now()
         self._reading_speech_turn = 'reading-' + str(uuid.uuid4())
         self.reading_dialog.set_reading(True)
-        self.reading_dialog.status.setText('Reading with your existing voice. Speech skips annotations; the source is unchanged.')
+        status.setText('Reading with your existing voice. Speech skips annotations; the source is unchanged.')
         self.speech.begin(self._reading_speech_turn)
         self.speech.finish(self._reading_speech_turn, passage)
 
@@ -1525,6 +1601,7 @@ class MainWindow(QMainWindow):
             return
         if self.reading_dialog is not None:
             self.reading_dialog.accept_result(result)
+            self.reading_dialog.writing.accept_result(result)
         if self.quiet_dialog is not None:
             self.quiet_dialog.accept_result(result)
         if self.return_threads_dialog is not None:
