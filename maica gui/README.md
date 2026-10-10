@@ -1,4 +1,14 @@
-# MAICA GUI v0.18.2 Candidate
+# MAICA GUI v0.18.3 Candidate
+
+## Return to our shared page
+
+Open a saved creative work using **Threads > Open shared page**, continue in
+**Read together > Write**, then choose **Update saved page** to keep its identity
+and personal note. The same compact button's arrow offers **Save as new**, which
+requires the usual shelf review and Save locally confirmation. First-time saves
+bind only after a successful receipt. Changed storage refuses an old update
+without discarding your writing. No auto-save, new Engine, schema or dependency.
+See `v0.18.3_PLAN.md` for the bounded checkpoint and acceptance limits.
 
 ## Revise this fragment together
 
@@ -56,7 +66,17 @@ in messages with `purpose=creative`, not treated as player biography.
 
 **Keep for later** prefills an unsaved attributed return thread; choose **Save
 locally** there to persist it. **Open shared page** restores the work, and its
-continuation retains creative purpose. **Make Pressed Page** opens the existing
+continuation retains creative purpose. After that save succeeds, or after opening
+a saved work, the button becomes **Update saved page**. It explicitly updates the
+same thread, keeping its UUID, creation date, personal note and open/closed state.
+Your temporary writing direction does not replace that note. Use the button's
+arrow > **Save as new** to review and save an independent copy instead. Updates
+work on a full shelf; new copies still require a free slot. If storage changed
+since opening, updating is refused without discarding your page, draft or proposal;
+reopen the saved original to review it, or deliberately save a new copy. Nothing
+auto-saves, and unadopted proposals remain outside the approved work.
+
+**Make Pressed Page** opens the existing
 editable export preview; only an actual successful export marks matching work
 preserved. **Read page** deliberately narrates the approved page using the existing
 enabled voice and annotation filtering. Generating a proposal does not narrate

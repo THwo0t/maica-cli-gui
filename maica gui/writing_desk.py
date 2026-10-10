@@ -1,11 +1,12 @@
 """Session-local shared writing, with explicit requests and attributed adoption."""
 from copy import deepcopy
+import uuid
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox,
-    QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
+    QMenu, QPlainTextEdit, QPushButton, QSplitter, QToolButton, QVBoxLayout, QWidget,
 )
 from creative_writing import checked_parts, format_work, writing_prompt
 from canonical_text import CanonicalTextEdit
@@ -41,6 +42,8 @@ class WritingDesk(QWidget):
         self.proposal_mode = ''
         self.revision_target = None
         self.work_generation = 0
+        self.page_id = str(uuid.uuid4())
+        self.source_thread = None
         self.saved = ('', [])
         self.reading = False
         layout = QVBoxLayout(self)
@@ -112,7 +115,12 @@ class WritingDesk(QWidget):
         layout.addWidget(self.status)
         footer = QHBoxLayout()
         self.reset_button = QPushButton('New page')
-        self.keep_button = QPushButton('Keep for later')
+        self.keep_button = QToolButton()
+        self.keep_button.setObjectName('writingSave')
+        self.keep_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.keep_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.save_menu = QMenu(self.keep_button)
+        self.save_menu.addAction('Save as new', lambda: self.keep(save_as_new=True))
         self.page_button = QPushButton('Make Pressed Page')
         self.read_button = QPushButton('Read page')
         self.ask_button = QPushButton('Invite Monika')
@@ -132,7 +140,7 @@ class WritingDesk(QWidget):
         self.discard_button.clicked.connect(self.discard_proposal)
         self.reset_button.clicked.connect(self.reset)
         self.ask_button.clicked.connect(self.ask)
-        self.keep_button.clicked.connect(self.keep)
+        self.keep_button.clicked.connect(lambda: self.keep())
         self.page_button.clicked.connect(lambda: self.with_work(self.page_requested.emit))
         self.read_button.clicked.connect(self.read)
         self.proposal.textChanged.connect(self.update_controls)
@@ -247,6 +255,10 @@ class WritingDesk(QWidget):
             self.revision_hint.setText(hint)
         for button in (self.keep_button, self.page_button, self.read_button):
             button.setEnabled(not busy and bool(self.parts))
+        self.keep_button.setText('Update saved page' if self.source_thread else 'Keep for later')
+        self.keep_button.setMenu(self.save_menu if self.source_thread else None)
+        self.keep_button.setToolTip('Update the original saved thread, or use the arrow to save a separate new work.'
+                                   if self.source_thread else 'Review a new thread and choose Save locally.')
         self.ask_button.setText('Stop reply' if busy else 'Invite Monika')
         self.add_button.setText('Apply revision' if self.editing is not None else 'Add your fragment')
         self.read_button.setText('Stop reading' if self.reading else 'Read page')
@@ -391,9 +403,37 @@ class WritingDesk(QWidget):
         if self.parts:
             callback(format_work(self.parts))
 
-    def keep(self):
-        self.with_work(lambda text: self.keep_requested.emit(dict(
-            title=self.title.text(), text=text, note='', purpose='creative', work=deepcopy(self.parts))))
+    def keep(self, *, save_as_new=False):
+        def request(text):
+            source = self.source_thread
+            updating = bool(source and not save_as_new)
+            receipt = dict(page_id=self.page_id, generation=self.work_generation,
+                           title=self.title.text(), work=deepcopy(self.parts))
+            self.keep_requested.emit(dict(
+                title=self.title.text(), text=text, note=source['item']['note'] if source else '',
+                purpose='creative', work=deepcopy(self.parts),
+                id=source['item']['id'] if updating else '',
+                expected=deepcopy(source['state']) if updating else None, receipt=receipt))
+        self.with_work(request)
+
+    def accept_save(self, result, receipt):
+        if not receipt or receipt['page_id'] != self.page_id or receipt['generation'] != self.work_generation:
+            return
+        if not result.get('ok'):
+            self.status.setText(str(result.get('error') or 'Not saved. Your page is unchanged.'))
+            return
+        item = next((item for item in result.get('items', [])
+                     if item['id'] == result.get('selected_id')), None)
+        state, expected = result.get('state') or {}, receipt.get('expected') or {}
+        if (not item or item.get('purpose') != 'creative'
+                or any(state.get(key) != expected.get(key) for key in ('db_id', 'epoch'))
+                or (receipt.get('id') and item['id'] != receipt['id'])
+                or item['title'] != receipt['title'] or item['work'] != receipt['work']
+                or (self.title.text(), self.parts) != (receipt['title'], receipt['work'])):
+            return
+        self.source_thread = dict(item=deepcopy(item), state=deepcopy(state))
+        self.mark_saved(item['text'], item['title'])
+        self.update_controls()
 
     def read(self):
         if self.reading:
@@ -410,6 +450,8 @@ class WritingDesk(QWidget):
         if self.turn_id or not self.confirmed_discard():
             return
         self.parts, self.editing, self.saved = [], None, ('', [])
+        self.page_id = str(uuid.uuid4())
+        self.source_thread = None
         self.work_generation += 1
         self.title.clear()
         self.draft.clear()
@@ -417,11 +459,13 @@ class WritingDesk(QWidget):
         self.discard_proposal()
         self.refresh()
 
-    def restore(self, item):
+    def restore(self, item, state=None):
         checked_parts(item['work'])
         if self.turn_id or not self.confirmed_discard():
             return False
         self.parts, self.editing = deepcopy(item['work']), None
+        self.page_id = str(uuid.uuid4())
+        self.source_thread = dict(item=deepcopy(item), state=deepcopy(state)) if state and item.get('id') else None
         self.work_generation += 1
         self.title.setText(item['title'])
         self.draft.clear()
@@ -429,4 +473,7 @@ class WritingDesk(QWidget):
         self.discard_proposal()
         self.saved = (item['title'], deepcopy(self.parts))
         self.refresh()
+        if self.source_thread:
+            self.status.setText('Opened a saved page. Update keeps its original thread and note; Save as new makes a separate copy.'
+                                + (' This thread stays closed.' if item['closed'] else ''))
         return True

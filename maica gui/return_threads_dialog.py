@@ -26,6 +26,10 @@ class ReturnThreadsDialog(QDialog):
         self.selected_id = ''
         self.baseline = dict(title='', text='', note='')
         self.pending = ''
+        self.pending_action = ''
+        self.writing_receipt = None
+        self.pending_writing_receipt = None
+        self.pending_writing_prefill = None
         self.turn_id = ''
         self.work = None
         layout = QVBoxLayout(self)
@@ -143,7 +147,8 @@ class ReturnThreadsDialog(QDialog):
 
     def new_thread(self, text='', note='', title='', work=None):
         if self.pending or self.turn_id or not self.can_leave_draft():
-            return
+            return False
+        self.writing_receipt = None
         self.selected_id = ''
         self.work = deepcopy(work)
         self.source.setReadOnly(work is not None)
@@ -155,6 +160,24 @@ class ReturnThreadsDialog(QDialog):
         self.reply.clear()
         self.refresh_list()
         self.status.setText('An unsaved thread. Save locally before continuing; no text has been sent.')
+        return True
+
+    def prepare_writing_save(self, item):
+        if self.pending or self.turn_id:
+            return False
+        if item['id']:
+            if item['expected'] != self.state or not any(old['id'] == item['id'] for old in self.items):
+                self.status.setText('Saved threads changed. Reopen the original before updating, or Save as new. Your page is unchanged.')
+                return False
+            if not self.can_leave_draft():
+                return False
+        elif not self.new_thread(item['text'], item['note'], item['title'], item['work']):
+            return False
+        self.writing_receipt = deepcopy(item['receipt'])
+        if item['id']:
+            fields = {key: deepcopy(item[key]) for key in ('id', 'title', 'text', 'note', 'purpose', 'work')}
+            self.request_storage('save', fields=fields, expected=item['expected'])
+        return True
 
     def refresh_list(self):
         self.list.clear()
@@ -180,6 +203,7 @@ class ReturnThreadsDialog(QDialog):
         item = next((item for item in self.items if item['id'] == identifier), None)
         if item is None:
             return
+        self.writing_receipt = None
         self.selected_id = identifier
         self.work = deepcopy(item.get('work'))
         self.source.setReadOnly(self.work is not None)
@@ -209,15 +233,17 @@ class ReturnThreadsDialog(QDialog):
         self.write_button.setVisible(self.work is not None)
         self.write_button.setEnabled(not busy and item is not None)
 
-    def request_storage(self, action):
+    def request_storage(self, action, *, fields=None, expected=None):
         if self.pending or self.turn_id:
             return
         if self.composing():
             self.status.setText('Finish composing your text before changing this thread.')
             return
+        fields = deepcopy(fields) if fields is not None else {**self.fields(), 'id': self.selected_id}
+        expected = deepcopy(expected if expected is not None else self.state)
         if action != 'load':
             try:
-                validate_fields(self.fields())
+                validate_fields(fields)
             except ValueError as exc:
                 self.status.setText(str(exc))
                 return
@@ -225,15 +251,19 @@ class ReturnThreadsDialog(QDialog):
                 self.status.setText('Save your edits before closing or deleting this thread.')
                 return
         self.pending = str(uuid.uuid4())
+        self.pending_action = action
+        self.pending_writing_receipt = (dict(deepcopy(self.writing_receipt), id=fields.get('id', ''), expected=expected)
+                                        if action == 'save' and self.writing_receipt else None)
         self.status.setText('Reading the local shelf...' if action == 'load' else 'Applying this local change...')
         self.update_controls()
-        self.storage_requested.emit(action, dict(request_id=self.pending, fields={**self.fields(), 'id': self.selected_id},
-                                                  expected=self.state))
+        self.storage_requested.emit(action, dict(request_id=self.pending, fields=fields, expected=expected))
 
     def accept_storage(self, result):
         if not self.pending or result.get('request_id') != self.pending:
             return
         self.pending = ''
+        self.pending_action = ''
+        self.pending_writing_receipt = None
         if result.get('ok'):
             dirty = self.dirty()
             question, reply = self.question.canonicalText(), self.reply.toPlainText()

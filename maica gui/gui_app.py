@@ -1232,11 +1232,17 @@ class MainWindow(QMainWindow):
         if self._shutdown_started or desk is None:
             return
         owned = bool(desk.pending and result.get('request_id') == desk.pending)
+        receipt = desk.pending_writing_receipt if owned else None
         desk.accept_storage(result)
-        if owned and result.get('ok') and result.get('action') == 'save' and desk.work is not None and self.reading_dialog:
-            saved = next((item for item in result.get('items', []) if item['id'] == result.get('selected_id')), None)
-            if saved and saved.get('purpose') == 'creative':
-                self.reading_dialog.writing.mark_saved(saved['text'], saved['title'])
+        if owned and result.get('action') == 'save' and self.reading_dialog:
+            self.reading_dialog.writing.accept_save(result, receipt)
+        writing_prefill = desk.pending_writing_prefill
+        if owned and writing_prefill and result.get('action') == 'load':
+            desk.pending_writing_prefill = None
+            if result.get('ok'):
+                self.keep_writing_thread(writing_prefill)
+            elif self.reading_dialog:
+                self.reading_dialog.writing.status.setText(desk.status.text())
         prefill = getattr(desk, 'pending_prefill', None)
         if prefill and not desk.pending:
             desk.pending_prefill = None
@@ -1271,15 +1277,15 @@ class MainWindow(QMainWindow):
         self.open_return_threads()
         desk = self.return_threads_dialog
         if desk is not None:
-            fields = (item['text'], item['note'], item['title'], item['work'])
-            if desk.pending:
-                desk.pending_prefill = fields
-            else:
-                desk.new_thread(*fields)
+            if desk.pending_action == 'load':
+                desk.pending_writing_prefill = item
+            elif not desk.prepare_writing_save(item) and self.reading_dialog:
+                self.reading_dialog.writing.status.setText(
+                    'Not saved. Finish the shelf operation or review its changes; your page is unchanged.')
 
     def restore_writing_page(self, item: dict) -> None:
         self.open_reading_desk()
-        if self.reading_dialog.writing.restore(item):
+        if self.reading_dialog.writing.restore(item, self.return_threads_dialog.state):
             self.reading_dialog.tabs.setCurrentWidget(self.reading_dialog.writing)
 
     def export_writing_page(self, text: str) -> None:

@@ -192,6 +192,34 @@ two native Windows cases are explicitly skipped on Arch, not accepted locally.
 The source/resource audit remains 354 / 134 / 205 with no findings. Exact-commit
 and actual native Windows checks/log review remain required before final closure.
 
+### v0.18.3 candidate - Return to our shared page
+
+The next bounded visible increment is [v0.18.3_PLAN.md](v0.18.3_PLAN.md): continue
+an explicitly opened shared page and update its original saved identity, or
+deliberately save a separate new work. Preserve its note, creation date, closed
+state, attribution and neighbors. Reuse the existing guarded shelf transaction;
+late receipts and stale/import-replaced sources cannot overwrite or bind new
+work. No automatic saving, new permanent panel, schema, provider or Live2D work.
+Keep ed63596 and the independently verified final v0.18.2 checkpoint intact.
+This increment permits source commit/push and audited rollback backups only,
+not a tag or Release. Test temporary state, fake providers and offscreen Qt;
+native/provider/audio acceptance remains separate.
+
+Implementation review: a session-local source binding now follows explicit Open
+and successful owned save receipts. The compact Update button reuses the guarded
+shelf save; its menu keeps Save as new distinct. Updating submits a snapshot
+without replacing shelf editor contents before success. Original notes are not
+temporary directions; creation dates, closed state and neighboring items remain
+storage-owned. Stale source checks precede discard questions, and failed updates
+preserve both editors. Receipt page identity, generation, content and database
+identity prevent late saves from binding/resetting newer work. Existing draft,
+proposal, IME and busy decisions remain in place. Six bounded fake/offscreen cases
+cover the actual worker/Engine route, restart, bilingual contribution/rewrite,
+same-item updates, copies, full capacity, portable import and stale/late results.
+Normal small/large offscreen layouts keep one readable save control. Finish the
+full clean/exact regression, source/resource audit, independent ZIP and exact-SHA
+CI log review before closing this candidate; no native/provider/audio claim.
+
 ## Feature-first working agreement
 
 - Before a major version, describe the user experience and bounded increments.
