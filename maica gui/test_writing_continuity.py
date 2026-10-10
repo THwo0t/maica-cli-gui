@@ -3,6 +3,7 @@ from copy import deepcopy
 from contextlib import contextmanager
 import json
 import os
+import sqlite3
 from pathlib import Path
 import sys
 import tempfile
@@ -73,6 +74,198 @@ class ContinuityTests(unittest.TestCase):
         self.assertEqual(result['action'], 'save')
         self.assertEqual(result['ok'], ok, result.get('error'))
         return result
+
+    def identical_saved_pages(self, window, engine):
+        writing, shelf, a = self.seed(window, engine)
+        writing.keep(save_as_new=True)
+        shelf.note.setPlainText('Personal note B / B 的备注')
+        self.save(window, engine.store, ORIGINAL)
+        b = shelf.selected_id
+        self.assertNotEqual(a, b)
+        items = snapshot(engine.store)['items']
+        # Old dates make a later Save deterministically change the shelf token.
+        for index, item in enumerate(items):
+            item['created_at'] = item['updated_at'] = f'2020-01-0{index + 1}T00:00:00Z'
+        items[0]['closed'] = True
+        engine.store.set_profile_value(PROFILE_KEY, encode_threads(items))
+        writing = self.reload_open(window, shelf, a)
+        shelf.load_item(b)
+        self.assertEqual(items[0]['title'], items[1]['title'])
+        self.assertEqual(items[0]['work'], items[1]['work'])
+        self.assertNotEqual(items[0]['note'], items[1]['note'])
+        return writing, shelf, deepcopy(items), a, b
+
+    def locked_save(self, window, engine, button):
+        replies = QSignalSpy(window.worker.threads_ready)
+        requests = QSignalSpy(window.thread_storage_requested)
+        before = snapshot(engine.store)
+        writing = window.reading_dialog.writing
+        binding = deepcopy(writing.source_thread)
+        # The second real connection owns the write lock. Only this temporary
+        # Store's existing connections get a shorter timeout; no worker is mocked.
+        with engine.store._write_lock:
+            timeouts = [(conn, conn.execute('PRAGMA busy_timeout').fetchone()[0])
+                        for conn in engine.store._connections]
+            for conn, _ in timeouts:
+                conn.execute('PRAGMA busy_timeout=50')
+        blocker = sqlite3.connect(engine.store.path, timeout=0.05)
+        try:
+            blocker.execute('BEGIN IMMEDIATE')
+            button.click()
+            self.wait(lambda: replies.count() > 0 and not window.return_threads_dialog.pending)
+        finally:
+            blocker.rollback()
+            blocker.close()
+            with engine.store._write_lock:
+                for conn, timeout in timeouts:
+                    conn.execute(f'PRAGMA busy_timeout={timeout}')
+        self.assertEqual(requests.count(), 1)
+        result = deepcopy(replies.at(0)[0])
+        self.assertEqual(result['action'], 'save')
+        self.assertEqual(result['request_id'], requests.at(0)[1]['request_id'])
+        self.assertFalse(result['ok'])
+        self.assertIn('locked', result['error'].lower())
+        self.assertEqual(snapshot(engine.store), before)
+        self.assertEqual(writing.source_thread, binding)
+        return result
+
+    def successful_save(self, window, button):
+        replies = QSignalSpy(window.worker.threads_ready)
+        button.click()
+        request_id = window.return_threads_dialog.pending
+        self.assertTrue(request_id, 'The button must reach the real worker')
+        self.wait(lambda: replies.count() > 0 and not window.return_threads_dialog.pending)
+        result = deepcopy(replies.at(0)[0])
+        self.assertEqual(result['action'], 'save')
+        self.assertEqual(result['request_id'], request_id)
+        self.assertTrue(result['ok'], result.get('error'))
+        return result
+
+    def test_real_locked_update_then_save_identical_other_page_keeps_original_identity(self):
+        with tempfile.TemporaryDirectory(prefix='maica-page-ownership-') as tmp, self.window(Path(tmp) / 'page.db') as (window, engine):
+            writing, shelf, before, a, b = self.identical_saved_pages(window, engine)
+            original_binding = deepcopy(writing.source_thread)
+            self.locked_save(window, engine, writing.keep_button)
+            self.assertEqual(shelf.selected_id, b)
+            self.successful_save(window, shelf.save_button)
+            self.assertEqual(writing.source_thread, original_binding,
+                             'Saving a same-title/same-work B must not rebind the open A page')
+            after_b = snapshot(engine.store)['items']
+            self.assertEqual(after_b[0], before[0])
+            for key in ('id', 'title', 'text', 'work', 'note', 'created_at', 'closed'):
+                self.assertEqual(after_b[1][key], before[1][key])
+            writing.draft.setPlainText('A continuation belongs only to A / A 的后续')
+            writing.add_button.click()
+            continued = deepcopy(writing.parts)
+            requests = QSignalSpy(window.thread_storage_requested)
+            writing.keep_button.click()
+            APP.processEvents()
+            self.assertEqual(requests.count(), 0, 'A stale shelf token must refuse before saving')
+            self.assertEqual(snapshot(engine.store)['items'], after_b)
+            self.assertEqual(writing.parts, continued)
+            self.assertEqual(writing.source_thread['item']['id'], a)
+            self.assertTrue(writing.dirty())
+            # Reopen explicitly before continuing A against the newer shelf token.
+            shelf.load_item(a)
+            with patch('writing_desk.QMessageBox.question', return_value=QMessageBox.StandardButton.No):
+                shelf.open_shared_page()
+            self.assertEqual(writing.parts, continued)
+            with patch('writing_desk.QMessageBox.question', return_value=QMessageBox.StandardButton.Yes):
+                shelf.open_shared_page()
+            writing.draft.setPlainText(continued[-1]['text'])
+            writing.add_button.click()
+            self.successful_save(window, writing.keep_button)
+            after_a = snapshot(engine.store)['items']
+            self.assertEqual(after_a[0]['work'], continued)
+            for key in ('id', 'note', 'created_at', 'closed'):
+                self.assertEqual(after_a[0][key], before[0][key])
+            self.assertEqual(after_a[1], after_b[1], 'A Update must never edit B')
+            self.assertEqual(writing.source_thread['item']['id'], a)
+            self.assertFalse(writing.dirty())
+            engine.client.chat_with_usage.assert_not_called()
+
+    def test_real_locked_update_retry_owns_new_request_despite_late_failure(self):
+        with tempfile.TemporaryDirectory(prefix='maica-page-retry-') as tmp, self.window(Path(tmp) / 'page.db') as (window, engine):
+            writing, shelf, before, a, b = self.identical_saved_pages(window, engine)
+            failed = self.locked_save(window, engine, writing.keep_button)
+            writing.draft.setPlainText('Explicit A retry / 再保存 A')
+            writing.add_button.click()
+            approved = deepcopy(writing.parts)
+            held = []
+            capture = lambda action, request: held.append((action, deepcopy(request)))
+            window.thread_storage_requested.disconnect(window.worker.thread_action)
+            window.thread_storage_requested.connect(capture)
+            try:
+                writing.keep_button.click()
+                self.assertEqual(len(held), 1)
+                pending, receipt = shelf.pending, deepcopy(shelf.pending_writing_receipt)
+                self.assertNotEqual(pending, failed['request_id'])
+                self.assertEqual(held[0][1]['fields']['id'], a)
+                for _ in range(2):
+                    window.worker.threads_ready.emit(deepcopy(failed))
+                    APP.processEvents()
+                    self.assertEqual(shelf.pending, pending)
+                    self.assertEqual(shelf.pending_writing_receipt, receipt)
+                    self.assertEqual(writing.source_thread['item']['id'], a)
+                    self.assertTrue(writing.dirty())
+            finally:
+                window.thread_storage_requested.disconnect(capture)
+                window.thread_storage_requested.connect(window.worker.thread_action)
+            # Deliver the captured request through the normal queued Qt signal.
+            replies = QSignalSpy(window.worker.threads_ready)
+            window.thread_storage_requested.emit(*held[0])
+            self.wait(lambda: replies.count() > 0 and not shelf.pending)
+            successful = deepcopy(replies.at(0)[0])
+            self.assertTrue(successful['ok'], successful.get('error'))
+            self.assertEqual(successful['request_id'], pending)
+            after = snapshot(engine.store)['items']
+            self.assertEqual(after[0]['work'], approved)
+            for key in ('id', 'note', 'created_at', 'closed'):
+                self.assertEqual(after[0][key], before[0][key])
+            self.assertEqual(after[1], before[1])
+            self.assertEqual(writing.source_thread['item']['id'], a)
+            self.assertFalse(writing.dirty())
+            binding, saved, status = deepcopy(writing.source_thread), deepcopy(writing.saved), writing.status.text()
+            for late in (failed, successful, failed, successful):
+                window.worker.threads_ready.emit(deepcopy(late))
+                APP.processEvents()
+                self.assertEqual(writing.source_thread, binding)
+                self.assertEqual(writing.saved, saved)
+                self.assertEqual(writing.status.text(), status)
+            engine.client.chat_with_usage.assert_not_called()
+
+    def test_first_save_real_lock_failure_then_retry_binds_only_new_uuid(self):
+        with tempfile.TemporaryDirectory(prefix='maica-page-first-retry-') as tmp, self.window(Path(tmp) / 'page.db') as (window, engine):
+            writing, shelf, before, a, b = self.identical_saved_pages(window, engine)
+            writing.reset()
+            writing.title.setText(before[0]['title'])
+            writing.parts = deepcopy(before[0]['work'])
+            writing.refresh()
+            writing.keep_button.click()
+            shelf.note.setPlainText('First save note / 新作品备注')
+            approved = deepcopy(writing.parts)
+            self.assertIsNone(writing.source_thread)
+            failed = self.locked_save(window, engine, shelf.save_button)
+            self.assertEqual(shelf.selected_id, '')
+            self.assertIsNone(writing.source_thread)
+            self.assertEqual(writing.parts, approved)
+            self.assertTrue(writing.dirty())
+            result = self.successful_save(window, shelf.save_button)
+            identifier = result['selected_id']
+            self.assertNotIn(identifier, (a, b))
+            after = snapshot(engine.store)['items']
+            self.assertEqual(after[:-1], before)
+            self.assertEqual(after[-1]['work'], approved)
+            self.assertEqual(after[-1]['note'], 'First save note / 新作品备注')
+            self.assertEqual(writing.source_thread['item']['id'], identifier)
+            self.assertFalse(writing.dirty())
+            binding = deepcopy(writing.source_thread)
+            window.worker.threads_ready.emit(failed)
+            APP.processEvents()
+            self.assertEqual(writing.source_thread, binding)
+            self.assertFalse(writing.dirty())
+            engine.client.chat_with_usage.assert_not_called()
+
 
     def test_restart_two_creative_requests_edit_and_update_the_same_closed_page(self):
         with tempfile.TemporaryDirectory(prefix='maica-page-continuity-') as tmp:

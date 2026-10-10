@@ -407,17 +407,21 @@ class WritingDesk(QWidget):
         def request(text):
             source = self.source_thread
             updating = bool(source and not save_as_new)
+            target_id = source['item']['id'] if updating else ''
+            expected = deepcopy(source['state']) if updating else None
             receipt = dict(page_id=self.page_id, generation=self.work_generation,
-                           title=self.title.text(), work=deepcopy(self.parts))
+                           title=self.title.text(), work=deepcopy(self.parts),
+                           target_id=target_id, expected=expected)
             self.keep_requested.emit(dict(
                 title=self.title.text(), text=text, note=source['item']['note'] if source else '',
                 purpose='creative', work=deepcopy(self.parts),
-                id=source['item']['id'] if updating else '',
-                expected=deepcopy(source['state']) if updating else None, receipt=receipt))
+                id=target_id, expected=deepcopy(expected), receipt=receipt))
         self.with_work(request)
 
     def accept_save(self, result, receipt):
-        if not receipt or receipt['page_id'] != self.page_id or receipt['generation'] != self.work_generation:
+        if (not receipt or not receipt.get('request_id') or result.get('action') != 'save'
+                or receipt['request_id'] != result.get('request_id')
+                or receipt['page_id'] != self.page_id or receipt['generation'] != self.work_generation):
             return
         if not result.get('ok'):
             self.status.setText(str(result.get('error') or 'Not saved. Your page is unchanged.'))
@@ -427,7 +431,7 @@ class WritingDesk(QWidget):
         state, expected = result.get('state') or {}, receipt.get('expected') or {}
         if (not item or item.get('purpose') != 'creative'
                 or any(state.get(key) != expected.get(key) for key in ('db_id', 'epoch'))
-                or (receipt.get('id') and item['id'] != receipt['id'])
+                or (receipt.get('target_id') and item['id'] != receipt['target_id'])
                 or item['title'] != receipt['title'] or item['work'] != receipt['work']
                 or (self.title.text(), self.parts) != (receipt['title'], receipt['work'])):
             return

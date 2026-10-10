@@ -3,7 +3,7 @@
   "files": {
     "maica gui/canonical_text.py": "123b5eedd270a603bb90140016ed152d0d73b1bcbf6c4a1574ed0c0a3da4d4b5",
     "maica cli/creative_writing.py": "87b155f8be50b140405f3b0b5e97fa0f41421e6863beba486a319a258c97a786",
-    "maica gui/writing_desk.py": "e2726e52d2fdca4ba5038cf11a540e2aa8b638fd61e2e0cf668844ffe38233ec",
+    "maica gui/writing_desk.py": "e8ea4175d0a26b7f4005f4e2b45c39bfc3abd173fe379119312359094dd53ae6",
     "maica cli/app_paths.py": "6c814e975f582baddcdd40da950c4f76e0be6a511c06797e74c284d24a7d5883",
     "maica cli/client.py": "61af226a8b77de524a9d44e6d33b0d894e78513aef719ae1d8656cfbce33413d",
     "maica cli/config_defaults.py": "8ab293111061b7a6bae5b08f60810c781fc458f7ceb177ca215babf626a15001",
@@ -138,7 +138,7 @@
     "maica gui/presentation.py": "ccbd639cefd16e16551503e3a5947fc9c2440ffcf3b5f219558ec2d2089734df",
     "maica gui/pressed_page.py": "54ba33d1bf08de3c263f7e5f78c549208c092e59d960bfdfad77513e31f8b97a",
     "maica gui/reading_desk.py": "88d99c2af8624cababe568bde031162c4bfafe55d4f84af6e4e782e93e4b037e",
-    "maica gui/return_threads_dialog.py": "9c34ca3f1a54b13dbe351e0e133ca64d7c855ff875552820f387ca0af76c97c8",
+    "maica gui/return_threads_dialog.py": "57ca7fb215f580e660da619a446cb5820f579bdf63707c39207be9a6013562cc",
     "maica gui/product_setup.py": "76ace77429710df60fa1ea4ab3a915fd9ea9f2b1e47ed084d0d945ab20e2a722",
     "maica gui/quiet_company.py": "f206776d65f2f46fa50857fce0d454ff7c5ecb30f7a1767cccd38481b2875269",
     "maica gui/runtime_settings.py": "20d06ff92febb9a4a5c06962ce3ba52c28a44e8f7d695ecdb0e480dfdc3aae74",

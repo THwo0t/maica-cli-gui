@@ -173,10 +173,21 @@ class ReturnThreadsDialog(QDialog):
                 return False
         elif not self.new_thread(item['text'], item['note'], item['title'], item['work']):
             return False
-        self.writing_receipt = deepcopy(item['receipt'])
+        receipt = deepcopy(item['receipt'])
+        expected = deepcopy(item['expected'] if item['id'] else self.state)
+        if (receipt.get('target_id') != item['id']
+                or (receipt.get('expected') is not None and receipt['expected'] != expected)):
+            self.status.setText('The shared-page save context changed. Your page is unchanged.')
+            return False
+        # A new unsaved shelf draft gets its database token at preparation time.
+        # An Update already owns its source token and must not be retargeted.
+        receipt['expected'] = expected
         if item['id']:
+            self.writing_receipt = None
             fields = {key: deepcopy(item[key]) for key in ('id', 'title', 'text', 'note', 'purpose', 'work')}
-            self.request_storage('save', fields=fields, expected=item['expected'])
+            self.request_storage('save', fields=fields, expected=expected, writing_receipt=receipt)
+        else:
+            self.writing_receipt = receipt
         return True
 
     def refresh_list(self):
@@ -233,7 +244,7 @@ class ReturnThreadsDialog(QDialog):
         self.write_button.setVisible(self.work is not None)
         self.write_button.setEnabled(not busy and item is not None)
 
-    def request_storage(self, action, *, fields=None, expected=None):
+    def request_storage(self, action, *, fields=None, expected=None, writing_receipt=None):
         if self.pending or self.turn_id:
             return
         if self.composing():
@@ -252,8 +263,13 @@ class ReturnThreadsDialog(QDialog):
                 return
         self.pending = str(uuid.uuid4())
         self.pending_action = action
-        self.pending_writing_receipt = (dict(deepcopy(self.writing_receipt), id=fields.get('id', ''), expected=expected)
-                                        if action == 'save' and self.writing_receipt else None)
+        candidate = deepcopy(writing_receipt if writing_receipt is not None else self.writing_receipt)
+        matches = (action == 'save' and candidate
+                   and candidate.get('target_id') == fields.get('id', '')
+                   and candidate.get('expected') == expected
+                   and candidate.get('title') == fields.get('title')
+                   and candidate.get('work') == fields.get('work'))
+        self.pending_writing_receipt = dict(candidate, request_id=self.pending) if matches else None
         self.status.setText('Reading the local shelf...' if action == 'load' else 'Applying this local change...')
         self.update_controls()
         self.storage_requested.emit(action, dict(request_id=self.pending, fields=fields, expected=expected))
@@ -264,6 +280,8 @@ class ReturnThreadsDialog(QDialog):
         self.pending = ''
         self.pending_action = ''
         self.pending_writing_receipt = None
+        if result.get('action') == 'load':
+            self.writing_receipt = None
         if result.get('ok'):
             dirty = self.dirty()
             question, reply = self.question.canonicalText(), self.reply.toPlainText()
