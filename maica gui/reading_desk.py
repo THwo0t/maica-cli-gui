@@ -57,6 +57,7 @@ class ReadingDeskDialog(QDialog):
     read_requested = Signal(str)
     stop_requested = Signal()
     page_requested = Signal(str)
+    thread_requested = Signal(str, str, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -78,6 +79,10 @@ class ReadingDeskDialog(QDialog):
         self.open_button = QPushButton('Open UTF-8 text')
         self.open_button.clicked.connect(self.open_file)
         top.addWidget(self.open_button)
+        self.keep_button = QPushButton('Keep passage')
+        self.keep_button.setAutoDefault(False)
+        self.keep_button.clicked.connect(self.keep_passage)
+        top.addWidget(self.keep_button)
         layout.addLayout(top)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.source = QPlainTextEdit()
@@ -158,6 +163,13 @@ class ReadingDeskDialog(QDialog):
             self.status.setText('Keep this reading question under 1200 characters.')
             return
         self._with_passage(lambda passage: self.discuss_requested.emit(passage, question, self.title.text()))
+
+    def keep_passage(self):
+        if self.turn_id or any(editor.textCursor().block().layout().preeditAreaText()
+                               for editor in (self.source, self.question)):
+            self.status.setText('Finish the reply and text composition before keeping a passage.')
+            return
+        self._with_passage(lambda passage: self.thread_requested.emit(passage, self.question.toPlainText(), self.title.text()))
 
     def request_read(self):
         if self.reading:

@@ -65,6 +65,22 @@ assets/code or reactivate paused original Live2D authoring.
 
 ## Implementation review
 
+v0.17.3 implementation scope: **Menu > Threads to return to** opens a small
+user-managed shelf. Save an exact question/passage and an optional note, reopen
+after restart, deliberately continue through the one Engine, and locally close,
+reopen or delete a thread. Reading selections can prefill an unsaved thread.
+Nothing is automatically pinned, resumed or injected into ordinary prompts.
+Use one versioned `return_threads` profile value, stable UUIDs and existing
+transactions; no schema migration or second database. Portable merge adds new
+IDs while preserving local edits; explicit overwrite replaces matching IDs,
+and replacement restores the incoming collection. Preview reports item counts.
+Bound the small shelf to 50 items and reject overflow rather than trim data.
+Guard writes with database identity/epoch and collection fingerprint; stale
+results must not discard an unsaved note. Test restart, merge/dedup/conflicts,
+replace/clear, cancellation, IME, bilingual continuation and two fake turns.
+Publish only after isolated/committed regression, resource audits and CI; native
+audio/provider acceptance remains separate. Then move to v0.18 co-creation.
+
 v0.17.0 implementation review: the reading desk reuses ordinary chat, existing
 speech and Pressed Pages, with one menu entry and no schema/dependency changes.
 Selection stays local until an explicit action, main drafts/images survive, and
@@ -99,6 +115,20 @@ Native desktop/voice acceptance stays separate; exact committed tests, CI and
 public artifact audits are still publication gates. Proceed next to v0.17.3's
 deliberately saved discussion thread: first review existing storage/portability,
 then expose a restrained resume action, not a new automatic-summary repair loop.
+
+v0.17.3 implementation review: the explicit return-thread shelf reuses profile
+JSON, existing transactions, portability and the one GUI Engine. Saving/opening
+makes no provider call and no factual memory; only Continue requests dialogue.
+Stable UUID merge preserves local edits and unrelated threads; replacement,
+reset, capacity errors and stale writes have explicit semantics. Twenty-two
+synthetic store/dialog/window checks pass, including restart, import rollback,
+non-injection into SFE, IME and two bilingual consecutive continuations.
+The full clean-copy regression/smoke suite and 341-file maintained-source audit
+pass with 202 pinned runtime resources. Normal/2x dialog and reading-button checks
+are offscreen evidence, not native acceptance. Exact committed tests, CI and
+artifact verification remain publication gates. Review next: v0.18's alternating
+line co-creation first, followed by a shared cup and folded-word keepsake; do not
+turn this milestone into another repair-only sequence or resume paused models.
 
 ## v0.16 archive
 

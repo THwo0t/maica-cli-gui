@@ -27,6 +27,10 @@ class ImportPreviewDialog(QDialog):
         warning = QLabel('Replace clears profile, memories, facts, summaries, events, translations, chat history and maintenance progress. Merge counts above do not apply to replacement.')
         warning.setWordWrap(True)
         layout.addWidget(warning)
+        threads = QLabel('Saved return threads merge by identity, keeping local edits. Profile overwrite permits '
+                         'imported edits to matching threads; replacement restores only the incoming shelf.')
+        threads.setWordWrap(True)
+        layout.addWidget(threads)
         self.confirm_replace = QCheckBox('I understand that replacement removes these existing records')
         layout.addWidget(self.confirm_replace)
         self.password = QLineEdit()

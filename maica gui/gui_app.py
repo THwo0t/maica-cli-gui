@@ -86,6 +86,7 @@ from product_setup import connection_hint
 from pressed_page import PressedPageDialog
 from reading_desk import ReadingDeskDialog, reading_prompt
 from quiet_company import QuietCompanyDialog
+from return_threads_dialog import ReturnThreadsDialog
 from language_runtime import conforms_to_language
 from voice_metrics import VoiceMetrics
 
@@ -225,6 +226,7 @@ class MainWindow(QMainWindow):
     data_snapshot_requested = Signal()
     scene_snapshot_requested = Signal()
     profile_set_requested = Signal(str, str)
+    thread_storage_requested = Signal(str, dict)
     memory_add_requested = Signal(str, str, int)
     memory_delete_requested = Signal(int)
     fact_add_requested = Signal(str, str, int)
@@ -292,6 +294,7 @@ class MainWindow(QMainWindow):
         self.reading_dialog: ReadingDeskDialog | None = None
         self._reading_speech_turn = ''
         self.quiet_dialog: QuietCompanyDialog | None = None
+        self.return_threads_dialog: ReturnThreadsDialog | None = None
         self.eval_dialog: EvalDialog | None = None
         self.pet_window: Any = None
         from pet_link import PetLinkServer
@@ -365,6 +368,8 @@ class MainWindow(QMainWindow):
         self.worker.runtime_event.connect(self.dialogue.accept)
         self.worker.config_ready.connect(self._handle_config_ready)
         self.worker.data_ready.connect(self._handle_data_ready)
+        self.worker.threads_ready.connect(self._handle_threads_ready)
+        self.thread_storage_requested.connect(self.worker.thread_action)
         self.worker.scene_ready.connect(self.presentation.set_scene)
         self.scene_snapshot_requested.connect(self.worker.scene_snapshot)
         self.worker.pet_action.connect(self._apply_pet_action)
@@ -475,6 +480,8 @@ class MainWindow(QMainWindow):
         if self.quiet_dialog is not None:
             self.quiet_dialog.finish_interval()
             self.quiet_dialog.close()
+        if self.return_threads_dialog is not None:
+            self.return_threads_dialog.close()
         self.idle_timer.stop()
         self.typing_timer.stop()
         self.avatar_timer.stop()
@@ -1162,6 +1169,7 @@ class MainWindow(QMainWindow):
             self.reading_dialog.read_requested.connect(self.read_passage)
             self.reading_dialog.stop_requested.connect(self.stop_reading)
             self.reading_dialog.page_requested.connect(self.open_pressed_page)
+            self.reading_dialog.thread_requested.connect(self.keep_reading_thread)
         self.reading_dialog.show()
         self.reading_dialog.raise_()
         self.reading_dialog.activateWindow()
@@ -1178,6 +1186,71 @@ class MainWindow(QMainWindow):
         self.quiet_dialog.show()
         self.quiet_dialog.raise_()
         self.quiet_dialog.activateWindow()
+
+    def open_return_threads(self) -> None:
+        if self._shutdown_started:
+            return
+        if self.return_threads_dialog is None:
+            desk = self.return_threads_dialog = ReturnThreadsDialog(self)
+            desk.storage_requested.connect(self.thread_storage_requested)
+            desk.discuss_requested.connect(self.discuss_return_thread)
+            desk.stop_requested.connect(self.stop_return_thread)
+        desk = self.return_threads_dialog
+        desk.show()
+        desk.raise_()
+        desk.activateWindow()
+        if desk.state is None:
+            desk.request_storage('load')
+
+    def keep_reading_thread(self, passage: str, note: str, title: str) -> None:
+        self.open_return_threads()
+        desk = self.return_threads_dialog
+        if desk is not None:
+            if desk.pending:
+                # The load callback does not replace the editor; prefilling stays local.
+                desk.pending_prefill = (passage, note, title)
+            else:
+                desk.new_thread(passage, note, title)
+
+    def _handle_threads_ready(self, result: dict) -> None:
+        desk = self.return_threads_dialog
+        if self._shutdown_started or desk is None:
+            return
+        desk.accept_storage(result)
+        prefill = getattr(desk, 'pending_prefill', None)
+        if prefill and not desk.pending:
+            desk.pending_prefill = None
+            desk.new_thread(*prefill)
+
+    def discuss_return_thread(self) -> None:
+        desk = self.return_threads_dialog
+        if self._shutdown_started or desk is None:
+            return
+        if not self.input_box.isEnabled() or not (self.backend_ready_result or {}).get('ok'):
+            desk.status.setText('Wait for the current reply or connection. Your saved thread is unchanged.')
+            return
+        if self._composer_is_composing():
+            desk.status.setText('Finish composing your main draft before continuing. It will be preserved.')
+            return
+        try:
+            prompt = desk.prompt(self.current_config.get('language', 'en'))
+        except ValueError as exc:
+            desk.status.setText(str(exc))
+            return
+        self.cancel_voice_input()
+        self.stop_tts()
+        self.last_user_activity = dt.datetime.now()
+        self.idle_spire_sent = False
+        self.add_user_message(prompt)
+        self.set_busy(True)
+        turn_id = str(uuid.uuid4())
+        desk.begin_discussion(turn_id)
+        self._request_turn('chat', prompt, turn_id=turn_id)
+
+    def stop_return_thread(self) -> None:
+        desk = self.return_threads_dialog
+        if not self._shutdown_started and desk and desk.turn_id and desk.turn_id == self.dialogue.active_turn_id:
+            self.cancel_active_turn()
 
     def start_quiet_company(self, activity: str) -> None:
         if self._shutdown_started or self.quiet_dialog is None:
@@ -1391,6 +1464,8 @@ class MainWindow(QMainWindow):
             self.data_dialog.render(payload)
         if payload.get('action') == 'preview_import':
             self.confirm_import_preview(payload)
+        if payload.get('action') == 'import_user_data' and self.return_threads_dialog is not None:
+            self.return_threads_dialog.request_storage('load')
         self.update_context_label(payload)
         if payload.get('action') in {'snapshot', ''}:
             self.load_recent_messages_once(payload)
@@ -1452,6 +1527,8 @@ class MainWindow(QMainWindow):
             self.reading_dialog.accept_result(result)
         if self.quiet_dialog is not None:
             self.quiet_dialog.accept_result(result)
+        if self.return_threads_dialog is not None:
+            self.return_threads_dialog.accept_result(result)
         self.presentation.finish_result(result)
         self.set_busy(False)
         if self._voice_pending_text:
@@ -1556,6 +1633,7 @@ class MainWindow(QMainWindow):
                 or self._composer_is_composing() or self._held_dictation
                 or self.image_composer.images or self.image_composer.loading
                 or (self.reading_dialog is not None and self.reading_dialog.isVisible())
+                or (self.return_threads_dialog is not None and self.return_threads_dialog.isVisible())
                 or (self.quiet_dialog is not None and self.quiet_dialog.active)
                 or self.voice_conversation or self.voice_input.busy):
             return

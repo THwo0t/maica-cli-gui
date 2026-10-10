@@ -34,6 +34,7 @@ from embedding_service_runtime import EmbeddingProcess
 from config_io import save_json  # noqa: E402
 from data_portability import export_user_data, import_user_data, preview_user_data  # noqa: E402
 from store import Store, MigrationRequired
+from return_threads import snapshot as thread_snapshot, change_thread
 import hmac
 from text_utils import config_secrets, is_secret_key, redact_data, redact_secret  # noqa: E402
 
@@ -95,6 +96,7 @@ class GuiEngineWorker(QObject):
     stream_chunk = Signal(str)
     runtime_event = Signal(dict)
     data_ready = Signal(dict)
+    threads_ready = Signal(dict)
     scene_ready = Signal(dict)
     pet_action = Signal(str, str)  # (action, arg) for the desktop pet body
 
@@ -331,6 +333,23 @@ class GuiEngineWorker(QObject):
     @Slot(str, str)
     def set_profile_value(self, key: str, value: str) -> None:
         self._run_data_action('set_profile_value', key=key, value=value)
+
+    @Slot(str, dict)
+    def thread_action(self, action: str, request: dict) -> None:
+        result = {'request_id': request.get('request_id'), 'action': action}
+        try:
+            with self._request_lock:
+                if self._closing or self.engine is None:
+                    raise ValueError('Wait for the local database connection before opening the shelf.')
+                if self._active_thread is not None and self._active_thread.is_alive():
+                    raise ValueError('Let the current reply finish before changing saved threads.')
+                store = self.engine.store
+                data = thread_snapshot(store) if action == 'load' else change_thread(
+                    store, action, request.get('fields') or {}, request.get('expected'))
+            result.update(data, ok=True)
+        except Exception as exc:
+            result.update(ok=False, error=self._safe_error_text(exc))
+        self.threads_ready.emit(result)
 
     @Slot(str, str, int)
     def add_memory(self, text: str, tags: str, importance: int) -> None:

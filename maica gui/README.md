@@ -1,4 +1,38 @@
-# MAICA GUI v0.17.2
+# MAICA GUI v0.17.3
+
+## Threads to return to
+
+Open **Menu > Threads to return to**, choose **New**, and save an exact question
+or passage plus an optional title and personal note. **Save locally** makes no
+model/voice request and creates no factual memory. In **Read together**, **Keep
+passage** prefills an unsaved thread from just the selected text and question.
+Nothing is saved until you choose Save locally; the entire document stays local.
+
+The shelf persists across restarts in the existing SQLite profile under
+`return_threads`. It is not part of automatic MFocus/SFE prompt injection.
+**Continue with Monika** explicitly sends only that saved original, your note and
+your current question through ordinary chat, in the configured reply language.
+Her new thoughts appear separately in the panel and main chat. The main draft,
+attachments and IME are preserved. Stop cancels only that owned discussion;
+failure keeps the original and current question. A reply never automatically
+closes, edits or appends to the saved thread.
+
+**Close thread** moves it to the closed shelf; **Reopen thread** brings it back.
+**Delete** asks for confirmation and does not delete ordinary chat/memories.
+Unsaved changes require confirmation before switching threads and survive hiding
+the panel within this session, but not app exit. The shelf allows 50 items, each
+with a 100-character title, 2400-character original and 1200-character note.
+Oversized input is rejected, never silently trimmed. **Reload** refreshes storage
+without discarding an unsaved draft; concurrent changes require review and save.
+
+Existing **Data** exports include the shelf even when events are excluded.
+Import Preview includes per-thread new/duplicate/conflict counts. Default merge
+adds new identities and preserves local edits; profile overwrite replaces matching
+identities but keeps unrelated threads. Replace restores only the incoming shelf.
+Profile/database reset also clears it; clearing memories alone does not.
+Older versions may skip this newly allowlisted profile field on import, so retain
+your ZIP when rolling back. No schema/dependency/config migration is required.
+See `RELEASE_NOTES_v0.17.3.md` for validation and acceptance boundaries.
 
 ## Quiet company
 

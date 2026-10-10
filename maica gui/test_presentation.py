@@ -33,7 +33,7 @@ class Owner(QMainWindow):
                      'interrupt_interaction', 'insert_recognized_text', 'discard_recognized_text',
                      'open_settings', 'open_data_manager', 'export_diagnostics', 'open_eval',
                      'toggle_pet', 'toggle_debug_panel', 'open_pressed_page', 'open_connection_setup', 'open_reading_desk',
-                     'toggle_hold_to_talk', 'open_quiet_company'):
+                     'toggle_hold_to_talk', 'open_quiet_company', 'open_return_threads'):
             setattr(self, name, Mock())
         self.voice_input = Mock()
         from voice_metrics import VoiceMetrics

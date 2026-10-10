@@ -18,6 +18,7 @@ from language_runtime import source_hash
 from sfe import PROFILE_FACT_KEYS_EN
 from store import Store, PROFILE_DEFAULTS
 from system_time import local_timestamp
+from return_threads import PROFILE_KEY as THREADS_KEY, decode_threads, merge_threads
 
 FORMAT = 'maica-cli-gui-user-data'
 EXPORT_TABLES = ('profile', 'memories', 'facts', 'summaries', 'events', 'translation_cache')
@@ -26,7 +27,7 @@ MAX_RECORD = 1024 * 1024
 MAX_LEGACY = 32 * 1024 * 1024
 PROFILE_FIELDS = set(PROFILE_FACT_KEYS_EN) | {
     'player_name', 'birthday', 'location', 'nicknames', 'affection',
-    'relationship_stage', 'first_seen',
+    'relationship_stage', 'first_seen', THREADS_KEY,
 }
 COLUMNS = {
     'profile': ('key', 'value'),
@@ -67,6 +68,8 @@ def _record(table: str, raw: Any) -> dict:
             names = json.loads(item['value'])
             if not isinstance(names, list) or any(not isinstance(name, str) for name in names):
                 raise ValueError('Nicknames must be a JSON list of strings')
+        if item['key'] == THREADS_KEY:
+            decode_threads(item['value'])
         return item
     if type(item.get('id')) is not int or not 1 <= item['id'] <= 2**63 - 1:
         raise ValueError('Records must have positive integer IDs')
@@ -255,7 +258,13 @@ def _process(store, stage, *, apply=False, replace=False, overwrite_profile=Fals
                 else:
                     old = None if replace else conn.execute('SELECT value FROM profile WHERE key=?', (item['key'],)).fetchone()
                     status = 'new' if old is None else 'duplicate' if old['value'] == item['value'] else 'conflict'
-                    if apply and (old is None or overwrite_profile):
+                    if item['key'] == THREADS_KEY:
+                        merged, counts = merge_threads(old['value'] if old else '', item['value'], overwrite=overwrite_profile)
+                        stats[THREADS_KEY] = counts
+                        if apply:
+                            conn.execute('INSERT INTO profile(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                                         (THREADS_KEY, merged))
+                    elif apply and (old is None or overwrite_profile):
                         conn.execute('INSERT INTO profile(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
                                      (item['key'], item['value']))
                 stats[table][status] += 1

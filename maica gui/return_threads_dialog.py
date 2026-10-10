@@ -1,0 +1,292 @@
+"""A small explicit shelf of unfinished questions; one Engine owns continuation."""
+import uuid
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
+)
+from return_threads import validate_fields, continuation_prompt
+
+
+class ReturnThreadsDialog(QDialog):
+    storage_requested = Signal(str, dict)
+    discuss_requested = Signal()
+    stop_requested = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle('Threads to return to')
+        self.resize(900, 650)
+        self.items = []
+        self.state = None
+        self.selected_id = ''
+        self.baseline = dict(title='', text='', note='')
+        self.pending = ''
+        self.turn_id = ''
+        layout = QVBoxLayout(self)
+        intro = QLabel('Keep a question open, not every conversation. Saving is local; only Continue with Monika '
+                       'sends the selected original and note into ordinary chat history. Nothing resumes automatically.')
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        shelf = QWidget()
+        left = QVBoxLayout(shelf)
+        left.setContentsMargins(0, 0, 8, 0)
+        self.filter = QComboBox()
+        self.filter.addItems(['Open threads', 'Closed threads'])
+        left.addWidget(self.filter)
+        self.list = QListWidget()
+        self.list.setMinimumWidth(170)
+        left.addWidget(self.list, 1)
+        controls = QHBoxLayout()
+        self.new_button = QPushButton('New')
+        self.reload_button = QPushButton('Reload')
+        controls.addWidget(self.new_button)
+        controls.addWidget(self.reload_button)
+        left.addLayout(controls)
+        splitter.addWidget(shelf)
+        detail = QWidget()
+        right = QVBoxLayout(detail)
+        right.setContentsMargins(8, 0, 0, 0)
+        self.title = QLineEdit()
+        self.title.installEventFilter(self)
+        self.title.setPlaceholderText('An optional short title')
+        right.addWidget(self.title)
+        right.addWidget(QLabel('Original question or passage (up to 2400 characters)'))
+        self.source = QPlainTextEdit()
+        self.source.setPlaceholderText('Your question, or the exact words you chose to come back to...')
+        right.addWidget(self.source, 2)
+        right.addWidget(QLabel('Your saved note (optional)'))
+        self.note = QPlainTextEdit()
+        self.note.setMaximumHeight(80)
+        right.addWidget(self.note)
+        edits = QHBoxLayout()
+        self.save_button = QPushButton('Save locally')
+        self.close_thread_button = QPushButton('Close thread')
+        self.delete_button = QPushButton('Delete')
+        for button in (self.save_button, self.close_thread_button, self.delete_button):
+            edits.addWidget(button)
+        right.addLayout(edits)
+        self.question = QPlainTextEdit()
+        self.question.setPlaceholderText('What would you like to discuss now? (optional, not saved with the thread)')
+        self.question.setMaximumHeight(65)
+        right.addWidget(self.question)
+        self.reply = QPlainTextEdit()
+        self.reply.setReadOnly(True)
+        self.reply.setPlaceholderText('Her new thoughts will appear here, separate from the saved original.')
+        right.addWidget(self.reply, 1)
+        splitter.addWidget(detail)
+        splitter.setSizes([230, 630])
+        layout.addWidget(splitter, 1)
+        self.status = QLabel('Loading the local shelf. No model request or recording starts here.')
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        footer = QHBoxLayout()
+        self.continue_button = QPushButton('Continue with Monika')
+        self.continue_button.setProperty('btnRole', 'primary')
+        back = QPushButton('Back to chat')
+        footer.addStretch()
+        footer.addWidget(self.continue_button)
+        footer.addWidget(back)
+        layout.addLayout(footer)
+        self.new_button.clicked.connect(lambda: self.new_thread())
+        self.reload_button.clicked.connect(lambda: self.request_storage('load'))
+        self.save_button.clicked.connect(lambda: self.request_storage('save'))
+        self.close_thread_button.clicked.connect(self.toggle_closed)
+        self.delete_button.clicked.connect(self.delete_thread)
+        self.continue_button.clicked.connect(self.request_discussion)
+        back.clicked.connect(self.close)
+        self.filter.currentIndexChanged.connect(self.refresh_list)
+        self.list.itemClicked.connect(self.select_item)
+        self.list.itemActivated.connect(self.select_item)
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
+        self.update_controls()
+
+    def fields(self):
+        return dict(title=self.title.text(), text=self.source.toPlainText(), note=self.note.toPlainText())
+
+    def dirty(self):
+        return self.fields() != self.baseline
+
+    def composing(self):
+        return (any(editor.textCursor().block().layout().preeditAreaText()
+                    for editor in (self.source, self.note, self.question))
+                or bool(self.title.property('_maica_preedit')))
+
+    def eventFilter(self, obj, event):
+        from PySide6.QtCore import QEvent
+        if obj is self.title and event.type() == QEvent.Type.InputMethod:
+            self.title.setProperty('_maica_preedit', event.preeditString())
+        return super().eventFilter(obj, event)
+
+    def can_leave_draft(self):
+        if self.composing():
+            self.status.setText('Finish composing your text first.')
+            return False
+        return not self.dirty() or QMessageBox.question(
+            self, 'Unsaved thread', 'Discard these unsaved edits? Saved threads are not changed.',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+
+    def new_thread(self, text='', note='', title=''):
+        if self.pending or self.turn_id or not self.can_leave_draft():
+            return
+        self.selected_id = ''
+        self.baseline = dict(title='', text='', note='')
+        self.title.setText(title)
+        self.source.setPlainText(text)
+        self.note.setPlainText(note)
+        self.question.clear()
+        self.reply.clear()
+        self.refresh_list()
+        self.status.setText('An unsaved thread. Save locally before continuing; no text has been sent.')
+
+    def refresh_list(self):
+        self.list.clear()
+        for item in self.items:
+            if item['closed'] == bool(self.filter.currentIndex()):
+                self.list.addItem(item['title'] or item['text'].splitlines()[0][:70])
+                entry = self.list.item(self.list.count() - 1)
+                entry.setData(Qt.ItemDataRole.UserRole, item['id'])
+                if item['id'] == self.selected_id:
+                    self.list.setCurrentItem(entry)
+        self.update_controls()
+
+    def select_item(self, entry):
+        identifier = entry.data(Qt.ItemDataRole.UserRole)
+        if identifier == self.selected_id:
+            return
+        if self.pending or self.turn_id or not self.can_leave_draft():
+            self.refresh_list()
+            return
+        self.load_item(identifier)
+
+    def load_item(self, identifier):
+        item = next((item for item in self.items if item['id'] == identifier), None)
+        if item is None:
+            return
+        self.selected_id = identifier
+        self.baseline = {key: item[key] for key in ('title', 'text', 'note')}
+        self.title.setText(item['title'])
+        self.source.setPlainText(item['text'])
+        self.note.setPlainText(item['note'])
+        self.question.clear()
+        self.reply.clear()
+        self.status.setText('Saved original and note. Continue deliberately, or leave this thread for another day.')
+        self.refresh_list()
+
+    def update_controls(self):
+        busy = bool(self.pending or self.turn_id)
+        for widget in (self.title, self.source, self.note, self.question, self.list, self.filter,
+                       self.new_button, self.reload_button):
+            widget.setEnabled(not busy)
+        self.save_button.setEnabled(not busy and self.state is not None)
+        item = next((item for item in self.items if item['id'] == self.selected_id), None)
+        self.close_thread_button.setText('Reopen thread' if item and item['closed'] else 'Close thread')
+        self.close_thread_button.setEnabled(not busy and item is not None)
+        self.delete_button.setEnabled(not busy and item is not None)
+        self.continue_button.setEnabled(bool(self.turn_id) or (not busy and item is not None and not item['closed']))
+        self.continue_button.setText('Stop reply' if self.turn_id else 'Continue with Monika')
+
+    def request_storage(self, action):
+        if self.pending or self.turn_id:
+            return
+        if self.composing():
+            self.status.setText('Finish composing your text before changing this thread.')
+            return
+        if action != 'load':
+            try:
+                validate_fields(self.fields())
+            except ValueError as exc:
+                self.status.setText(str(exc))
+                return
+            if action != 'save' and self.dirty():
+                self.status.setText('Save your edits before closing or deleting this thread.')
+                return
+        self.pending = str(uuid.uuid4())
+        self.status.setText('Reading the local shelf...' if action == 'load' else 'Applying this local change...')
+        self.update_controls()
+        self.storage_requested.emit(action, dict(request_id=self.pending, fields={**self.fields(), 'id': self.selected_id},
+                                                  expected=self.state))
+
+    def accept_storage(self, result):
+        if not self.pending or result.get('request_id') != self.pending:
+            return
+        self.pending = ''
+        if result.get('ok'):
+            dirty = self.dirty()
+            question, reply = self.question.toPlainText(), self.reply.toPlainText()
+            self.items, self.state = result['items'], result['state']
+            if result.get('action') != 'load':
+                identifier = result.get('selected_id', '')
+                if identifier:
+                    self.load_item(identifier)
+                    item = next(item for item in self.items if item['id'] == identifier)
+                    self.filter.setCurrentIndex(int(item['closed']))
+                else:
+                    self.selected_id = ''
+                    self.baseline = dict(title='', text='', note='')
+                    self.title.clear()
+                    self.source.clear()
+                    self.note.clear()
+                    self.question.clear()
+                    self.reply.clear()
+                self.status.setText('Saved locally. No model request or factual memory was created.')
+            else:
+                if self.selected_id and not dirty:
+                    self.load_item(self.selected_id)
+                self.status.setText('Shelf reloaded; your draft is unchanged. Review edits before saving.')
+            if result.get('action') != 'delete':
+                self.question.setPlainText(question)
+                self.reply.setPlainText(reply)
+            self.refresh_list()
+        else:
+            self.status.setText(str(result.get('error') or 'Could not update the local shelf. Your draft is unchanged.'))
+        self.update_controls()
+
+    def toggle_closed(self):
+        item = next((item for item in self.items if item['id'] == self.selected_id), None)
+        if item:
+            self.request_storage('reopen' if item['closed'] else 'close')
+
+    def delete_thread(self):
+        if self.composing() or self.pending or self.turn_id:
+            return
+        if QMessageBox.question(self, 'Delete saved thread', 'Remove this thread from the local shelf? '
+                                'Existing chat history and memories are not deleted.',
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+            self.request_storage('delete')
+
+    def prompt(self, language):
+        item = next((item for item in self.items if item['id'] == self.selected_id), None)
+        if not item or item['closed'] or self.dirty():
+            raise ValueError('Save your edits and choose an open thread before continuing.')
+        return continuation_prompt(item, self.question.toPlainText(), language)
+
+    def request_discussion(self):
+        if self.turn_id:
+            self.stop_requested.emit()
+        elif self.composing():
+            self.status.setText('Finish composing your text before continuing.')
+        elif not self.pending:
+            self.discuss_requested.emit()
+
+    def begin_discussion(self, turn_id):
+        self.turn_id = turn_id
+        self.update_controls()
+        self.status.setText('Continuing only this selected thread. The final reply also appears in main chat.')
+
+    def accept_result(self, result):
+        if not self.turn_id or result.get('turn_id') != self.turn_id:
+            return
+        self.turn_id = ''
+        self.update_controls()
+        if result.get('ok'):
+            self.reply.setPlainText(str(result.get('text') or ''))
+            self.status.setText('Her new thoughts are separate from the original. Close the thread only when you choose.')
+        else:
+            self.status.setText('Discussion stopped or failed; your saved original and current question are unchanged.')
