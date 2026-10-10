@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'maica cli'), str(ROOT / 'maica gui')]
 from PySide6.QtCore import QEvent, QMimeData
 from PySide6.QtGui import QTextCursor
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication
 from canonical_text import CanonicalTextEdit
 from creative_writing import format_work
@@ -175,6 +175,22 @@ class CanonicalWindowTests(unittest.TestCase):
             QTest.qWait(20)
         self.assertTrue(predicate())
 
+    def save(self, window, store, work):
+        shelf = window.return_threads_dialog
+        replies = QSignalSpy(window.worker.threads_ready)
+        shelf.request_storage('save')
+        request_id = shelf.pending
+        self.assertTrue(request_id, 'Save must reach the actual worker')
+        self.wait(lambda: not shelf.pending and replies.count() > 0)
+        result = replies.at(replies.count() - 1)[0]
+        self.assertEqual(result['request_id'], request_id)
+        self.assertEqual(result['action'], 'save')
+        self.assertTrue(result['ok'], result.get('error'))
+        self.assertFalse(result.get('error'))
+        saved = next(item for item in snapshot(store)['items'] if item['id'] == shelf.selected_id)
+        self.assertEqual(saved['text'], format_work(work))
+        self.assertEqual(saved['work'], work)
+
     @contextmanager
     def window(self, path):
         from gui_app import MainWindow
@@ -219,8 +235,7 @@ class CanonicalWindowTests(unittest.TestCase):
                     writing.refresh()
                     writing.keep()
                     shelf = window.return_threads_dialog
-                    shelf.request_storage('save')
-                    self.wait(lambda: not shelf.pending)
+                    self.save(window, store, work)
                     self.assertFalse(writing.dirty())
                     identifier = shelf.selected_id
                     self.assertEqual(snapshot(store)['items'][0]['work'], work)
@@ -229,8 +244,7 @@ class CanonicalWindowTests(unittest.TestCase):
                     shelf = window.return_threads_dialog
                     shelf.load_item(identifier)
                     self.assertFalse(shelf.dirty())
-                    shelf.request_storage('save')
-                    self.wait(lambda: not shelf.pending)
+                    self.save(window, store, work)
                     self.assertEqual(shelf.selected_id, identifier)
                     export_user_data(store, base / 'source.zip')
                 target = Store(base / 'target.db')
@@ -245,8 +259,7 @@ class CanonicalWindowTests(unittest.TestCase):
                     shelf = window.return_threads_dialog
                     shelf.load_item(identifier)
                     self.assertFalse(shelf.dirty())
-                    shelf.request_storage('save')
-                    self.wait(lambda: not shelf.pending)
+                    self.save(window, store, work)
                     self.assertEqual(shelf.selected_id, identifier)
                     self.assertEqual(shelf.fields()['text'], expected)
                     window.creative_requested.disconnect(window.worker.creative)
