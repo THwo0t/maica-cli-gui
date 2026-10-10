@@ -119,6 +119,37 @@ with the same canonical adapter; extend the fixed fixtures and mixed 50+1 import
 case before publishing. Do not release the known-incomplete 49c03a7 candidate;
 retain it and d4cafd9 as checkpoints, then gate publication on the corrected SHA.
 
+### v0.18.2 candidate - Revise this fragment together
+
+The bounded follow-up is [v0.18.2_PLAN.md](v0.18.2_PLAN.md): deliberately ask for
+one selected fragment's rewrite, compare a separate proposal, then explicitly
+replace that captured target. Preserve original work until adoption and credit
+the replacement honestly to Monika. Reuse the existing creative route, shelf and
+exports; no schema or dependency changes. Tests use temporary state/fake providers.
+Commit/push/check exact-SHA CI and keep audited rollback artifacts; new tags and
+Releases are not authorized in this increment. Do not mix in keep-for-later
+identity changes, music, scene objects or paused original Live2D authoring.
+
+Implementation review: a third invitation mode now captures the target index,
+attributed work, title and page generation. Its proposal stays separate until an
+explicit single-fragment replacement; new selection/work or unapplied edits block
+stale adoption. Replacements credit Monika and compare `edited` only with this
+final proposal. Existing append/discuss behavior remains distinct. Seven new
+bounded fake/offscreen checks include two consecutive English/Chinese requests
+through the actual GUI worker and Engine, successful storage receipts, new-window
+reopen, portable dedup/import, continuation and byte-exact TXT export. Finish
+full clean/exact regression, source audits and exact-SHA CI before closing the
+checkpoint. No tag/Release or real provider/device acceptance is claimed.
+Independent review reproduced a visual-target mismatch after a blocked list click
+and draft undo. Refused selections now restore the actual editing row; mouse and
+keyboard selection share the same handler. Real Qt click/undo, arrow-key and IME
+cases cover that behavior within the existing revision tests.
+Normal 980x640/1280x800 and 2x offscreen layouts retain readable controls and
+proposal space. The final clean-copy suite passes 28 groups / 390 cases plus
+smoke checks. UTF-8/syntax and credential/resource audits cover 354 maintained
+files, 134 Python/spec sources and 205 hash-pinned runtime resources. Exact-commit
+regression, audited source ZIP and exact-SHA CI remain separate checkpoint gates.
+
 ## Feature-first working agreement
 
 - Before a major version, describe the user experience and bounded increments.

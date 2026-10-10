@@ -1,7 +1,7 @@
 """Session-local shared writing, with explicit requests and attributed adoption."""
 from copy import deepcopy
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox,
@@ -25,6 +25,8 @@ class WritingDesk(QWidget):
         self.editing = None
         self.original_proposal = ''
         self.proposal_mode = ''
+        self.revision_target = None
+        self.work_generation = 0
         self.saved = ('', [])
         self.reading = False
         layout = QVBoxLayout(self)
@@ -64,7 +66,12 @@ class WritingDesk(QWidget):
         self.mode = QComboBox()
         self.mode.addItem('Invite a contribution', 'contribute')
         self.mode.addItem('Discuss the writing', 'discuss')
+        self.mode.addItem('Revise selected fragment', 'revise')
         proposal.addWidget(self.mode)
+        self.revision_hint = QLabel()
+        self.revision_hint.setWordWrap(True)
+        self.revision_hint.setTextFormat(Qt.TextFormat.PlainText)
+        proposal.addWidget(self.revision_hint)
         self.direction = CanonicalTextEdit()
         self.direction.setPlaceholderText('An invitation or question. You can also invite her to begin.')
         self.direction.setMaximumHeight(110)
@@ -104,7 +111,8 @@ class WritingDesk(QWidget):
         self.add_button.clicked.connect(self.add_fragment)
         self.new_button.clicked.connect(self.new_fragment)
         self.remove_button.clicked.connect(self.remove_fragment)
-        self.fragments.itemClicked.connect(self.select_fragment)
+        self.fragments.currentItemChanged.connect(
+            lambda item, previous: self.select_fragment(item) if item is not None else None)
         self.adopt_button.clicked.connect(self.adopt)
         self.discard_button.clicked.connect(self.discard_proposal)
         self.reset_button.clicked.connect(self.reset)
@@ -113,6 +121,9 @@ class WritingDesk(QWidget):
         self.page_button.clicked.connect(lambda: self.with_work(self.page_requested.emit))
         self.read_button.clicked.connect(self.read)
         self.proposal.textChanged.connect(self.update_controls)
+        self.mode.currentIndexChanged.connect(self.update_controls)
+        self.draft.textChanged.connect(self.update_controls)
+        self.title.textChanged.connect(self.update_controls)
         for button in self.findChildren(QPushButton):
             button.setAutoDefault(False)
         self.refresh()
@@ -129,11 +140,36 @@ class WritingDesk(QWidget):
 
     def pending_draft(self):
         text = self.draft.canonicalText()
-        return text != self.parts[self.editing]['text'] if self.editing is not None else bool(text)
+        part = self.selected_part()
+        return text != part['text'] if part is not None else bool(text)
+
+    def selected_part(self):
+        return (self.parts[self.editing] if self.editing is not None
+                and 0 <= self.editing < len(self.parts) else None)
+
+    def revision_matches(self):
+        target = self.revision_target
+        return (target is not None and self.work_generation == target['generation']
+                and self.editing == target['index'] and self.parts == target['parts']
+                and self.title.text() == target['title'])
+
+    def proposed_parts(self):
+        text = self.proposal.canonicalText()
+        part = dict(author='monika', text=text, edited=text != self.original_proposal)
+        if self.proposal_mode == 'revise':
+            if not self.revision_matches():
+                raise ValueError('The target or page changed. Keep this proposal, or discard it and request a new rewrite.')
+            if self.pending_draft():
+                raise ValueError('Apply or discard your unapplied fragment before replacing it.')
+            parts = deepcopy(self.parts)
+            parts[self.revision_target['index']] = part
+        else:
+            parts = [*self.parts, part]
+        return checked_parts(parts)
 
     def dirty(self):
         return ((self.title.text(), self.parts) != self.saved or self.pending_draft()
-                or bool(self.proposal.canonicalText() and self.proposal_mode == 'contribute'))
+                or bool(self.proposal.canonicalText() and self.proposal_mode in {'contribute', 'revise'}))
 
     def confirmed_discard(self):
         if self.composing():
@@ -145,11 +181,14 @@ class WritingDesk(QWidget):
             QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
 
     def refresh(self):
-        self.fragments.clear()
-        for index, part in enumerate(self.parts):
-            author = 'You' if part['author'] == 'you' else 'Monika'
-            self.fragments.addItem(author + (' (edited)' if part['edited'] else '') + ': ' + part['text'].splitlines()[0][:55])
-            self.fragments.item(index).setData(Qt.ItemDataRole.UserRole, index)
+        with QSignalBlocker(self.fragments):
+            self.fragments.clear()
+            for index, part in enumerate(self.parts):
+                author = 'You' if part['author'] == 'you' else 'Monika'
+                self.fragments.addItem(author + (' (edited)' if part['edited'] else '') + ': ' + part['text'].splitlines()[0][:55])
+                self.fragments.item(index).setData(Qt.ItemDataRole.UserRole, index)
+            if self.selected_part() is not None:
+                self.fragments.setCurrentRow(self.editing)
         self.preview.setPlainText(format_work(self.parts))
         self.update_controls()
 
@@ -160,8 +199,31 @@ class WritingDesk(QWidget):
             widget.setEnabled(not busy)
         self.proposal.setReadOnly(busy)
         self.remove_button.setEnabled(not busy and self.editing is not None)
-        self.adopt_button.setEnabled(not busy and bool(self.original_proposal)
-                                     and self.proposal_mode == 'contribute' and bool(self.proposal.canonicalText().strip()))
+        reason = ''
+        try:
+            self.proposed_parts()
+        except ValueError as exc:
+            reason = str(exc)
+        self.adopt_button.setEnabled(not busy and bool(self.original_proposal) and not reason
+                                     and self.proposal_mode in {'contribute', 'revise'}
+                                     and self.mode.currentData() == self.proposal_mode)
+        self.adopt_button.setToolTip(reason)
+        revising = self.proposal_mode == 'revise' or self.mode.currentData() == 'revise'
+        self.adopt_button.setText('Replace selected fragment' if self.proposal_mode == 'revise' else 'Adopt proposal')
+        self.revision_hint.setVisible(revising)
+        if revising:
+            target = self.revision_target
+            index = target['index'] if target else self.editing
+            source = target['parts'][index] if target else self.selected_part()
+            if source is None:
+                hint = 'Select an approved fragment on the left, then give a rewrite direction.'
+            else:
+                author = 'You' if source['author'] == 'you' else 'Monika'
+                hint = (f'Rewrite fragment {index + 1} ({author}). Original stays on the left. '
+                        'Replacing credits this version to Monika; edited means your changes to her proposal.')
+                if target and not self.revision_matches():
+                    hint += ' Target changed: replacement is blocked.'
+            self.revision_hint.setText(hint)
         for button in (self.keep_button, self.page_button, self.read_button):
             button.setEnabled(not busy and bool(self.parts))
         self.ask_button.setText('Stop reply' if busy else 'Invite Monika')
@@ -184,6 +246,7 @@ class WritingDesk(QWidget):
         except ValueError as exc:
             self.status.setText(str(exc))
             return
+        self.work_generation += int(parts != self.parts)
         self.parts, self.editing = parts, None
         self.draft.clear()
         self.refresh()
@@ -198,16 +261,20 @@ class WritingDesk(QWidget):
             QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
         self.editing = None
+        self.fragments.setCurrentRow(-1)
         self.draft.clear()
         self.update_controls()
 
     def select_fragment(self, item):
-        if self.turn_id or self.composing():
-            return
-        if self.pending_draft():
-            self.status.setText('Apply your fragment, or choose New fragment to discard it before revising another.')
+        if self.turn_id or self.composing() or self.pending_draft():
+            with QSignalBlocker(self.fragments):
+                self.fragments.setCurrentRow(self.editing if self.editing is not None else -1)
+            if self.pending_draft():
+                self.status.setText('Apply your fragment, or choose New fragment to discard it before revising another.')
             return
         self.editing = item.data(Qt.ItemDataRole.UserRole)
+        with QSignalBlocker(self.fragments):
+            self.fragments.setCurrentRow(self.editing)
         self.draft.setPlainText(self.parts[self.editing]['text'])
         self.update_controls()
 
@@ -215,6 +282,7 @@ class WritingDesk(QWidget):
         if self.turn_id or self.composing() or self.editing is None:
             return
         del self.parts[self.editing]
+        self.work_generation += 1
         self.editing = None
         self.draft.clear()
         self.refresh()
@@ -222,13 +290,15 @@ class WritingDesk(QWidget):
     def prompt(self, language):
         if self.composing() or self.pending_draft():
             raise ValueError('Finish composing and apply your fragment first. It will not be sent silently.')
+        mode = self.mode.currentData()
+        revision = dict(index=self.editing, part=self.selected_part()) if mode == 'revise' else None
         return writing_prompt(format_work(self.parts), self.direction.canonicalText(), self.title.text(),
-                              language, self.mode.currentData())
+                              language, mode, revision)
 
     def ask(self):
         if self.turn_id:
             self.stop_requested.emit()
-        elif self.original_proposal and self.proposal_mode == 'contribute':
+        elif self.original_proposal and self.proposal_mode in {'contribute', 'revise'}:
             self.status.setText('Adopt or discard this proposal before inviting another. Your text is unchanged.')
         else:
             self.discuss_requested.emit()
@@ -238,6 +308,9 @@ class WritingDesk(QWidget):
         self.proposal.clear()
         self.turn_id = turn_id
         self.proposal_mode = self.mode.currentData()
+        self.revision_target = (dict(index=self.editing, parts=deepcopy(self.parts), title=self.title.text(),
+                                     generation=self.work_generation)
+                                if self.proposal_mode == 'revise' and self.selected_part() is not None else None)
         self.status.setText('Waiting for a validated final proposal. Nothing will be adopted automatically.')
         self.update_controls()
 
@@ -249,21 +322,31 @@ class WritingDesk(QWidget):
             self.original_proposal = str(result.get('text') or '')
             self.proposal.setPlainText(self.original_proposal)
             self.status.setText('Her proposal is separate. Adopt, edit or discard it; discussion is not added to the work.')
+            if self.proposal_mode in {'contribute', 'revise'}:
+                try:
+                    self.proposed_parts()
+                except ValueError as exc:
+                    self.status.setText('Original unchanged. ' + str(exc))
         else:
             self.status.setText('Stopped or failed. Your approved page and unapplied fragment are unchanged.')
         self.update_controls()
 
     def adopt(self):
-        if not self.adopt_button.isEnabled() or self.composing():
+        if self.turn_id or self.composing() or self.proposal_mode not in {'contribute', 'revise'}:
             return
-        text = self.proposal.canonicalText()
-        parts = [*self.parts, dict(author='monika', text=text, edited=text != self.original_proposal)]
+        if not self.original_proposal or self.mode.currentData() != self.proposal_mode:
+            self.status.setText('Choose the proposal\'s original mode before adopting it, or discard it.')
+            return
         try:
-            checked_parts(parts)
+            parts = self.proposed_parts()
         except ValueError as exc:
             self.status.setText(str(exc))
             return
+        replacing = self.proposal_mode == 'revise'
+        self.work_generation += int(parts != self.parts)
         self.parts = parts
+        if replacing:
+            self.draft.setPlainText(parts[self.revision_target['index']]['text'])
         self.discard_proposal()
         self.refresh()
         self.status.setText('Adopted locally with attribution. Save or export when you want to keep the page.')
@@ -272,6 +355,7 @@ class WritingDesk(QWidget):
         if self.turn_id or self.composing():
             return
         self.original_proposal = self.proposal_mode = ''
+        self.revision_target = None
         self.proposal.clear()
         self.update_controls()
 
@@ -301,6 +385,7 @@ class WritingDesk(QWidget):
         if self.turn_id or not self.confirmed_discard():
             return
         self.parts, self.editing, self.saved = [], None, ('', [])
+        self.work_generation += 1
         self.title.clear()
         self.draft.clear()
         self.direction.clear()
@@ -312,6 +397,7 @@ class WritingDesk(QWidget):
         if self.turn_id or not self.confirmed_discard():
             return False
         self.parts, self.editing = deepcopy(item['work']), None
+        self.work_generation += 1
         self.title.setText(item['title'])
         self.draft.clear()
         self.direction.setPlainText(item['note'])

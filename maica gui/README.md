@@ -1,4 +1,25 @@
-# MAICA GUI v0.18.1
+# MAICA GUI v0.18.2 Candidate
+
+## Revise this fragment together
+
+In **Read together > Write**, select an approved fragment and choose **Revise
+selected fragment**. Give a direction, then **Invite Monika**. Her complete
+replacement waits on the right; the original stays on the left. Edit or discard
+the proposal, or explicitly **Replace selected fragment**. Only that captured
+fragment changes. The adopted replacement is credited to Monika; `edited` means
+you changed this particular proposal, not that the old author is retained. This
+format does not preserve a separate revision history or joint authorship.
+
+A changed page/target/selection blocks replacement without losing the proposal.
+Unapplied drafts and IME composition must be resolved first. Unadopted rewrites
+participate in exit warnings and block another invitation until adopted/discarded.
+Contribution still appends, and discussion cannot be adopted. Existing local
+save, portable import, Pressed Page and explicit continuation paths are reused.
+
+This is a tested code checkpoint candidate, not a new GitHub Release. No new tag
+or Release is authorized in this increment; v0.18.1 remains the published preview.
+Native interactive desktop/provider/audio acceptance is separate from fake and
+offscreen checks. Personal state and paused Live2D authoring are untouched.
 
 The shared-page maintenance preview preserves NBSP, CRLF and Unicode line/
 paragraph separators through adoption, saving, reopening, portable import and UTF-8 export.
