@@ -37,12 +37,35 @@ stays paused and independently preserved. Do not edit or activate it.
 On 2026-10-06 the user explicitly requested a review of forum.monika.love.
 [FORUM_INSPIRATION.md](FORUM_INSPIRATION.md) records the actual sources, separates
 observed submod behavior from our proposals, and sketches **v0.18: At the same
-small table**. After finishing v0.17.3, prioritize alternating-line co-creation,
-a deliberate shared drink and a small folded-word keepsake. AI should provide
-responsive variation and continuity, not just replace fixed dialogue or accumulate
-new permanent panels. A miniature fictional-place experiment is later and
-conditional, not a commitment to build an open world. Do not import community
-assets/code or reactivate paused original Live2D authoring.
+small table**. The second research pass on 2026-10-10 supersedes the original
+three-activity delivery order: start with voluntary co-creation, without a rigid
+one-line rule; preserve real shared details through explicit saves, not invented
+biography. Sharing a song and one scene object are later candidates, not simultaneous
+commitments. Defer the folding activity and miniature fictional world until their
+repeat-use value is clearer. AI should provide responsive variation and continuity,
+not just replace fixed dialogue or accumulate new permanent panels. Do not import
+community assets/code or reactivate paused original Live2D authoring.
+
+### v0.18 research-to-implementation gate
+
+The user most recently asked to think before making features. The current bounded
+design is [v0.18.0_PLAN.md](v0.18.0_PLAN.md), not a shipped feature. The existing
+version stays v0.17.3 until an implementation passes its delivery gates. Start by
+proving fictional co-creation cannot trigger factual memory or affection changes:
+the current rule MTrigger scans the entire user input, including quoted passages,
+and the summary worker reads ordinary messages without creative provenance.
+Merely adding a friendly writing prompt does not solve that boundary.
+
+Then reuse the reading desk and the one Engine for a short, editable shared work.
+Opening, editing and accepting a proposal are local actions; only an explicit
+request generates the next contribution. Approved text and author attribution
+remain distinct from a temporary model proposal. Reuse Pressed Page and the
+existing return-thread shelf for deliberate export/continuation. Do not introduce
+another scrapbook, automatic private-joke harvesting or a second Engine.
+
+Review after the first usable increment before adding song playback or scene
+objects. This plan review changes no runtime, model, configuration or user data;
+it is not grounds for a new feature Release.
 
 ## Feature-first working agreement
 
