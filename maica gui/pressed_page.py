@@ -146,7 +146,8 @@ class PressedPageDialog(QDialog):
         self.preview_scroller = QScrollArea()
         self.preview_scroller.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         self.preview_scroller.setWidget(self.preview)
-        self.preview_scroller.viewport().installEventFilter(self)
+        self._preview_viewport = self.preview_scroller.viewport()
+        self._preview_viewport.installEventFilter(self)
         body.addWidget(self.preview_scroller, 1)
         layout.addLayout(body, 1)
         self.status = QLabel('')
@@ -198,9 +199,15 @@ class PressedPageDialog(QDialog):
             self.image_button.setEnabled(False)
 
     def eventFilter(self, watched, event):
-        if watched is self.preview_scroller.viewport() and event.type() == QEvent.Type.Resize:
+        # Child-destruction events must not dereference the deleted scroll area.
+        if event.type() == QEvent.Type.Resize and watched is self._preview_viewport:
             self._resize_preview()
         return super().eventFilter(watched, event)
+
+    def closeEvent(self, event):
+        self.refresh_timer.stop()
+        self._preview_viewport.removeEventFilter(self)
+        super().closeEvent(event)
 
     def _resize_preview(self):
         image = self._preview_image

@@ -60,6 +60,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(dialog.audio_input_status.text(), 'Test device unavailable')
         dialog.close()
         owner.deleteLater()
+        APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     def test_microphone_discovery_does_not_start_capture(self):
         capture = Mock()
@@ -83,6 +84,24 @@ class SetupTests(unittest.TestCase):
 
 
 class KeepsakeTests(unittest.TestCase):
+    def tearDown(self):
+        APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    def test_owner_deletion_and_closed_preview_stop_pending_refresh(self):
+        import shiboken6
+        owner = QWidget()
+        dialog = PressedPageDialog('A synthetic selected line.', owner)
+        dialog.show()
+        APP.processEvents()
+        dialog.note.setPlainText('An unsaved local note.')
+        self.assertTrue(dialog.refresh_timer.isActive())
+        dialog.close()
+        self.assertFalse(dialog.refresh_timer.isActive())
+        owner.deleteLater()
+        APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertFalse(shiboken6.isValid(owner))
+        self.assertFalse(shiboken6.isValid(dialog))
+
     def test_preview_fits_viewport_and_reuses_page_on_resize(self):
         APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         text = ('A synthetic paragraph.\n安静的一页。\n' * 25).strip()

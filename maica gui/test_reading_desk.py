@@ -24,6 +24,17 @@ APP = QApplication.instance() or QApplication([])
 
 
 class ReadingTests(unittest.TestCase):
+    def desk(self):
+        dialog = ReadingDeskDialog()
+        self.addCleanup(self.dispose_desk, dialog)
+        return dialog
+
+    def dispose_desk(self, dialog):
+        # close() intentionally only hides the reusable desk. Tests own deletion.
+        dialog.close()
+        dialog.deleteLater()
+        APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
     def test_utf8_file_with_spaced_path_and_bom(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / '一页 with spaces.txt'
@@ -47,7 +58,7 @@ class ReadingTests(unittest.TestCase):
             self.assertIn('My own question?', prompt)
 
     def test_long_document_requires_selection_and_preserves_exact_lines(self):
-        dialog = ReadingDeskDialog()
+        dialog = self.desk()
         text = 'Selected line.\n第二行。\n' + 'Unsent material. ' * 600
         dialog.source.setPlainText(text)
         requests = []
@@ -67,7 +78,7 @@ class ReadingTests(unittest.TestCase):
         dialog.close()
 
     def test_question_composition_is_not_sent(self):
-        dialog = ReadingDeskDialog()
+        dialog = self.desk()
         dialog.source.setPlainText('A short passage.')
         requests = []
         dialog.discuss_requested.connect(lambda *args: requests.append(args))
@@ -78,7 +89,7 @@ class ReadingTests(unittest.TestCase):
         dialog.close()
 
     def test_only_owned_final_result_updates_interpretation(self):
-        dialog = ReadingDeskDialog()
+        dialog = self.desk()
         dialog.source.setPlainText('Exact source.')
         dialog.begin_discussion('owned')
         dialog.accept_result({'turn_id': 'old', 'ok': True, 'text': 'Stale'})
@@ -95,7 +106,7 @@ class ReadingTests(unittest.TestCase):
         dialog.close()
 
     def test_open_cancel_or_error_keeps_existing_source(self):
-        dialog = ReadingDeskDialog()
+        dialog = self.desk()
         dialog.source.setPlainText('Keep this source.')
         with patch('reading_desk.QFileDialog.getOpenFileName', return_value=('', '')):
             dialog.open_file()

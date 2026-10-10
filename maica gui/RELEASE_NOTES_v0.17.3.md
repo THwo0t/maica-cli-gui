@@ -19,6 +19,10 @@ harvesting, another summary system or a new database.
   adds new IDs, repeated import deduplicates, profile overwrite permits matching
   imported edits, and replacement restores the incoming collection. Preview
   reports thread-level changes. Capacity overflow aborts without partial import.
+- Preview close stops its pending render timer and its resize filter no longer
+  dereferences a scroll area during destruction. Standalone Qt test windows now
+  have explicit cleanup; the Qt 6.12 shutdown failure reproduced in a disposable
+  environment, without changing the user's installed Qt or weakening CI.
 
 ## Acceptance scenario
 

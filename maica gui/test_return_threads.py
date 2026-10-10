@@ -199,7 +199,7 @@ class ThreadDialogTests(unittest.TestCase):
         self.store = Store(Path(self.temporary.name) / 'synthetic.db')
         self.addCleanup(self.store.close)
         self.dialog = ReturnThreadsDialog()
-        self.addCleanup(self.dialog.close)
+        self.addCleanup(self.dispose_dialog)
         self.calls = []
         def storage(action, request):
             self.calls.append(action)
@@ -208,6 +208,11 @@ class ThreadDialogTests(unittest.TestCase):
             self.dialog.accept_storage(dict(data, request_id=request['request_id'], action=action, ok=True))
         self.dialog.storage_requested.connect(storage)
         self.dialog.request_storage('load')
+
+    def dispose_dialog(self):
+        self.dialog.close()
+        self.dialog.deleteLater()
+        APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     def save(self):
         self.dialog.source.setPlainText('A synthetic original / 原文')

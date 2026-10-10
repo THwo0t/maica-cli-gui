@@ -130,6 +130,13 @@ artifact verification remain publication gates. Review next: v0.18's alternating
 line co-creation first, followed by a shared cup and folded-word keepsake; do not
 turn this milestone into another repair-only sequence or resume paused models.
 
+Publication review: CI installed newly released Qt 6.12 while local Qt remained
+6.11.1. A disposable 6.12 environment reproduced a post-test Qt shutdown crash
+in standalone reading fixtures. Explicit fixture deletion fixes the reproduction;
+the preview also stops its pending timer and avoids child dereferences during
+destruction. Retain both Python CI versions and the Windows packaging gate;
+this bounded publication repair does not replace the next co-creation feature.
+
 ## v0.16 archive
 
 The following historical scope and evidence are retained for rollback context.
