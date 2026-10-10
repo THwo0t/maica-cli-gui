@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'maica cli'), str(ROOT / 'maica gui')]
-from PySide6.QtCore import QEvent, QMimeData
+from PySide6.QtCore import QEvent, QMimeData, QSignalBlocker, Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication
@@ -107,6 +107,35 @@ class CanonicalWritingTests(unittest.TestCase):
         self.assertEqual(editor.canonicalText(), 'One\r\nTwo\nThree!')
         editor.undo()
         self.assertEqual(editor.canonicalText(), 'One\r\nTwo\nThree')
+
+    def test_text_notifications_never_expose_transient_source_endings(self):
+        for raw in (*FIXTURES, '😀\u00a0one\r\ntwo\u2028three\u2029four'):
+            with self.subTest(raw=repr(raw)):
+                editor = self.editor('Before')
+                observations = []
+                editor.textChanged.connect(lambda editor=editor: observations.append(editor.canonicalText()))
+                editor.setPlainText(raw)
+                self.assertEqual(observations, [raw])
+                observations.clear()
+                editor.selectAll()
+                APP.clipboard().setText(raw)
+                QTest.keyClick(editor, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+                self.assertEqual(observations, [raw])
+                editor.moveCursor(QTextCursor.MoveOperation.End)
+                observations.clear()
+                QTest.keyClicks(editor, '!')
+                self.assertEqual(observations, [raw + '!'])
+                observations.clear()
+                QTest.keyClick(editor, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+                self.assertEqual(observations, [raw])
+                observations.clear()
+                QTest.keyClick(editor, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+                self.assertEqual(observations, [raw + '!'])
+                observations.clear()
+                with QSignalBlocker(editor):
+                    editor.setPlainText(raw)
+                self.assertEqual(observations, [])
+                self.assertEqual(editor.canonicalText(), raw)
 
     def test_coalesced_edits_keep_repeated_paragraph_provenance_and_insert_once(self):
         editor = self.editor('x\r\nx\n')

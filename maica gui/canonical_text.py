@@ -1,6 +1,7 @@
 """Keep literary source characters separate from Qt's normalized document text."""
 import re
 
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QPlainTextEdit
 
@@ -50,16 +51,18 @@ class CanonicalTextEdit(QPlainTextEdit):
             offset += len(_raw([token]).encode('utf-16-le', 'surrogatepass')) // 2
 
     def setPlainText(self, text):
-        self._marks = []
-        self._rendering = True
-        try:
-            super().setPlainText(text)
-        finally:
-            self._rendering = False
-        self._track_endings(text)
-        self._step = self.document().availableUndoSteps()
-        self._history = {self._step: text}
-        self._new_command = False
+        with QSignalBlocker(self):
+            self._marks = []
+            self._rendering = True
+            try:
+                super().setPlainText(text)
+            finally:
+                self._rendering = False
+            self._track_endings(text)
+            self._step = self.document().availableUndoSteps()
+            self._history = {self._step: text}
+            self._new_command = False
+        self.textChanged.emit()
 
     def clear(self):
         self.setPlainText('')
@@ -88,16 +91,19 @@ class CanonicalTextEdit(QPlainTextEdit):
     def insertPlainText(self, text):
         cursor = self.textCursor()
         start = cursor.selectionStart()
-        self._history = {step: value for step, value in self._history.items() if step <= self._step}
-        self._rendering = True
-        try:
-            super().insertPlainText(text)
-        finally:
-            self._rendering = False
-        self._track_endings(text, start)
-        self._step = self.document().availableUndoSteps()
-        self._history[self._step] = self.canonicalText()
-        self._new_command = False
+        # Consumers must see the source endings, not Qt's transient LF view.
+        with QSignalBlocker(self):
+            self._history = {step: value for step, value in self._history.items() if step <= self._step}
+            self._rendering = True
+            try:
+                super().insertPlainText(text)
+            finally:
+                self._rendering = False
+            self._track_endings(text, start)
+            self._step = self.document().availableUndoSteps()
+            self._history[self._step] = self.canonicalText()
+            self._new_command = False
+        self.textChanged.emit()
 
     def insertFromMimeData(self, source):
         self.insertPlainText(source.text())

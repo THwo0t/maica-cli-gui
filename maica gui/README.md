@@ -16,6 +16,14 @@ participate in exit warnings and block another invitation until adopted/discarde
 Contribution still appends, and discussion cannot be adopted. Existing local
 save, portable import, Pressed Page and explicit continuation paths are reused.
 
+The candidate's interaction follow-up rejects blocked selection before Qt applies
+it and checks the actual unique highlighted fragment as well as current row and
+editing identity before replacing/removing. Canonical paste notifications occur
+after original line endings are restored, so identical CRLF paste and length
+validation update immediately without switching modes. The initial 0bef39f code
+checkpoint remains a rollback point, not evidence that these later blockers were
+already resolved.
+
 This is a tested code checkpoint candidate, not a new GitHub Release. No new tag
 or Release is authorized in this increment; v0.18.1 remains the published preview.
 Native interactive desktop/provider/audio acceptance is separate from fake and

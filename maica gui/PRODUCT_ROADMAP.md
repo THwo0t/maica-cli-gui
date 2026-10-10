@@ -140,15 +140,40 @@ through the actual GUI worker and Engine, successful storage receipts, new-windo
 reopen, portable dedup/import, continuation and byte-exact TXT export. Finish
 full clean/exact regression, source audits and exact-SHA CI before closing the
 checkpoint. No tag/Release or real provider/device acceptance is claimed.
-Independent review reproduced a visual-target mismatch after a blocked list click
-and draft undo. Refused selections now restore the actual editing row; mouse and
-keyboard selection share the same handler. Real Qt click/undo, arrow-key and IME
-cases cover that behavior within the existing revision tests.
+Initial review reproduced a visual-target mismatch after a blocked list click
+and draft undo. Checkpoint 0bef39f tested currentRow restoration, but independent
+Qt 6.11/6.12 review showed selectedItems could still highlight a different item.
+Its green CI and historical receipt do not close that blocker. Identical CRLF
+paste also notified validation before canonical markers were restored.
 Normal 980x640/1280x800 and 2x offscreen layouts retain readable controls and
 proposal space. The final clean-copy suite passes 28 groups / 390 cases plus
 smoke checks. UTF-8/syntax and credential/resource audits cover 354 maintained
 files, 134 Python/spec sources and 205 hash-pinned runtime resources. Exact-commit
 regression, audited source ZIP and exact-SHA CI remain separate checkpoint gates.
+
+The reopened, bounded follow-up refuses blocked mouse/key selection before Qt
+applies it, with no deferred callback. Unique highlighted role, currentRow and
+editing identity must agree for replacement/deletion in both UI and direct
+operation entry points. Legitimate target changes still work. Canonical set/paste
+notifications now follow source-marker/history restoration; identical paste,
+actual changed drafts, Undo/Redo and 2400/2401 limits are checked immediately.
+Targeted fake/offscreen cases include actual selectedItems, mouse/arrows, Ctrl+Z/Y,
+IME and actual replaced/deleted neighbors, plus the successful Save/new-window/
+ZIP/import/Continue/TXT path. Keep 0bef39f and its ZIP as rollback evidence, not a
+claim these two defects were previously fixed. Rerun final clean/exact regression,
+source/resource audits and exact-SHA CI before closing this follow-up. This remains
+v0.18.2 candidate; no tag/Release, new feature or paused Live2D work.
+Programmatic selection synchronization uses an explicit ClearAndSelect command,
+not event=None guessing. Unapplied draft -> confirmed New fragment clears both
+current and selected indexes while retaining the work/proposal through hiding
+and reopening. Nine revision and nine canonical cases pass locally on Qt 6.11.1;
+the currentRow-only historical assertions are not the new acceptance criteria.
+The final clean-copy regression passes 28 groups / 393 cases plus smoke checks.
+Source/UTF-8/syntax and credential/resource audits remain 354 maintained files,
+134 Python/spec sources and 205 pinned runtime resources with no findings.
+Exact-commit regression, audited new source ZIP and exact-SHA CI are separate
+remaining gates; do not amend or republish the prior checkpoint as if it passed
+these new interaction assertions.
 
 ## Feature-first working agreement
 

@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'maica cli'), str(ROOT / 'maica gui')]
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QItemSelectionModel, QSignalBlocker, Qt
 from PySide6.QtGui import QInputMethodEvent
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
@@ -183,6 +183,198 @@ class RevisionTests(unittest.TestCase):
                 self.assertEqual(desk.proposal.canonicalText(), 'A quiet replacement.')
                 self.assertIn('changed', desk.status.text())
                 self.assertTrue(desk.dirty())
+
+    def test_actual_highlight_current_and_target_agree_after_blocked_mouse_keys(self):
+        def selected(desk, index):
+            self.assertEqual(desk.fragments.currentRow(), index)
+            self.assertEqual([desk.fragments.row(item) for item in desk.fragments.selectedItems()],
+                             [] if index == -1 else [index])
+            self.assertEqual(desk.editing, None if index == -1 else index)
+
+        def attempt(desk, gesture):
+            if gesture == 'mouse':
+                QTest.mouseClick(desk.fragments.viewport(), Qt.MouseButton.LeftButton,
+                                 pos=desk.fragments.visualItemRect(desk.fragments.item(0)).center())
+            else:
+                QTest.keyClick(desk.fragments, Qt.Key.Key_Up)
+
+        for gesture in ('mouse', 'keyboard'):
+            for block in ('draft', 'ime'):
+                for operation in ('replace', 'remove'):
+                    with self.subTest(gesture=gesture, block=block, operation=operation):
+                        desk = self.desk(1)
+                        self.propose(desk, MIXED)
+                        desk.show()
+                        APP.processEvents()
+                        selected(desk, 1)
+                        if block == 'draft':
+                            QTest.keyClicks(desk.draft, 'unapplied')
+                            self.assertFalse(desk.adopt_button.isEnabled())
+                        else:
+                            QApplication.sendEvent(desk.draft, QInputMethodEvent('组合输入', []))
+                            self.assertTrue(desk.composing())
+                        attempt(desk, gesture)
+                        selected(desk, 1)
+                        self.assertTrue(desk.remove_button.isEnabled())
+                        desk.adopt()
+                        self.assertEqual(desk.parts, ORIGINAL)
+                        if block == 'draft':
+                            QTest.keyClick(desk.draft, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+                            selected(desk, 1)
+                            self.assertFalse(desk.pending_draft())
+                            self.assertTrue(desk.adopt_button.isEnabled())
+                            QTest.keyClick(desk.draft, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+                            self.assertTrue(desk.pending_draft())
+                            self.assertFalse(desk.adopt_button.isEnabled())
+                            attempt(desk, gesture)
+                            selected(desk, 1)
+                            QTest.keyClick(desk.draft, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+                        else:
+                            desk.remove_fragment()
+                            self.assertEqual(desk.parts, ORIGINAL)
+                            QApplication.sendEvent(desk.draft, QInputMethodEvent('', []))
+                        selected(desk, 1)
+                        self.assertFalse(desk.pending_draft())
+                        self.assertFalse(desk.composing())
+                        self.assertTrue(desk.adopt_button.isEnabled())
+                        expected = deepcopy(ORIGINAL)
+                        if operation == 'replace':
+                            desk.adopt_button.click()
+                            expected[1] = dict(author='monika', text=MIXED, edited=False)
+                            selected(desk, 1)
+                        else:
+                            desk.remove_button.click()
+                            del expected[1]
+                            selected(desk, -1)
+                        self.assertEqual(desk.parts, expected)
+            # Valid selection must still change the target and invalidate the
+            # previous rewrite, rather than restoring every click/arrow.
+            desk = self.desk(1)
+            self.propose(desk)
+            desk.show()
+            APP.processEvents()
+            attempt(desk, gesture)
+            selected(desk, 0)
+            self.assertFalse(desk.adopt_button.isEnabled())
+            self.assertTrue(desk.remove_button.isEnabled())
+            desk.remove_button.click()
+            self.assertEqual(desk.parts, ORIGINAL[1:])
+            selected(desk, -1)
+            desk = self.desk(1)
+            self.propose(desk)
+            desk.show()
+            APP.processEvents()
+            QTest.keyClicks(desk.draft, 'unapplied')
+            attempt(desk, gesture)
+            selected(desk, 1)
+            desk.remove_button.click()
+            self.assertEqual(desk.parts, [ORIGINAL[0], ORIGINAL[2]])
+            selected(desk, -1)
+
+        for mismatch in ('current', 'selected', 'no_selection', 'role'):
+            with self.subTest(inconsistent_selection=mismatch):
+                desk = self.desk(1)
+                self.propose(desk)
+                with QSignalBlocker(desk.fragments):
+                    if mismatch == 'current':
+                        desk.fragments.setCurrentRow(0, QItemSelectionModel.SelectionFlag.NoUpdate)
+                    elif mismatch == 'selected':
+                        desk.fragments.selectionModel().select(
+                            desk.fragments.model().index(0, 0), QItemSelectionModel.SelectionFlag.ClearAndSelect)
+                    elif mismatch == 'no_selection':
+                        desk.fragments.clearSelection()
+                    else:
+                        desk.fragments.item(1).setData(Qt.ItemDataRole.UserRole, 0)
+                desk.update_controls()
+                self.assertFalse(desk.adopt_button.isEnabled())
+                self.assertFalse(desk.remove_button.isEnabled())
+                with self.assertRaisesRegex(ValueError, 'Select'):
+                    desk.prompt('en')
+                desk.adopt()
+                desk.remove_fragment()
+                self.assertEqual(desk.parts, ORIGINAL)
+                self.assertEqual(desk.proposal.canonicalText(), 'A quiet replacement.')
+
+        from reading_desk import ReadingDeskDialog
+        dialog = ReadingDeskDialog()
+        self.addCleanup(lambda: (dialog.deleteLater(), APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)))
+        desk = dialog.writing
+        desk.parts = deepcopy(ORIGINAL)
+        desk.refresh()
+        desk.select_fragment(desk.fragments.item(1))
+        desk.mode.setCurrentIndex(desk.mode.findData('revise'))
+        desk.direction.setPlainText('Keep the image.')
+        self.propose(desk, MIXED)
+        requests = QSignalSpy(desk.discuss_requested)
+        QTest.keyClicks(desk.draft, 'unapplied')
+        with patch('writing_desk.QMessageBox.question', return_value=QMessageBox.StandardButton.Yes):
+            desk.new_button.click()
+        selected(desk, -1)
+        self.assertEqual(desk.fragments.selectedIndexes(), [])
+        self.assertEqual(desk.draft.canonicalText(), '')
+        self.assertEqual(desk.parts, ORIGINAL)
+        self.assertEqual(desk.proposal.canonicalText(), MIXED)
+        self.assertFalse(desk.adopt_button.isEnabled())
+        self.assertFalse(desk.remove_button.isEnabled())
+        dialog.close()
+        dialog.show()
+        APP.processEvents()
+        self.assertEqual(desk.parts, ORIGINAL)
+        self.assertEqual(desk.proposal.canonicalText(), MIXED)
+        self.assertTrue(desk.dirty())
+        self.assertEqual(requests.count(), 0)
+
+    def test_identical_paste_and_length_validation_read_final_canonical_source(self):
+        def paste(editor, text):
+            editor.selectAll()
+            APP.clipboard().setText(text)
+            QTest.keyClick(editor, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+
+        desk = self.desk(1)
+        self.propose(desk, MIXED)
+        paste(desk.draft, ORIGINAL[1]['text'])
+        self.assertFalse(desk.pending_draft())
+        self.assertTrue(desk.revision_matches())
+        self.assertTrue(desk.adopt_button.isEnabled())
+        paste(desk.draft, ORIGINAL[1]['text'] + '!')
+        self.assertTrue(desk.pending_draft())
+        self.assertFalse(desk.adopt_button.isEnabled())
+        QTest.keyClick(desk.draft, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(desk.adopt_button.isEnabled())
+        QTest.keyClick(desk.draft, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+        self.assertFalse(desk.adopt_button.isEnabled())
+        QTest.keyClick(desk.draft, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        desk.adopt_button.click()
+        expected = deepcopy(ORIGINAL)
+        expected[1] = dict(author='monika', text=MIXED, edited=False)
+        self.assertEqual(desk.parts, expected)
+
+        prefix = len(format_work([dict(author='monika', text='', edited=False)]))
+        for length in (2400, 2401):
+            with self.subTest(total_length=length):
+                desk = self.desk(0)
+                desk.parts = [dict(author='you', text=MIXED, edited=False)]
+                desk.editing = None
+                desk.draft.clear()
+                desk.refresh()
+                desk.select_fragment(desk.fragments.item(0))
+                raw = 'x' * (length - prefix - 2) + '\r\n'
+                self.propose(desk, raw)
+                observations = []
+                desk.proposal.textChanged.connect(
+                    lambda desk=desk: observations.append((desk.proposal.canonicalText(), desk.adopt_button.isEnabled())))
+                paste(desk.proposal, raw)
+                self.assertEqual(observations, [(raw, length == 2400)])
+                self.assertEqual(desk.proposal.canonicalText(), raw)
+                self.assertEqual(desk.adopt_button.isEnabled(), length == 2400)
+                before = deepcopy(desk.parts)
+                desk.adopt()
+                if length == 2400:
+                    self.assertEqual(desk.parts, [dict(author='monika', text=raw, edited=False)])
+                    self.assertEqual(len(format_work(desk.parts)), 2400)
+                else:
+                    self.assertEqual(desk.parts, before)
+                    self.assertIn('exceeds', desk.status.text())
 
     def test_cancel_failed_late_duplicate_and_busy_changes_never_replace(self):
         desk = self.desk()

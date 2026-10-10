@@ -1,9 +1,9 @@
 {
   "format": 2,
   "files": {
-    "maica gui/canonical_text.py": "d2ba3c79c56229015bb000c9053c1826c6eff06df23cb4ffd60fe8899928c129",
+    "maica gui/canonical_text.py": "123b5eedd270a603bb90140016ed152d0d73b1bcbf6c4a1574ed0c0a3da4d4b5",
     "maica cli/creative_writing.py": "87b155f8be50b140405f3b0b5e97fa0f41421e6863beba486a319a258c97a786",
-    "maica gui/writing_desk.py": "ce209e56098b8c7e38b26d041faa3e2ea0acef421adbaacce60fb40cd980ab27",
+    "maica gui/writing_desk.py": "863db583045ba3e536ac96ee782d7d5d16a7fdc6d073d0876fdc1d90fcf5381f",
     "maica cli/app_paths.py": "6c814e975f582baddcdd40da950c4f76e0be6a511c06797e74c284d24a7d5883",
     "maica cli/client.py": "61af226a8b77de524a9d44e6d33b0d894e78513aef719ae1d8656cfbce33413d",
     "maica cli/config_defaults.py": "8ab293111061b7a6bae5b08f60810c781fc458f7ceb177ca215babf626a15001",
