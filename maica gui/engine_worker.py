@@ -285,6 +285,10 @@ class GuiEngineWorker(QObject):
     def creative(self, text: str, turn_id: str = '') -> None:
         self._start_request('creative', text, turn_id)
 
+    @Slot(str, str)
+    def table(self, text: str, turn_id: str = '') -> None:
+        self._start_request('table', text, turn_id)
+
     @Slot(str, str, object)
     def chat_with_images(self, text: str, turn_id: str, images: object) -> None:
         self._start_request('chat', text, turn_id, images=images)
@@ -433,7 +437,7 @@ class GuiEngineWorker(QObject):
         try:
             if self.engine is None:
                 self._ensure_engine()
-            if mode != 'creative':
+            if mode not in {'creative', 'table'}:
                 self._sync_embedding_service()
             stream_started = False
 
@@ -459,8 +463,10 @@ class GuiEngineWorker(QObject):
                 )
             else:
                 attachment_options = {'images': images} if images else {}
-                if mode == 'creative':
+                if mode in {'creative', 'table'}:
                     attachment_options['purpose'] = 'creative'
+                if mode == 'table':
+                    attachment_options['creative_context'] = 'table'
                 result = self.engine.chat(
                     text,
                     event_callback=on_runtime_event,

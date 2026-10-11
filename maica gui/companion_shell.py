@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import Qt, QTimer, QVariantAnimation, QEasingCurve
+from PySide6.QtCore import Qt, QRectF, QTimer, QVariantAnimation, QEasingCurve
 from PySide6.QtWidgets import (
     QWidget, QFrame, QLabel, QPushButton, QTextEdit, QPlainTextEdit,
     QVBoxLayout, QHBoxLayout, QMenu, QDialog, QGraphicsOpacityEffect, QListWidget, QProgressBar,
@@ -219,13 +219,19 @@ class CompanionShell(QWidget):
             ('Details', self.show_details), ('Diagnostics', owner.export_diagnostics),
             ('Evaluation', owner.open_eval), ('Desktop pet', owner.toggle_pet),
             ('Debug', owner.toggle_debug_panel),
-            ('Read together', owner.open_reading_desk),
-            ('Listen together', owner.open_listening_desk),
-            ('Quiet company', owner.open_quiet_company),
             ('Threads to return to', owner.open_return_threads),
             ('Pressed Page', owner.open_pressed_page),
         ):
             menu.addAction(label, handler)
+        together = self.together_menu = QMenu('Together', menu)
+        menu.addMenu(together)
+        for label, handler in (
+            ('Read together', owner.open_reading_desk),
+            ('Listen together', owner.open_listening_desk),
+            ('A second cup', owner.open_table_desk),
+            ('Quiet company', owner.open_quiet_company),
+        ):
+            together.addAction(label, handler)
         menu.addSeparator()
         menu.addAction('Toggle Stage / Split', self.toggle_layout)
         menu.addAction('Clear displayed chat', self.chat_log.clear)
@@ -376,6 +382,8 @@ class CompanionShell(QWidget):
         offset = round(6 * (1 - self._reveal_progress)) if self.motion == 'subtle' else 0
         self.latest.setGeometry((self.stage.width() - width) // 2,
                                 self.stage.height() - height - 16 + offset, width, height)
+        self.stage.table_obstacle = QRectF(self.latest.geometry()) if self.mode == 'stage' else QRectF()
+        self.stage.decor.update()
         self.latest.raise_()
 
     def _reveal(self, value):

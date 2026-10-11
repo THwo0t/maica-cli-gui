@@ -232,6 +232,7 @@ class OwnershipTests(unittest.TestCase):
             _voice_result_ready=False, _voice_audio_done=False, _voice_pending_text='',
             _voice_draft='', _held_dictation='', _shutdown_started=False, voice_resume_timer=QTimer(),
             listening_dialog=None,
+            table_dialog=None,
             _voice_output_turn='', _voice_output_phase='',
             root_widget=Mock(), presentation=Mock(), avatar_controller=Mock(), hold_to_talk=SimpleNamespace(
                 held=False, button_mode=False, retire=Mock()),

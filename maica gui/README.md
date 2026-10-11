@@ -1,8 +1,30 @@
-# MAICA GUI v0.19.0 Preview
+# MAICA GUI v0.20.0 Local Preview
+
+## A second cup
+
+Open **Menu > Together > A second cup**, choose or name a drink, **Place our
+cups**, then deliberately **I'm back**. A small original pair of cups appears
+beside the character, away from the latest reply. You can stay silent or add a
+thought and **Invite Monika**. **Put them away** ends the moment locally;
+closing only hides the sheet. Opening, choices and coming back do not send a
+message, record audio, infer physical actions or change memory/affection.
+
+An invitation uses the one existing Engine and optional voice playback. Only
+the last two owned exchanges from this moment are eligible as context; replies
+in another language or oversized exchanges are omitted whole. Main chat drafts,
+images and listening intent remain intact. The scene uses creative provenance,
+not factual biography, ordinary summaries or affection rewards. No new schema,
+model, dependency, permanent toolbar or activity history is added. Restarting
+starts with no cups. Reduced/off motion and hiding stop the bounded cup effect.
+
+**Read together**, **Listen together** and **Quiet company** now live under the
+same **Together** submenu. Their behavior is unchanged. See `v0.20.0_PLAN.md`
+and `RELEASE_NOTES_v0.20.0.md` for scope and validation limits. This is a local
+development checkpoint, not a newly published GitHub Release.
 
 ## Give you this song
 
-Open **Menu > Listen together**, choose a local WAV/MP3/FLAC/Ogg/Opus file,
+Open **Menu > Together > Listen together**, choose a local WAV/MP3/FLAC/Ogg/Opus file,
 then press **Play**. Selection does not autoplay. Seek, pause, stop and adjust
 the session-only volume; playback yields to existing TTS or microphone capture.
 It resumes only while you still intend playback. Closing the desk stops music;
@@ -71,7 +93,7 @@ remains 6. See `RELEASE_NOTES_v0.18.1.md` for limits and validation scope.
 
 ## A shared page
 
-Open **Menu > Read together > Write** to make a short poem or vignette together.
+Open **Menu > Together > Read together > Write** to make a short poem or vignette together.
 Add your fragment locally, then deliberately **Invite Monika** to contribute or
 discuss the writing. Her validated final proposal appears separately: edit it,
 **Adopt proposal**, or discard it. There is no compulsory one-line alternation,

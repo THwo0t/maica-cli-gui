@@ -86,6 +86,7 @@ from product_setup import connection_hint
 from pressed_page import PressedPageDialog
 from reading_desk import ReadingDeskDialog, reading_prompt
 from listening_desk import ListeningDeskDialog
+from table_desk import TableDeskDialog
 from quiet_company import QuietCompanyDialog
 from return_threads_dialog import ReturnThreadsDialog
 from language_runtime import conforms_to_language
@@ -221,6 +222,7 @@ class EvalDialog(QDialog):
 class MainWindow(QMainWindow):
     chat_requested = Signal(str, str)
     creative_requested = Signal(str, str)
+    table_requested = Signal(str, str)
     image_chat_requested = Signal(str, str, object)
     spire_requested = Signal(str, str)
     cancel_requested = Signal()
@@ -295,6 +297,7 @@ class MainWindow(QMainWindow):
         self._pressed_pages = []
         self.reading_dialog: ReadingDeskDialog | None = None
         self.listening_dialog: ListeningDeskDialog | None = None
+        self.table_dialog: TableDeskDialog | None = None
         self._reading_speech_turn = ''
         self.quiet_dialog: QuietCompanyDialog | None = None
         self.return_threads_dialog: ReturnThreadsDialog | None = None
@@ -378,6 +381,7 @@ class MainWindow(QMainWindow):
         self.worker.pet_action.connect(self._apply_pet_action)
         self.chat_requested.connect(self.worker.chat)
         self.creative_requested.connect(self.worker.creative)
+        self.table_requested.connect(self.worker.table)
         self.image_chat_requested.connect(self.worker.chat_with_images)
         self.spire_requested.connect(self.worker.spire)
         self.cancel_requested.connect(self.worker.cancel_active)
@@ -483,6 +487,8 @@ class MainWindow(QMainWindow):
         if self.listening_dialog is not None:
             self.listening_dialog.music.shutdown()
             self.listening_dialog.close()
+        if self.table_dialog is not None:
+            self.table_dialog.close()
         self.speech.close()
         if self.reading_dialog is not None:
             self.reading_dialog.set_reading(False)
@@ -761,6 +767,8 @@ class MainWindow(QMainWindow):
 
     def _apply_appearance_settings(self, config: dict[str, Any]) -> None:
         self.presentation.configure(config)
+        if self.table_dialog is not None:
+            self.table_dialog.apply_motion(config.get('gui_motion_level', 'subtle'))
 
     def apply_local_appearance(self, updates: dict) -> None:
         self.runtime_settings.apply(updates)
@@ -829,6 +837,8 @@ class MainWindow(QMainWindow):
             self.spire_requested.emit(text, turn_id)
         elif source == 'creative':
             self.creative_requested.emit(text, turn_id)
+        elif source == 'table':
+            self.table_requested.emit(text, turn_id)
         elif images:
             self.image_chat_requested.emit(text, turn_id, images)
         else:
@@ -1257,6 +1267,54 @@ class MainWindow(QMainWindow):
         if not self._shutdown_started and desk and desk.turn_id and desk.turn_id == self.dialogue.active_turn_id:
             self.cancel_active_turn()
 
+    def open_table_desk(self) -> None:
+        if self._shutdown_started:
+            return
+        if self.table_dialog is None:
+            self.table_dialog = TableDeskDialog(self)
+            self.table_dialog.changed.connect(self._table_changed)
+            self.table_dialog.discuss_requested.connect(self.discuss_table)
+            self.table_dialog.stop_requested.connect(self.stop_table_discussion)
+        self.table_dialog.apply_motion(self.current_config.get('gui_motion_level', 'subtle'))
+        self.table_dialog.show()
+        self.table_dialog.raise_()
+        self.table_dialog.activateWindow()
+
+    def _table_changed(self, snapshot) -> None:
+        self.root_widget.stage.set_table_state(snapshot)
+        self.last_user_activity = dt.datetime.now()
+        self.idle_spire_sent = False
+
+    def discuss_table(self) -> None:
+        desk = self.table_dialog
+        if self._shutdown_started or desk is None:
+            return
+        if not self.input_box.isEnabled() or not (self.backend_ready_result or {}).get('ok'):
+            desk.status.setText('Wait for the current reply or connection. Your thought stays local.')
+            return
+        if self._composer_is_composing():
+            desk.status.setText('Finish composing your main draft first. It will be preserved.')
+            return
+        try:
+            prompt = desk.prompt(self.current_config.get('language', 'en'))
+        except ValueError as exc:
+            desk.status.setText(str(exc))
+            return
+        self.cancel_voice_input()
+        self.stop_tts()
+        self.last_user_activity = dt.datetime.now()
+        self.idle_spire_sent = False
+        self.add_user_message('At the table: ' + desk.chosen_drink + '\n' + desk.thought.toPlainText())
+        self.set_busy(True)
+        turn_id = str(uuid.uuid4())
+        desk.begin_discussion(turn_id)
+        self._request_turn('table', prompt, turn_id=turn_id)
+
+    def stop_table_discussion(self) -> None:
+        desk = self.table_dialog
+        if not self._shutdown_started and desk and desk.turn_id == self.dialogue.active_turn_id and desk.turn_id:
+            self.cancel_active_turn()
+
     def open_return_threads(self) -> None:
         if self._shutdown_started:
             return
@@ -1670,6 +1728,8 @@ class MainWindow(QMainWindow):
             self.quiet_dialog.accept_result(result)
         if self.listening_dialog is not None:
             self.listening_dialog.accept_result(result)
+        if self.table_dialog is not None:
+            self.table_dialog.accept_result(result)
         if self.return_threads_dialog is not None:
             self.return_threads_dialog.accept_result(result)
         self.presentation.finish_result(result)
@@ -1777,6 +1837,7 @@ class MainWindow(QMainWindow):
                 or self.image_composer.images or self.image_composer.loading
                 or (self.reading_dialog is not None and self.reading_dialog.isVisible())
                 or (self.listening_dialog is not None and self.listening_dialog.isVisible())
+                or (self.table_dialog is not None and self.table_dialog.isVisible())
                 or (self.return_threads_dialog is not None and self.return_threads_dialog.isVisible())
                 or (self.quiet_dialog is not None and self.quiet_dialog.active)
                 or self.voice_conversation or self.voice_input.busy):

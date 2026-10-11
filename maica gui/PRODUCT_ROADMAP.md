@@ -1,4 +1,4 @@
-# MAICA v0.19 - Give you this song
+# MAICA v0.20 - A second cup
 
 Revised by direct user feedback on 2026-10-06. Baseline: v0.16.12.
 
@@ -10,7 +10,36 @@ stays paused and independently preserved. Do not edit or activate it.
 
 ## Active feature milestones
 
-### Next bounded major increment: v0.19.0
+### Next bounded major increment: v0.20.0
+
+[v0.20.0_PLAN.md](v0.20.0_PLAN.md) continues the researched one-scene-object
+direction after shared writing and local listening. A small original pair of cups
+responds to explicit local choices; only a deliberate invitation uses the one
+Engine. Keep symbolic scene interaction out of facts, ordinary summaries and
+affection. Group activity entries rather than grow a permanent toolbar. Preserve
+the accepted receipt repair and listening/audio focus. Baseline ec3a5d7 is backed
+up with a verified public-history restore and source audit before editing.
+This increment is local development/commit only: no new remote publication,
+private-state migration, provider/microphone operation or paused Live2D work.
+
+Implementation review: the table is now a real, optional activity with original
+Qt-drawn ceramics/tray, explicit local transitions and a dedicated bilingual
+dialogue context. Eleven new cases exercise quiet choices, IME, owned finals,
+cancellation/late results, language switching, four actual worker/Engine fake
+exchanges, unchanged main drafts/images and music intent, zero factual memory/
+affection changes, bounded motion and compact menus. Clean-copy regression passes
+31 groups / 428 cases (two platform skips), plus smoke and 24 Web tests. The
+maintained audit passes 365 files / 140 Python/spec sources / 208 runtime pins.
+Normal/2x offscreen Stage and sheet layouts were inspected at three sizes; this
+does not establish real provider, speaker or native IME acceptance. Exact-commit
+validation and local checkpoint artifacts follow separately.
+
+Next useful increment: [v0.20.1_PLAN.md](v0.20.1_PLAN.md) connects a deliberate
+spoken thought to this activity through the existing input controller. Do not
+add another object or permanent panel. Voice should reduce friction in using the
+new interaction, not create a second recognizer or automatic invitation.
+
+### Completed baseline: v0.19.0
 
 [v0.19.0_PLAN.md](v0.19.0_PLAN.md) moves from shared writing to deliberately
 selected local music and a personal association. Reuse Qt audio and one Engine;

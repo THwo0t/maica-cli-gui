@@ -1,5 +1,11 @@
 # MAICA CLI
 
+The v0.20 GUI adds **Menu > Together > A second cup**. `table_scene.py`
+builds its bilingual symbolic-scene context. Explicit invitations reuse
+`MaicaEngine.chat(purpose='creative', creative_context='table')`, without file
+tools, factual MTrigger, affection or ordinary summaries. Ordinary chat and
+literary writing keep their existing paths. No database migration is added.
+
 一个作为 GUI 后端和调试器使用的 MAS/MAICA 风格对话核心。
 
 当前主线是独立 GUI 桌面伴侣；CLI 保留为 debugger，用来检查配置、记忆、向量检索、MFocus 和数据集工具。

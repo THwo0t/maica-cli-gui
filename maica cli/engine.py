@@ -25,6 +25,7 @@ from mfocus import special_events_for_today
 from mtrigger import apply_mtrigger
 from persona import relationship_stage
 from creative_writing import creative_messages, parse_creative_response
+from table_scene import table_messages
 from response import limit_dialogue_sentences, parse_assistant_response
 from runtime_events import CancellationToken, EventCallback, TurnCancelled, TurnRuntime
 from spire_topics import choose_spire_topic
@@ -494,6 +495,7 @@ class MaicaEngine:
         turn_id: str | None = None,
         images: tuple[ImageAttachment, ...] = (),
         purpose: str = 'chat',
+        creative_context: str = 'writing',
     ) -> dict[str, Any]:
         started = time.monotonic()
         runtime = TurnRuntime(event_callback, cancel_token, turn_id)
@@ -504,13 +506,18 @@ class MaicaEngine:
             runtime.check()
             if purpose not in {'chat', 'creative'}:
                 raise ValueError('Unknown dialogue purpose')
+            if creative_context not in {'writing', 'table'} or creative_context != 'writing' and purpose != 'creative':
+                raise ValueError('Unknown creative context')
+            literary = purpose == 'creative' and creative_context == 'writing'
             images = validate_images(images)
             if purpose == 'creative' and images:
                 raise ValueError('Creative writing accepts text, not image attachments')
             user_input = image_user_text(user_input, len(images), str(self.config.get('language', 'en')))
             if purpose == 'creative':
-                messages = creative_messages(self.store, self.config, user_input)
-                mfocus_plan = {'purpose': 'creative', 'tools_enabled': False, 'factual_memory': False}
+                builder = table_messages if creative_context == 'table' else creative_messages
+                messages = builder(self.store, self.config, user_input)
+                mfocus_plan = {'purpose': 'creative', 'tools_enabled': False, 'factual_memory': False,
+                               'activity': creative_context}
             else:
                 messages, mfocus_plan = build_messages(self.store, self.config, user_input, self.client)
             if images:
@@ -528,9 +535,9 @@ class MaicaEngine:
                 self._record_usage('chat_agent', {'usage': usage})
             else:
                 raw_reply, usage, streamed = self._call_chat(messages, "chat", stream_callback, runtime,
-                                                             preserve_text=purpose == 'creative')
+                                                             preserve_text=literary)
             runtime.check()
-            parsed = parse_creative_response(raw_reply) if purpose == 'creative' else parse_assistant_response(raw_reply)
+            parsed = parse_creative_response(raw_reply) if literary else parse_assistant_response(raw_reply)
             parsed = self._extract_metadata_if_needed(parsed)
             parsed = apply_response_meta_fallback(parsed, mfocus_plan)
             reply = parsed['text']
@@ -538,7 +545,7 @@ class MaicaEngine:
                 reply = replace_player_placeholder(reply, self.store)
                 reply = replace_player_word(reply, self.store)
                 reply = apply_style_postprocess(reply, mfocus_plan, self.config)
-            reply, rewrite_info = self._enforce_reply_language(reply, creative=purpose == 'creative')
+            reply, rewrite_info = self._enforce_reply_language(reply, creative=literary)
             if rewrite_info:
                 mfocus_plan["language_rewrite"] = rewrite_info
 

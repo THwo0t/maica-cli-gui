@@ -8,6 +8,7 @@ from collections import OrderedDict
 from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, QVariantAnimation, QEasingCurve, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QFont, QRadialGradient
 from PySide6.QtWidgets import QWidget, QLabel, QStackedWidget
+from table_desk import draw_cups
 
 
 class DecorLayer(QWidget):
@@ -92,6 +93,10 @@ class DecorLayer(QWidget):
                 y = h * .38 - progress * 35 + i * 11
                 radius = 2 + i % 3
                 painter.drawEllipse(QRectF(x, y, radius * 2, radius * 2))
+        if stage.table_snapshot.get('phase') in {'waiting', 'together'}:
+            remaining = stage.cup_until - time.monotonic()
+            pulse = 1 - max(0, min(1, remaining / 1.2)) if subtle else 0
+            draw_cups(painter, stage.table_bounds(), stage.table_snapshot['kind'], pulse)
         painter.end()
 
 
@@ -102,6 +107,9 @@ class StageWidget(QWidget):
         super().__init__(parent)
         self.assets = assets
         self.state = {}
+        self.table_snapshot = {}
+        self.table_obstacle = QRectF()
+        self.cup_until = 0.0
         self.background_key = None
         self.background = None
         self.old_background = None
@@ -128,6 +136,8 @@ class StageWidget(QWidget):
 
     def apply_state(self, state):
         self.state = dict(state)
+        if state.get('gui_motion_level', 'subtle') != 'subtle' or not state.get('visible', True):
+            self.cup_until = 0.0
         key = (state.get('gui_visual_theme', 'rose_gold'), state.get('background', 'day'))
         if key != self.background_key:
             self.background_key = key
@@ -149,10 +159,27 @@ class StageWidget(QWidget):
         self.decor.update()
         self.update()
 
+    def set_table_state(self, snapshot):
+        self.table_snapshot = dict(snapshot)
+        self.cup_until = (time.monotonic() + 1.2 if self.isVisible()
+                          and self.state.get('visible', True)
+                          and self.state.get('gui_motion_level', 'subtle') == 'subtle'
+                          and snapshot.get('phase') in {'waiting', 'together'} else 0.0)
+        self._sync_timer()
+        self.decor.update()
+
+    def table_bounds(self):
+        width = min(150, self.width() * .21)
+        height = width * 116 / 200
+        bottom = (self.table_obstacle.top() - 12 if not self.table_obstacle.isEmpty()
+                  else self.height() * .86)
+        return QRectF(self.width() - width - 22, max(8, bottom - height), width, height)
+
     def _sync_timer(self):
         active = (self.isVisible() and self.state.get('visible', True)
                   and self.state.get('gui_motion_level', 'subtle') == 'subtle'
-                  and (self.state.get('thinking') or self.state.get('spark_until', 0) > time.monotonic()))
+                  and (self.state.get('thinking') or self.state.get('spark_until', 0) > time.monotonic()
+                       or self.cup_until > time.monotonic()))
         if active and not self.timer.isActive():
             self.timer.start()
         elif not active:
@@ -212,6 +239,7 @@ class StageWidget(QWidget):
         self.geometry_timer.start(0)
 
     def hideEvent(self, event):
+        self.cup_until = 0.0
         self.timer.stop()
         self.animation.stop()
         self._fade_finished()
@@ -223,6 +251,7 @@ class StageWidget(QWidget):
         self._sync_timer()
 
     def close_effects(self):
+        self.cup_until = 0.0
         self.timer.stop()
         self.geometry_timer.stop()
         self.animation.stop()
