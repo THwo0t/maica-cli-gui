@@ -230,6 +230,50 @@ spoken reading question as the next bounded voice increment, not more scene
 objects or a repair-only version. No remote or native/provider acceptance is
 implied by this local checkpoint.
 
+Final v0.20.5 receipt matches d73f3874c6bc45f9428bb80670adff18989bd362:
+36 groups / 485 registered cases, two platform skips, smoke, 24 Web cases and
+fixed-SHA public-history audit passed. Source ZIP and independently restored
+bundle hashes are verified. Those artifacts stay immutable; do not repeat their
+completed validation while implementing the next feature.
+
+### Active increment: v0.20.6
+
+[v0.20.6_PLAN.md](v0.20.6_PLAN.md) completes the complementary reading interaction:
+selected passage -> Dictate question -> review -> explicit Ask Monika. Reuse the
+shared recipient, canonical editor, one recorder and ordinary bilingual Engine.
+Source generation, exact selection offsets/whole scope, title and Read/Write tab
+own the context. A changed context retires capture/pending text, not typed words.
+Keep full Unicode and oversized questions; only reviewed valid source/question
+enter chat on Ask. No new activity, panel, provider, schema or automatic memory.
+Retire paused narration before dictation and respect local music intent. Use
+synthetic voice/temporary state only; native/provider acceptance stays separate.
+Local rollback commits and audited restore artifacts, no remote publication or
+paused Live2D work. Finish and review this practical voice path before extending
+the feature list.
+
+Implementation review: Dictate question / Finish / Insert now uses the existing
+canonical editor and shared recorder. Eleven synthetic cases cover full raw
+Unicode/line endings, exact UTF-16 source ranges, repeated identical passages,
+same-content file replacement, source/title/tab changes, pending IME/undo,
+1200/1201-character limits, failure/cancel/retry and two owned bilingual
+worker/Engine successes. The combined paused narration/music test first failed:
+stopping narration before taking input focus briefly resumed music. Input now
+holds focus before narration retires, still before provider admission; preserve
+the initial failure and passing compatibility evidence with the checkpoint.
+No recorder, provider or parallel audio controller was added.
+
+Final runtime clean-copy validation passes 37 groups / 496 registered cases
+(494 passed, two Windows-only skips), smoke and 24 unchanged Web cases. The audit
+passes 385 maintained files / 148 Python/spec sources / 210 runtime pins. Thirty-six
+normal/2x day/night sheet layouts at three viewports were checked offscreen.
+Only this roadmap review follows the clean-copy run; runtime/tests are frozen.
+Exact committed-snapshot validation, fixed-SHA public-history audit and independent
+bundle/source restore must complete before `build/checkpoints/v0.20.6-local/ACCEPTANCE.json`
+records final acceptance. v0.20.5 artifacts remain immutable. Next assess one
+complete existing daily flow and its observable friction, not automatically a
+new activity/version. Native microphone, cloud, speaker and IME acceptance remain
+unverified; no remote push/tag/Release or original model work.
+
 ### Completed baseline: v0.19.0
 
 [v0.19.0_PLAN.md](v0.19.0_PLAN.md) moves from shared writing to deliberately

@@ -1,4 +1,24 @@
-# MAICA GUI v0.20.5 Local Preview
+# MAICA GUI v0.20.6 Local Preview
+
+## A spoken question in the margin
+
+In **Menu > Together > Read and write together**, choose a passage in **Read**,
+then **Dictate question**, **Finish dictation**, review/edit and explicitly
+**Ask Monika**. Configured STT may use cloud processing; only microphone audio
+goes to STT, never the selected document. Dictation alone does not ask Monika,
+save a memory or change affection. Ordinary chat rules apply only on Ask.
+
+Changed/composing questions wait for **Insert dictation** or the arrow menu's
+**Discard waiting dictation**. Full Unicode source/line endings and undo/redo are
+preserved in the question. Oversized recognition stays editable; both Ask and
+the discussion entry reject more than 1200 question characters without trimming.
+Changing the source/file, selected range, title or Read/Write tab retires old
+capture/pending text while preserving typed questions. Closing/Escape/hide and
+settings cancellation retire recording; late results cannot enter other drafts.
+Explicit dictation stops old narration, including paused reading; it never
+continues automatically. Music respects manual Stop. No extra recorder, panel,
+provider or memory format. See `v0.20.6_PLAN.md`; synthetic/offscreen tests are not
+real microphone, cloud provider, speaker or native IME acceptance. Local only.
 
 ## Say what this song brings back
 

@@ -302,6 +302,7 @@ class MainWindow(QMainWindow):
         self.table_dialog: TableDeskDialog | None = None
         self.table_dictation = TableDictationController(self)
         self.writing_dictation = DraftDictationController(self)
+        self.reading_dictation = DraftDictationController(self)
         self.listening_dictation = DraftDictationController(self)
         self._reading_speech_turn = ''
         self.quiet_dialog: QuietCompanyDialog | None = None
@@ -1005,6 +1006,10 @@ class MainWindow(QMainWindow):
         kind = event.get('kind')
         if self.listening_dialog is not None and kind != 'level':
             self.listening_dialog.music.set_focus('input', 'current-capture', self.voice_input.busy)
+        if kind == 'connecting' and self.voice_input.session and self.voice_input.session.recipient:
+            # Keep input focus held while narration releases its music focus,
+            # before the recognizer's provider is admitted.
+            self.stop_tts()
         if kind == 'level':
             self.root_widget.set_input_level(event.get('value', 0), active=(
                 self.voice_input.busy and self.voice_input.phase == 'listening'))
@@ -1226,6 +1231,12 @@ class MainWindow(QMainWindow):
             self.reading_dialog.stop_requested.connect(self.stop_reading)
             self.reading_dialog.page_requested.connect(self.open_pressed_page)
             self.reading_dialog.thread_requested.connect(self.keep_reading_thread)
+            reading = self.reading_dialog
+            self.reading_dictation.attach(
+                reading, reading.question, identity=reading.dictation_identity,
+                ready=lambda: reading.tabs.currentIndex() == 0, noun='question', limit=1200,
+                discard_signal=reading.discard_dictation_requested)
+            reading.dictation_target_changed.connect(self.reading_dictation.target_changed)
             writing = self.reading_dialog.writing
             writing.discuss_requested.connect(self.discuss_writing)
             writing.stop_requested.connect(self.stop_writing)
@@ -1552,13 +1563,21 @@ class MainWindow(QMainWindow):
     def discuss_reading(self, passage: str, question: str, title: str) -> None:
         if self._shutdown_started or not self.reading_dialog:
             return
+        desk = self.reading_dialog
+        if desk.dictation_phase or desk.composing() or desk.tabs.currentIndex() != 0:
+            desk.status.setText('Finish dictation and composing, then review the question in Read before asking.')
+            return
         if not self.input_box.isEnabled() or not (self.backend_ready_result or {}).get('ok'):
             self.reading_dialog.status.setText('Wait for the current reply or connection before asking.')
             return
         if self._composer_is_composing():
             self.reading_dialog.status.setText('Finish composing your main chat draft before asking. It will be preserved.')
             return
-        prompt = reading_prompt(passage, question, title, self.current_config.get('language', 'en'))
+        try:
+            prompt = reading_prompt(passage, question, title, self.current_config.get('language', 'en'))
+        except ValueError as exc:
+            desk.status.setText(str(exc))
+            return
         self.cancel_voice_input()
         self.stop_tts()
         self.last_user_activity = dt.datetime.now()

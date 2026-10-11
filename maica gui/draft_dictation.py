@@ -46,7 +46,6 @@ class DraftDictationController(QObject):
             desk.status.setText(f'Finish the current reply or recording first. Your {self.noun} stays local.')
             return
         owner.cancel_voice_input()
-        owner.stop_tts()
         self.recipient = uuid.uuid4().hex
         self.scene_generation = self.identity()
         self.draft_at_start = self.text()
