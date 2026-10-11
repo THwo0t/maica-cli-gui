@@ -236,7 +236,7 @@ fixed-SHA public-history audit passed. Source ZIP and independently restored
 bundle hashes are verified. Those artifacts stay immutable; do not repeat their
 completed validation while implementing the next feature.
 
-### Active increment: v0.20.6
+### Local voice checkpoint: v0.20.6
 
 [v0.20.6_PLAN.md](v0.20.6_PLAN.md) completes the complementary reading interaction:
 selected passage -> Dictate question -> review -> explicit Ask Monika. Reuse the
@@ -273,6 +273,54 @@ records final acceptance. v0.20.5 artifacts remain immutable. Next assess one
 complete existing daily flow and its observable friction, not automatically a
 new activity/version. Native microphone, cloud, speaker and IME acceptance remain
 unverified; no remote push/tag/Release or original model work.
+
+Final v0.20.6 receipt matches c76afb5f4076ecfa67a8d1242a5b47f83b17e130:
+37 groups / 496 registered cases, 494 passed and two platform skips, smoke,
+24 Web cases and the fixed-SHA public-history audit passed. Source ZIP and
+independently restored bundle hashes were rechecked. The sealed receipt under
+`build/checkpoints/v0.20.6-local/` completes the earlier remaining gates; preserve
+it and v0.20.5 immutably rather than repeat completed validation.
+
+### Active increment: v0.20.7
+
+[v0.20.7_PLAN.md](v0.20.7_PLAN.md) follows actual daily use rather than adding
+another feature surface. The baseline ordinary/2x offscreen journey covers chat,
+selected narration, cross-tab continuation, cancel/late dictation, edited Ask,
+shared-writing Invite/adoption/local Save, song dictation/Share and return. One
+MainWindow/worker/Engine and four deliberate fake model requests preserve main
+drafts/images, exact selected source, attribution and saved identity. Evidence
+is separate in `build/checkpoints/v0.20.6-journey-review/`; no ownership bug was
+observed, but three copy ambiguities were: global Finish did not name its draft
+destination, Continue did not name its frozen Read/Write source, and Back to chat
+did not disclose stopping music.
+
+Name those existing states in the existing status/tooltips/accessibility and
+compact controls. Do not change transport, adoption, saving, auto-resumption or
+source semantics. Five new synthetic cases cover all destinations, both frozen
+origins, cancel/reset, compact labels, local music return and the full daily
+journey. Complete new clean/exact regression and visual/source/restore evidence
+before final acceptance. No extra panel, provider, schema, recorder, activity,
+private state, real cloud/microphone, remote publication or original Live2D work.
+Review practical use value again after sealing, not a mandatory next version.
+
+Implementation review: the existing voice status/Finish tooltip/accessibility
+now name its owned draft and clear on return to ordinary input. Pause/Continue
+labels and tooltips freeze Read passage or Write page across tabs and edits;
+the listening return control names Stop without changing music intent. Five
+targeted cases and the full clean-copy regression pass: 38 groups / 501
+registered cases, 499 passed and two Windows skips, plus smoke and 24 Web cases.
+Source/UTF-8/secrets/resource checks pass 388 maintained files / 149 Python/spec
+sources / 210 pins. Reviewed ordinary/2x day/night evidence includes eighteen
+actual journey captures and thirty-six constructed layout states at three
+viewports; it is not native audio/IME acceptance. The initial layout harness's
+stale ended-status caption was corrected only in the synthetic layout state;
+both evidence sets are retained, with no runtime workaround. Runtime/tests are
+frozen; this review is the only post-clean documentation change. Final committed
+regression, fixed-SHA historical audit and independent bundle/source restoration
+must complete before `build/checkpoints/v0.20.7-local/ACCEPTANCE.json` seals the
+increment. A matching final receipt completes those gates; read it instead of
+repeating completed validation. Then reassess the existing voice/activity goals
+without automatically inventing another surface or repair-led version.
 
 ### Completed baseline: v0.19.0
 

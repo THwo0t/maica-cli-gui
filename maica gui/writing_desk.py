@@ -52,6 +52,7 @@ class WritingDesk(QWidget):
         self.saved = ('', [])
         self.reading = False
         self.reading_paused = False
+        self.reading_source = 'Write page'
         self.dictation_phase = ''
         layout = QVBoxLayout(self)
         intro = QLabel('Make a little page together. Your approved words stay on the left; her next idea waits '
@@ -313,7 +314,13 @@ class WritingDesk(QWidget):
         self.discard_dictation_action.setEnabled(self.dictation_phase == 'pending')
         self.add_button.setText('Apply revision' if self.editing is not None else 'Add your fragment')
         self.read_button.setEnabled(self.reading or (not busy and not reviewing and bool(self.parts)))
-        self.read_button.setText('Continue' if self.reading_paused else 'Pause' if self.reading else 'Read page')
+        source = self.reading_source
+        verb = 'Continue' if self.reading_paused else 'Pause'
+        self.read_button.setText(f'{verb} {source.split()[0]}' if self.reading else 'Read page')
+        self.read_button.setToolTip(
+            f'{verb} the {source} submitted when narration started. '
+            'Edits and the other tab do not replace that text or audio.' if self.reading else
+            'Read the approved page. Unapplied drafts and proposals are not narrated.')
         self.stop_read_button.setVisible(self.reading)
         self.dictation_target_changed.emit()
 

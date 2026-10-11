@@ -73,6 +73,7 @@ class ReadingDeskDialog(QDialog):
         self.turn_id = ''
         self.reading = False
         self.reading_paused = False
+        self.reading_source = 'Read passage'
         self.dictation_phase = ''
         self.source_generation = 0
         outer = QVBoxLayout(self)
@@ -284,16 +285,24 @@ class ReadingDeskDialog(QDialog):
         else:
             self.status.setText('The reading discussion failed. See the main chat notification; your text is unchanged.')
 
-    def set_reading(self, reading, paused=False):
+    def set_reading(self, reading, paused=False, *, source=None):
         if self.reading and not reading:
             text = 'Reading ended. Read again starts a new narration; your draft is unchanged.'
             self.status.setText(text)
             self.writing.status.setText(text)
         self.reading = reading
+        if reading and source in {'Read passage', 'Write page'}:
+            self.reading_source = source
         self.reading_paused = bool(reading and paused)
-        self.read_button.setText('Continue' if self.reading_paused else 'Pause' if reading else 'Read passage')
+        verb = 'Continue' if self.reading_paused else 'Pause'
+        self.read_button.setText(f'{verb} {self.reading_source.split()[0]}' if reading else 'Read passage')
+        self.read_button.setToolTip(
+            f'{verb} the {self.reading_source} submitted when narration started. '
+            'Edits and the other tab do not replace that text or audio.' if reading else
+            'Read the current selected passage. Pause keeps the submitted text and audio.')
         self.stop_read_button.setVisible(reading)
         self.writing.reading = reading
+        self.writing.reading_source = self.reading_source
         self.writing.reading_paused = self.reading_paused
         self.writing.update_controls()
 

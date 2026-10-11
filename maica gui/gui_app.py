@@ -604,8 +604,9 @@ class MainWindow(QMainWindow):
             if self.reading_dialog is not None:
                 paused = kind == 'speech.paused'
                 self.reading_dialog.set_reading(True, paused)
-                text = ('Reading paused. Continue uses the same submitted text and audio; already started synthesis may continue.'
-                        if paused else 'Continuing the same reading. Edits stay in your draft.')
+                source = getattr(self.reading_dialog, 'reading_source', 'Reading')
+                text = (f'{source} paused. Continue uses the same submitted text and audio; already started synthesis may continue.'
+                        if paused else f'Continuing the same {source}. Edits stay in your draft.')
                 self.reading_dialog.status.setText(text)
                 self.reading_dialog.writing.status.setText(text)
         if kind == 'speech.started' and output_turn:
@@ -1026,6 +1027,15 @@ class MainWindow(QMainWindow):
         self.listen_button.setText('Finishing...' if finalizing else 'Release to finish' if held
                                    else 'Finish' if self.voice_input.busy else 'Hold to talk' if hold and hold.button_mode else 'Listen')
         self.listen_button.setEnabled(not finalizing and not self._shutdown_started)
+        recipient = getattr(getattr(self.voice_input, 'session', None), 'recipient', '')
+        destination = next((label for name, label in (
+            ('reading_dictation', 'Read question'), ('writing_dictation', 'Write fragment'),
+            ('listening_dictation', 'song thought'), ('table_dictation', 'cup thought'))
+            if recipient and getattr(getattr(self, name, None), 'recipient', '') == recipient), '')
+        self.listen_button.setToolTip(
+            f'Finish dictation into the {destination}. Review the draft before sending.' if destination else
+            'Listen or finish recording into the main chat draft.')
+        self.listen_button.setAccessibleName(f'Finish dictation into {destination}' if destination else self.listen_button.text())
         text = ''
         if not self._shutdown_started:
             if self.voice_input.busy:
@@ -1036,13 +1046,18 @@ class MainWindow(QMainWindow):
                 }.get(self.voice_input.phase, '')
                 if held and self.voice_input.phase == 'listening':
                     text = 'Listening... Release F8 or the button to finish.'
+                if destination:
+                    text = {'connecting': f'Connecting dictation for {destination}...',
+                            'listening': f'Dictating {destination}. Finish leaves a draft for review.',
+                            'finalizing': f'Finishing {destination} dictation...'}.get(self.voice_input.phase, '')
                 transcript = self.voice_input.transcript
                 if transcript:
                     text += '  ' + transcript[-160:]
             elif self._voice_output_phase == 'playing':
                 text = 'Speaking... Press Listen to interrupt.'
             elif self._voice_output_phase == 'paused':
-                text = 'Reading paused. Continue or Stop in Read together; Listen replaces it.'
+                source = getattr(self.reading_dialog, 'reading_source', 'Reading')
+                text = f'{source} paused. Continue or Stop in Read and write together; Listen replaces it.'
             elif not self.input_box.isEnabled() and (self.tts_enabled or self.voice_conversation):
                 text = 'Thinking... Voice input is paused.'
             elif self._voice_output_phase == 'preparing':
@@ -1606,7 +1621,8 @@ class MainWindow(QMainWindow):
         self.stop_tts()
         self.last_user_activity = dt.datetime.now()
         self._reading_speech_turn = 'reading-' + str(uuid.uuid4())
-        self.reading_dialog.set_reading(True)
+        source = 'Write page' if self.reading_dialog.tabs.currentWidget() is self.reading_dialog.writing else 'Read passage'
+        self.reading_dialog.set_reading(True, source=source)
         status.setText('Reading with your existing voice. Speech skips annotations; the source is unchanged.')
         self.speech.begin(self._reading_speech_turn)
         self.speech.finish(self._reading_speech_turn, passage)

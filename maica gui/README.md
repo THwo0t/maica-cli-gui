@@ -1,4 +1,24 @@
-# MAICA GUI v0.20.6 Local Preview
+# MAICA GUI v0.20.7 Local Preview
+
+## Know where the voice goes
+
+During activity dictation, the existing voice status, global **Finish** tooltip
+and accessible name identify the destination: Read question, Write fragment,
+song thought or cup thought. Finishing leaves a draft to review, not an automatic
+Ask/Invite/Share. Ordinary Listen returns to the main chat draft after that input
+ends or is cancelled.
+
+Manual narration labels its frozen source: **Pause Read / Continue Read** or
+**Pause Write / Continue Write**. Switching tabs or editing the visible draft
+does not replace the submitted text, voice session or playback position. The
+tooltip names the full source; Stop still retires narration independently.
+Listen together's **Stop music and return** explicitly names its existing
+behavior. Reopening retains the chosen song, title and thought without autoplay.
+
+This follows one complete daily journey through existing controls, rather than
+adding another activity or panel. See `v0.20.7_PLAN.md`. Temporary-state fake
+provider/offscreen checks are separate from native microphone, cloud, speaker
+and physical IME acceptance. No remote publication is implied.
 
 ## A spoken question in the margin
 
