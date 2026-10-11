@@ -1,4 +1,23 @@
-# MAICA GUI v0.20.4 Local Preview
+# MAICA GUI v0.20.5 Local Preview
+
+## Say what this song brings back
+
+In **Menu > Together > Listen together**, **Dictate thought** uses the existing
+configured STT (possibly cloud) after your explicit click. Local music pauses for
+capture. Press **Finish dictation**, review/edit the words, then separately
+choose **Share this thought**. Recognition is not a chat invitation, memory or
+song analysis. Song files, paths and tags remain local.
+
+Unchanged drafts receive an undoable appended phrase; changed/composing drafts
+wait for **Insert dictation** or the arrow menu's **Discard waiting dictation**.
+Oversized words stay complete and editable. A new song/title invalidates capture
+and pending insertion. Hide/Escape/close or settings cancellation retire capture;
+old results cannot reach another activity. Manual Stop music prevents resumption.
+No new recorder, provider, panel, dependency or storage format.
+
+See `v0.20.5_PLAN.md`. Synthetic/offscreen tests do not establish native microphone,
+cloud STT, actual music/voice timing or physical speaker acceptance. This is local
+development only, not a new GitHub Release.
 
 ## Leave a bookmark in the voice
 

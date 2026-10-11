@@ -136,7 +136,7 @@ Final checkpoint: 78a0d4f3b0e7149643b920569707129992db4428 passes exact-snapshot
 public-development bundle and audited source ZIP are independently preserved in
 `build/checkpoints/v0.20.3-local/`; final review refinements are included.
 
-### Active increment: v0.20.4
+### Local reading checkpoint: v0.20.4
 
 [v0.20.4_PLAN.md](v0.20.4_PLAN.md) adds a deliberate bookmark in manual
 reading: Pause / Continue retains the same voice session and ready audio, with
@@ -162,6 +162,44 @@ runtime pins pass. Clean-copy and exact-commit full regression and independently
 restored checkpoint receipt remain the final gates. No native/cloud/audio/IME
 acceptance, private state or paused Live2D work is implied. Reassess practical
 repeat-use value before adding more activity surfaces.
+
+Final checkpoint: 11f23cbab93ddc11ec20189908470acec9647a2b passes clean-copy and
+exact-commit 35 groups / 472 cases, two Windows skips, smoke and 24 Web cases.
+Nineteen pause cases pass three times in one process. The independently restored
+public-development bundle and audited source ZIP are preserved under
+`build/checkpoints/v0.20.4-local/`; ACCEPTANCE.json records the final hashes.
+The earlier paragraph's remaining full-suite/checkpoint gates are now complete,
+not a reason to repeat them in the next increment. Native/provider acceptance
+and remote publication remain separate and were not performed.
+
+### Active increment: v0.20.5
+
+[v0.20.5_PLAN.md](v0.20.5_PLAN.md) connects a spoken association to Listen together.
+After the reading bookmark, finish an existing daily activity rather than add
+another scene object: Dictate thought, finish, review, then explicitly Share.
+Reuse the common draft recipient and music focus; new song/title ownership,
+pending edits, hiding and cancellation keep words out of the wrong context.
+The song remains local; configured STT may receive microphone audio only after
+the user's click. Tests use temporary state and synthetic providers, with no
+remote publication, private-state changes or paused Live2D work. The related
+spoken reading question is a later candidate, not a parallel writer or feature.
+
+Implementation review: one compact Dictate thought / Finish / Insert control now
+uses the shared draft recipient, with pending discard in its arrow menu. Song
+generation and title own the context; recognition is a reviewable draft, never
+an automatic share. Music yields before provider admission, respects manual Stop
+and stays stopped after hiding. Explicit dictation retires paused manual reading.
+The existing hidden-sheet Close behavior is retained as well as hide/Escape
+cancellation. Ten synthetic checks cover these actual controls, IME/undo, complete
+oversized words, other recipients/drafts, stale results and two bilingual
+worker/Engine exchanges. Clean-copy runtime regression passes 36 groups / 482
+cases (two Windows skips), smoke and 24 unchanged Web cases; source/UTF-8/secrets
+audit passes 382 maintained files / 147 Python/spec sources / 210 pins. Thirty-six
+day/night normal/2x sheet layouts were inspected at three viewports. Exact-commit
+regression and a restored local checkpoint remain final gates. Native audio,
+provider and IME acceptance are separate. Next evaluate the selected reading
+passage -> spoken question -> explicit Ask path in this same sheet/controller
+family, without another activity, writer or recognizer.
 
 ### Completed baseline: v0.19.0
 

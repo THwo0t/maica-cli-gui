@@ -302,6 +302,7 @@ class MainWindow(QMainWindow):
         self.table_dialog: TableDeskDialog | None = None
         self.table_dictation = TableDictationController(self)
         self.writing_dictation = DraftDictationController(self)
+        self.listening_dictation = DraftDictationController(self)
         self._reading_speech_turn = ''
         self.quiet_dialog: QuietCompanyDialog | None = None
         self.return_threads_dialog: ReturnThreadsDialog | None = None
@@ -1261,6 +1262,12 @@ class MainWindow(QMainWindow):
             self.listening_dialog = ListeningDeskDialog(self)
             self.listening_dialog.discuss_requested.connect(self.discuss_song)
             self.listening_dialog.stop_requested.connect(self.stop_song_discussion)
+            desk = self.listening_dialog
+            self.listening_dictation.attach(
+                desk, desk.note, identity=desk.dictation_identity,
+                ready=lambda: not desk.music.closed, noun='thought', limit=1600,
+                discard_signal=desk.discard_dictation_requested)
+            desk.dictation_target_changed.connect(self.listening_dictation.target_changed)
         desk = self.listening_dialog
         if self._voice_output_turn:
             desk.music.set_focus('speech', self._voice_output_turn, True)
@@ -1272,6 +1279,9 @@ class MainWindow(QMainWindow):
     def discuss_song(self) -> None:
         desk = self.listening_dialog
         if self._shutdown_started or desk is None:
+            return
+        if desk.dictation_phase or desk.composing():
+            desk.status.setText('Finish dictation and composing, then review the thought before sharing.')
             return
         if not self.input_box.isEnabled() or not (self.backend_ready_result or {}).get('ok'):
             desk.status.setText('Wait for the current reply or connection. Your thought stays local.')

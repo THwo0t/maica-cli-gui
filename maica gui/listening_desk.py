@@ -6,7 +6,7 @@ from PySide6.QtCore import QEvent, QObject, QSignalBlocker, Qt, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
-    QPushButton, QSlider, QVBoxLayout,
+    QMenu, QPushButton, QSlider, QToolButton, QVBoxLayout,
 )
 
 MAX_AUDIO_BYTES = 256 * 1024 * 1024
@@ -202,15 +202,21 @@ def time_label(milliseconds):
 class ListeningDeskDialog(QDialog):
     discuss_requested = Signal()
     stop_requested = Signal()
+    dictate_requested = Signal()
+    discard_dictation_requested = Signal()
+    dictation_target_changed = Signal()
+    hidden = Signal()
 
     def __init__(self, parent=None, *, player_factory=create_music_player):
         super().__init__(parent)
         self.setWindowTitle('Listen together')
-        self.resize(660, 580)
+        self.resize(660, 640)
         self.turn_id = ''
+        self.dictation_phase = ''
+        self.source_generation = 0
         self.music = LocalMusicController(self, player_factory)
         layout = QVBoxLayout(self)
-        intro = QLabel('A song you chose, and what it means to you. Audio stays on this computer. '
+        intro = QLabel('A song you chose, and what it means to you. Song files stay on this computer. '
                        'Only the title and thought below go to chat when you choose Share this thought.')
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -251,8 +257,25 @@ class ListeningDeskDialog(QDialog):
         self.title.setPlaceholderText('The title you want to share (optional; never taken from file tags)')
         self.title.setMaxLength(120)
         self.title.installEventFilter(self)
+        self.title.textChanged.connect(self.dictation_target_changed)
         layout.addWidget(self.title)
-        layout.addWidget(QLabel('Your thought'))
+        voice = QHBoxLayout()
+        voice.addWidget(QLabel('Your thought'), 1)
+        self.dictate_button = QToolButton()
+        self.dictate_button.setObjectName('listeningDictation')
+        self.dictate_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.dictate_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.dictation_menu = QMenu(self.dictate_button)
+        self.discard_dictation_action = self.dictation_menu.addAction(
+            'Discard waiting dictation', self.discard_dictation_requested.emit)
+        self.dictate_button.setMenu(self.dictation_menu)
+        self.dictate_button.clicked.connect(self.dictate_requested)
+        voice.addWidget(self.dictate_button)
+        layout.addLayout(voice)
+        disclosure = QLabel('Dictation uses configured STT (possibly cloud). Music pauses for your microphone; '
+                            'review the words before Share. The song file is never sent.')
+        disclosure.setWordWrap(True)
+        layout.addWidget(disclosure)
         self.note = QPlainTextEdit()
         self.note.setPlaceholderText('Why this song, today? A place it reminds you of, a thought, or a question...')
         layout.addWidget(self.note, 1)
@@ -279,9 +302,13 @@ class ListeningDeskDialog(QDialog):
             button.setAutoDefault(False)
         self.music.changed.connect(self.refresh)
         self.refresh()
+        self.update_controls()
 
     def refresh(self):
         music = self.music
+        if self.source_generation != music.generation:
+            self.source_generation = music.generation
+            self.dictation_target_changed.emit()
         self.play_button.setEnabled(music.path is not None)
         self.stop_button.setEnabled(music.path is not None)
         self.play_button.setText('Pause' if music.want_playing else 'Play')
@@ -308,6 +335,32 @@ class ListeningDeskDialog(QDialog):
     def prompt(self, language):
         return song_prompt(self.title.text(), self.note.toPlainText(), language)
 
+    def dictation_identity(self):
+        return self.music.generation, self.title.text()
+
+    def composing(self):
+        return bool(self.note.textCursor().block().layout().preeditAreaText()
+                    or self.title.property('_maica_preedit'))
+
+    def set_dictation_phase(self, phase):
+        self.dictation_phase = phase
+        self.update_controls()
+
+    def update_controls(self):
+        busy = bool(self.turn_id)
+        capturing = self.dictation_phase in {'connecting', 'listening', 'finalizing'}
+        self.note.setReadOnly(busy or capturing)
+        self.title.setReadOnly(busy or capturing)
+        self.choose_button.setEnabled(not busy and not capturing)
+        self.ask_button.setEnabled(busy or not self.dictation_phase)
+        self.ask_button.setText('Stop reply' if busy else 'Share this thought')
+        self.dictate_button.setEnabled(not busy and self.dictation_phase != 'finalizing')
+        self.dictate_button.setText('Finishing...' if self.dictation_phase == 'finalizing'
+                                   else 'Finish dictation' if capturing
+                                   else 'Insert dictation' if self.dictation_phase == 'pending'
+                                   else 'Dictate thought')
+        self.discard_dictation_action.setEnabled(self.dictation_phase == 'pending')
+
     def eventFilter(self, obj, event):
         if obj is self.title and event.type() == QEvent.Type.InputMethod:
             self.title.setProperty('_maica_preedit', event.preeditString())
@@ -317,7 +370,10 @@ class ListeningDeskDialog(QDialog):
         if self.turn_id:
             self.stop_requested.emit()
             return
-        if self.note.textCursor().block().layout().preeditAreaText() or self.title.property('_maica_preedit'):
+        if self.dictation_phase:
+            self.status.setText('Finish dictation and review or discard the waiting words before sharing.')
+            return
+        if self.composing():
             self.status.setText('Finish composing your thought before sharing.')
             return
         try:
@@ -329,20 +385,14 @@ class ListeningDeskDialog(QDialog):
 
     def begin_discussion(self, turn_id):
         self.turn_id = turn_id
-        self.ask_button.setText('Stop reply')
-        self.title.setReadOnly(True)
-        self.note.setReadOnly(True)
-        self.choose_button.setEnabled(False)
+        self.update_controls()
         self.status.setText('Sharing only your title and thought through the existing conversation.')
 
     def accept_result(self, result):
         if not self.turn_id or result.get('turn_id') != self.turn_id:
             return
         self.turn_id = ''
-        self.ask_button.setText('Share this thought')
-        self.title.setReadOnly(False)
-        self.note.setReadOnly(False)
-        self.choose_button.setEnabled(True)
+        self.update_controls()
         if result.get('ok'):
             self.reply.setPlainText(str(result.get('text') or ''))
             self.status.setText('Her response is to your words, not an analysis of the recording.')
@@ -350,6 +400,12 @@ class ListeningDeskDialog(QDialog):
             self.status.setText('Sharing cancelled. Your thought stays here.' if result.get('cancelled')
                                else 'Sharing failed. Your thought stays here; see the main notification.')
 
+    def hideEvent(self, event):
+        self.music.stop()
+        self.hidden.emit()
+        super().hideEvent(event)
+
     def closeEvent(self, event):
+        # Closing an already hidden sheet does not deliver another hide event.
         self.music.stop()
         super().closeEvent(event)
