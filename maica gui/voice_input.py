@@ -28,11 +28,13 @@ class InputSession:
     token: CancellationToken = field(default_factory=CancellationToken)
     stop: threading.Event = field(default_factory=threading.Event)
     timings: TimingSession = field(default_factory=lambda: TimingSession('recognition'))
+    recipient: str = ''
 
 
 class VoiceInputController(QObject):
     event = Signal(dict)
     finished = Signal(dict)
+    routed_finished = Signal(str, int, dict)
     metrics_ready = Signal(dict)
     _update = Signal(int, dict)
     _done = Signal(int, dict)
@@ -64,11 +66,11 @@ class VoiceInputController(QObject):
             self.cancel()
             self.config = dict(config)
 
-    def start(self, *, auto_finish=None):
+    def start(self, *, auto_finish=None, recipient=''):
         if self.closed or self.busy:
             return False
         self.generation += 1
-        session = InputSession(self.generation)
+        session = InputSession(self.generation, recipient=recipient)
         self.session = session
         snapshot = dict(self.config)
         if auto_finish is not None:
@@ -143,4 +145,7 @@ class VoiceInputController(QObject):
         status = 'finished' if result.get('ok') else 'cancelled' if result.get('cancelled') else 'failed'
         self.metrics_ready.emit(session.timings.finish(status))
         self.event.emit({'kind': 'idle'})
-        self.finished.emit(result)
+        if session.recipient:
+            self.routed_finished.emit(session.recipient, generation, result)
+        else:
+            self.finished.emit(result)

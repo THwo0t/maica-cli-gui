@@ -106,11 +106,13 @@ class TableDeskDialog(QDialog):
     changed = Signal(object)
     discuss_requested = Signal()
     stop_requested = Signal()
+    dictate_requested = Signal()
+    hidden = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle('A second cup')
-        self.resize(590, 580)
+        self.resize(590, 610)
         self.phase, self.kind, self.chosen_drink = 'empty', 'tea', ''
         self.generation = 0
         self.turn_id = ''
@@ -118,6 +120,7 @@ class TableDeskDialog(QDialog):
         self.exchanges = []
         self.preedit = set()
         self.motion = 'subtle'
+        self.dictation_phase = ''
         layout = QVBoxLayout(self)
         title = QLabel('A second cup')
         title.setStyleSheet('font-family: "Noto Serif", Georgia, serif; font-size: 24px; color: #77594f;')
@@ -152,6 +155,14 @@ class TableDeskDialog(QDialog):
         self.thought.setPlaceholderText('A thought to share, if you have one... (up to 800 characters)')
         self.thought.setFixedHeight(72)
         layout.addWidget(self.thought)
+        voice = QHBoxLayout()
+        hint = QLabel('Speak a thought, then review before inviting.')
+        hint.setWordWrap(True)
+        voice.addWidget(hint, 1)
+        self.dictate_button = QPushButton('Dictate thought')
+        self.dictate_button.clicked.connect(self.dictate_requested)
+        voice.addWidget(self.dictate_button)
+        layout.addLayout(voice)
         self.ask_button = QPushButton('Invite Monika')
         self.ask_button.clicked.connect(self.ask)
         layout.addWidget(self.ask_button)
@@ -241,13 +252,17 @@ class TableDeskDialog(QDialog):
     def ask(self):
         if self.turn_id:
             self.stop_requested.emit()
-        elif not self.composing():
+        elif not self.dictation_phase and not self.composing():
             self.discuss_requested.emit()
 
     def begin_discussion(self, turn_id):
         self.turn_id = turn_id
         self.pending = dict(generation=self.generation, thought=self.thought.toPlainText())
         self.status.setText('Sharing this invitation through the existing conversation. Stop remains available.')
+        self.update_controls()
+
+    def set_dictation_phase(self, phase):
+        self.dictation_phase = phase
         self.update_controls()
 
     def accept_result(self, result):
@@ -273,11 +288,19 @@ class TableDeskDialog(QDialog):
         self.place_button.setEnabled(not busy and self.phase in {'empty', 'finished'})
         self.back_button.setEnabled(not busy and self.phase == 'waiting')
         self.away_button.setEnabled(not busy and self.phase in {'waiting', 'together'})
-        self.thought.setReadOnly(busy)
-        self.ask_button.setEnabled(busy or self.phase == 'together')
+        capturing = self.dictation_phase in {'connecting', 'listening', 'finalizing'}
+        self.thought.setReadOnly(busy or capturing)
+        self.ask_button.setEnabled(busy or self.phase == 'together' and not self.dictation_phase)
         self.ask_button.setText('Stop reply' if busy else 'Invite Monika')
+        self.dictate_button.setEnabled(not busy and self.phase == 'together'
+                                       and self.dictation_phase != 'finalizing')
+        self.dictate_button.setText('Finishing...' if self.dictation_phase == 'finalizing'
+                                   else 'Finish dictation' if capturing
+                                   else 'Insert dictation' if self.dictation_phase == 'pending'
+                                   else 'Dictate thought')
 
     def hideEvent(self, event):
+        self.hidden.emit()
         if self.turn_id:
             self.stop_requested.emit()
             self.pending, self.turn_id = None, ''

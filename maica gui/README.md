@@ -1,4 +1,19 @@
-# MAICA GUI v0.20.0 Local Preview
+# MAICA GUI v0.20.1 Local Preview
+
+## Speak a thought, then choose
+
+Inside **A second cup**, **Dictate thought** explicitly starts the existing
+configured STT. Press **Finish dictation** when ready. The recognized phrase
+appends to this sheet for review; it never auto-invites Monika or changes the
+main chat draft/images. If the draft changed or IME is composing, insertion waits
+for **Insert dictation**. Complete oversized recognition is preserved for editing,
+not trimmed. Closing/Escape, ending the moment, cancelling or changing STT settings
+retires capture. Old results cannot enter a new capture or another scene.
+
+No new recognizer, service, model or permanent toolbar. Main Listen/F8 and voice
+conversation keep their original behavior; this sheet never auto-resumes recording.
+Opening the sheet is offline. Starting dictation may use your configured cloud STT
+only after that explicit click. See `v0.20.1_PLAN.md` for the bounded scope.
 
 ## A second cup
 

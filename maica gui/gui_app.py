@@ -87,6 +87,7 @@ from pressed_page import PressedPageDialog
 from reading_desk import ReadingDeskDialog, reading_prompt
 from listening_desk import ListeningDeskDialog
 from table_desk import TableDeskDialog
+from table_dictation import TableDictationController
 from quiet_company import QuietCompanyDialog
 from return_threads_dialog import ReturnThreadsDialog
 from language_runtime import conforms_to_language
@@ -298,6 +299,7 @@ class MainWindow(QMainWindow):
         self.reading_dialog: ReadingDeskDialog | None = None
         self.listening_dialog: ListeningDeskDialog | None = None
         self.table_dialog: TableDeskDialog | None = None
+        self.table_dictation = TableDictationController(self)
         self._reading_speech_turn = ''
         self.quiet_dialog: QuietCompanyDialog | None = None
         self.return_threads_dialog: ReturnThreadsDialog | None = None
@@ -1275,6 +1277,7 @@ class MainWindow(QMainWindow):
             self.table_dialog.changed.connect(self._table_changed)
             self.table_dialog.discuss_requested.connect(self.discuss_table)
             self.table_dialog.stop_requested.connect(self.stop_table_discussion)
+            self.table_dictation.attach(self.table_dialog)
         self.table_dialog.apply_motion(self.current_config.get('gui_motion_level', 'subtle'))
         self.table_dialog.show()
         self.table_dialog.raise_()
@@ -1288,6 +1291,9 @@ class MainWindow(QMainWindow):
     def discuss_table(self) -> None:
         desk = self.table_dialog
         if self._shutdown_started or desk is None:
+            return
+        if desk.dictation_phase:
+            desk.status.setText('Finish dictation and review the thought before inviting Monika.')
             return
         if not self.input_box.isEnabled() or not (self.backend_ready_result or {}).get('ok'):
             desk.status.setText('Wait for the current reply or connection. Your thought stays local.')

@@ -10,7 +10,7 @@ stays paused and independently preserved. Do not edit or activate it.
 
 ## Active feature milestones
 
-### Next bounded major increment: v0.20.0
+### Local scene checkpoint: v0.20.0
 
 [v0.20.0_PLAN.md](v0.20.0_PLAN.md) continues the researched one-scene-object
 direction after shared writing and local listening. A small original pair of cups
@@ -36,10 +36,38 @@ validation and local checkpoint artifacts follow separately. Explicit Close,
 Escape and hide all retire an unfinished table reply; Qt reject/hide must not
 bypass that boundary.
 
-Next useful increment: [v0.20.1_PLAN.md](v0.20.1_PLAN.md) connects a deliberate
+### Active increment: v0.20.1
+
+[v0.20.1_PLAN.md](v0.20.1_PLAN.md) connects a deliberate
 spoken thought to this activity through the existing input controller. Do not
 add another object or permanent panel. Voice should reduce friction in using the
 new interaction, not create a second recognizer or automatic invitation.
+
+The local v0.20.0 scene is preserved at 86cd931 and hide/Escape follow-up 10feb39.
+A restored Git bundle and audited source ZIP are under
+`build/checkpoints/v0.20.0-local/`; its receipt distinguishes the full 86cd931
+regression from the follow-up's targeted checks rather than claiming they were
+the same snapshot. Main/remote remain unchanged. Native hourly continuation is
+registered in the original local chat as `maica-product-continuation`, not a
+second writer or cron workaround.
+
+Implementation review: a compact Dictate thought / Finish control now routes
+the existing recognizer to this sheet only. Recognition is a reviewable draft,
+never an automatic invitation or factual memory. Nine synthetic-provider cases
+cover explicit start/finish, unchanged main draft/images, IME/changed-target
+insertion, oversized complete text, late generations, closing/Escape/end/shutdown,
+settings cancellation, legacy voice and local music focus. Clean-copy validation
+passes 32 groups / 437 cases (two Windows-specific skips), smoke and 24 Web cases;
+the UTF-8/secrets/source audit passes 370 maintained files / 142 Python/spec sources
+and 209 runtime pins. Normal/2x sheet states and compact Stage layouts were
+inspected offscreen. Exact-commit validation and restored local artifacts remain
+separate follow-up gates, not a claim of physical microphone/provider acceptance.
+
+Review the next bounded scope in [v0.20.2_PLAN.md](v0.20.2_PLAN.md): spoken shared
+writing should enter only the unapplied fragment, retaining canonical text and
+explicit authorship/adoption. No new object, automatic save or extra recorder.
+This is a plan, not an implemented feature. Keep the separately reported dataset
+creative-purpose export concern out of this voice increment.
 
 ### Completed baseline: v0.19.0
 
