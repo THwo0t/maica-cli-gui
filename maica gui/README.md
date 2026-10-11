@@ -11,7 +11,10 @@ song analysis. Song files, paths and tags remain local.
 Unchanged drafts receive an undoable appended phrase; changed/composing drafts
 wait for **Insert dictation** or the arrow menu's **Discard waiting dictation**.
 Oversized words stay complete and editable. A new song/title invalidates capture
-and pending insertion. Hide/Escape/close or settings cancellation retire capture;
+and pending insertion. The existing canonical editor retains NBSP, CRLF and
+Unicode line/paragraph separators through insertion, undo and sharing; length
+checks count the actual submitted source, not Qt's normalized display.
+Hide/Escape/close or settings cancellation retire capture;
 old results cannot reach another activity. Manual Stop music prevents resumption.
 No new recorder, provider, panel, dependency or storage format.
 

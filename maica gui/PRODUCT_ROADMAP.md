@@ -172,7 +172,7 @@ The earlier paragraph's remaining full-suite/checkpoint gates are now complete,
 not a reason to repeat them in the next increment. Native/provider acceptance
 and remote publication remain separate and were not performed.
 
-### Active increment: v0.20.5
+### Local implementation checkpoint: v0.20.5
 
 [v0.20.5_PLAN.md](v0.20.5_PLAN.md) connects a spoken association to Listen together.
 After the reading bookmark, finish an existing daily activity rather than add
@@ -200,6 +200,35 @@ regression and a restored local checkpoint remain final gates. Native audio,
 provider and IME acceptance are separate. Next evaluate the selected reading
 passage -> spoken question -> explicit Ask path in this same sheet/controller
 family, without another activity, writer or recognizer.
+
+Fixed-snapshot review found Qt's plain editor could normalize complete recognized
+NBSP/CRLF/Unicode separators and weaken a source-length check. Initial c6816df's
+passing 482-case clean/exact run is preserved as intermediate evidence, not final
+acceptance. Reuse CanonicalTextEdit for the listening note and actual Share
+payload/limit; add direct/pending undo, source-based 1600/1601 and same-title
+playing-song failure/cancellation/retry checks. The final 13-case increment and
+485-case regression must bind a new SHA. History audit must explicitly pin both
+historical public style DB blobs and the complete final SHA/rules version, not
+use a filename exception or only the parent audit. Keep the initial rejected
+factory DB finding as a real failed gate followed by a narrow verified correction.
+
+The 13-case targeted suite now passes, including owned successful worker results
+at both legal source-length boundaries. The initial Qt-native polling loop could
+starve Python worker progress under this offscreen harness; an explicit Python
+yield passes without changing its eight-second deadline, runtime ownership or
+database locks. Preserve the failed trace and A/B diagnostics with the checkpoint.
+Run the complete clean-copy and final committed snapshot before final acceptance.
+
+Final clean-copy validation passes 36 groups / 485 registered cases (two Windows
+skips) plus smoke. All runtime and test source is frozen for the final commit;
+this paragraph is the only post-clean documentation change. Exact-commit testing,
+fixed-SHA public-history audit and independent bundle/source restore are recorded
+in `build/checkpoints/v0.20.5-local/ACCEPTANCE.json` only after completion. A missing
+receipt means this increment is unfinished; a matching final receipt completes
+these gates and must be read before repeating validation. Then evaluate the
+spoken reading question as the next bounded voice increment, not more scene
+objects or a repair-only version. No remote or native/provider acceptance is
+implied by this local checkpoint.
 
 ### Completed baseline: v0.19.0
 

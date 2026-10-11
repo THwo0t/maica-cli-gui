@@ -5,8 +5,9 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +24,14 @@ import test_writing_revision as revision_tests
 
 
 class ListeningDictationTests(unittest.TestCase):
-    wait = revision_tests.RevisionWindowTests.wait
+    def wait(self, predicate):
+        deadline = time.monotonic() + 8
+        while not predicate() and time.monotonic() < deadline:
+            QApplication.processEvents()
+            # Yield to Python providers/workers instead of repeatedly holding
+            # the GIL in QTest's native wait while their results are pending.
+            time.sleep(0.005)
+        self.assertTrue(predicate())
 
     @contextmanager
     def window(self):
@@ -174,6 +182,122 @@ class ListeningDictationTests(unittest.TestCase):
             desk.ask_button.click()
             engine.client.chat_with_usage.assert_not_called()
             self.assertEqual(engine.store.recent_messages(), [])
+
+    def test_canonical_direct_append_and_pending_insert_have_one_step_undo(self):
+        for pending in (False, True):
+            with self.subTest(pending=pending), self.window() as (window, engine):
+                spoken = '𐐀 Another\u00a0thought\r\nnext\u2028still\u2029end'
+                desk, provider = self.prepare(window, spoken)
+                original = '😀 Keep\u00a0this\r\nsource\u2028still\u2029end'
+                desk.note.setPlainText(original)
+                self.start(window, desk, provider)
+                before = 'Changed\u00a0draft\r\nnext\u2028line\u2029end' if pending else original
+                if pending:
+                    desk.note.setPlainText(before)
+                self.finish(window, desk)
+                if pending:
+                    self.assertEqual(desk.dictation_phase, 'pending')
+                    self.assertEqual(desk.note.canonicalText(), before)
+                    desk.dictate_button.click()
+                combined = before + '\n' + spoken
+                self.assertEqual(desk.note.canonicalText(), combined)
+                self.assertNotEqual(desk.note.toPlainText(), combined)
+                self.assertEqual(json.loads(desk.prompt('en').split('\n', 1)[1])['my_association'], combined)
+                desk.note.undo()
+                self.assertEqual(desk.note.canonicalText(), before)
+                desk.note.redo()
+                self.assertEqual(desk.note.canonicalText(), combined)
+                engine.client.chat_with_usage.assert_not_called()
+
+    def test_canonical_and_non_bmp_length_limits_use_actual_share_and_direct_path(self):
+        with self.window() as (window, engine):
+            desk, _provider = self.prepare(window)
+            calls = 0
+            results = QSignalSpy(window.worker.finished)
+            for text, allowed in (('x' * 799 + '\r\n' + 'x' * 800, False),
+                                  ('x' * 799 + '\r\n' + 'x' * 799, True),
+                                  ('😀' * 1601, False), ('😀' * 1600, True)):
+                with self.subTest(length=len(text), allowed=allowed):
+                    desk.note.clear()
+                    provider = voice_tests.SyntheticSTT(text)
+                    window.voice_input.provider_factory.return_value = provider
+                    self.start(window, desk, provider)
+                    self.finish(window, desk)
+                    self.assertEqual(desk.note.canonicalText(), text)
+                    engine.client.chat_with_usage.return_value = dict(
+                        content=json.dumps(dict(text='A synthetic reply.', emotion='gentle', action={})),
+                        complete=True, usage={})
+                    desk.ask_button.click()
+                    if allowed:
+                        calls += 1
+                        turn_id = desk.turn_id
+                        self.assertTrue(turn_id)
+                        self.wait(lambda: not desk.turn_id and results.count() == calls)
+                        result = results.at(calls - 1)[0]
+                        self.assertEqual(result['turn_id'], turn_id)
+                        self.assertTrue(result['ok'], result.get('error'))
+                        self.assertEqual(result['text'], 'A synthetic reply.')
+                        self.assertEqual(engine.client.chat_with_usage.call_count, calls,
+                                         (len(text), text[:10], desk.status.text()))
+                        sent = engine.client.chat_with_usage.call_args.args[0]
+                        prompt = next(item['content'] for item in reversed(sent) if item['role'] == 'user')
+                        self.assertEqual(json.loads(prompt.split('\n', 1)[1])['my_association'], text)
+                    else:
+                        window.discuss_song()
+                        self.assertEqual(desk.turn_id, '')
+                        self.assertEqual(engine.client.chat_with_usage.call_count, calls)
+                        with self.assertRaises(ValueError):
+                            desk.prompt('en')
+
+    def test_failed_then_cancelled_capture_retries_on_new_same_title_song_without_stale_focus(self):
+        with self.window() as (window, engine), tempfile.TemporaryDirectory(prefix='maica-song-retry-') as tmp:
+            desk, provider = self.prepare(window, fail=True)
+            desk.title.setText('The same user title')
+            path_a = music_tests.wav_file(tmp, 'a.wav')
+            path_b = music_tests.wav_file(tmp, 'b.wav')
+            desk.music.select(path_a)
+            desk.play_button.click()
+            self.start(window, desk, provider)
+            self.finish(window, desk)
+            self.assertEqual(desk.note.canonicalText(), '')
+            self.assertIn('No dictated thought', desk.status.text())
+            cancelled = voice_tests.SyntheticSTT('Do not insert the old A thought.')
+            window.voice_input.provider_factory.return_value = cancelled
+            old = self.start(window, desk, cancelled)
+            recipient = window.listening_dictation.recipient
+            window.cancel_voice_input()
+            with patch('listening_desk.QFileDialog.getOpenFileName', return_value=(str(path_b), '')):
+                desk.choose_button.click()
+            self.assertEqual(desk.music.path, path_b)
+            self.assertEqual(desk.title.text(), 'The same user title')
+            desk.play_button.click()
+            player_b = desk.music.player
+            fresh = voice_tests.SyntheticSTT('Only the new B association.')
+            window.voice_input.provider_factory.return_value = fresh
+            self.start(window, desk, fresh)
+            new_recipient = window.listening_dictation.recipient
+            self.assertNotEqual(recipient, new_recipient)
+            for result in (dict(ok=True, text='Late A thought'), dict(ok=False, cancelled=True)):
+                window.voice_input._complete(old, result)
+                window.voice_input.routed_finished.emit(recipient, old, result)
+            window.voice_input._receive(old, dict(kind='cancelled'))
+            self.assertTrue(window.voice_input.busy)
+            self.assertEqual(window.listening_dictation.recipient, new_recipient)
+            self.assertEqual(player_b.state, QMediaPlayer.PlaybackState.PausedState)
+            self.assertEqual(player_b.play_count, 1)
+            self.assertIn('input', desk.music.focus)
+            self.assertEqual(desk.note.canonicalText(), '')
+            self.finish(window, desk)
+            self.assertEqual(desk.note.canonicalText(), fresh.text)
+            self.assertEqual(player_b.play_count, 2)
+            self.assertEqual(player_b.state, QMediaPlayer.PlaybackState.PlayingState)
+            engine.client.chat_with_usage.assert_not_called()
+            engine.client.chat_with_usage.return_value = dict(
+                content=json.dumps(dict(text='A fresh synthetic reply.', emotion='gentle', action={})),
+                complete=True, usage={})
+            desk.ask_button.click()
+            self.wait(lambda: not desk.turn_id and desk.reply.toPlainText() == 'A fresh synthetic reply.')
+            engine.client.chat_with_usage.assert_called_once()
 
     def test_track_or_title_changes_retire_capture_and_waiting_insertion(self):
         for change in ('song', 'title'):

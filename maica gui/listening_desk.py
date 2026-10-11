@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
     QMenu, QPushButton, QSlider, QToolButton, QVBoxLayout,
 )
+from canonical_text import CanonicalTextEdit
 
 MAX_AUDIO_BYTES = 256 * 1024 * 1024
 MAX_NOTE_CHARS = 1600
@@ -276,7 +277,7 @@ class ListeningDeskDialog(QDialog):
                             'review the words before Share. The song file is never sent.')
         disclosure.setWordWrap(True)
         layout.addWidget(disclosure)
-        self.note = QPlainTextEdit()
+        self.note = CanonicalTextEdit()
         self.note.setPlaceholderText('Why this song, today? A place it reminds you of, a thought, or a question...')
         layout.addWidget(self.note, 1)
         layout.addWidget(QLabel("Monika's response"))
@@ -333,7 +334,7 @@ class ListeningDeskDialog(QDialog):
         self.status.setText('Selected locally; not playing yet. Your sharing fields are unchanged.')
 
     def prompt(self, language):
-        return song_prompt(self.title.text(), self.note.toPlainText(), language)
+        return song_prompt(self.title.text(), self.note.canonicalText(), language)
 
     def dictation_identity(self):
         return self.music.generation, self.title.text()

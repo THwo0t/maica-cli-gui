@@ -24,11 +24,16 @@ Reuses the shared DraftDictationController, the single voice input controller,
 existing music focus and ordinary bilingual worker/Engine. No new recorder,
 provider, dependency, schema, automatic invitation or permanent panel.
 
-Ten bounded synthetic-provider/offscreen checks cover actual controls, no
+Thirteen bounded synthetic-provider/offscreen checks cover actual controls, no
 partial/automatic sharing, other drafts and recipients, IME/changed drafts,
 undo, pending discard, oversized words, source changes, close/cancel/settings,
 late generations, failure, music intent, paused reading takeover and two
-bilingual worker/Engine exchanges. Native microphone/speaker/provider timing
+bilingual worker/Engine exchanges. The canonical note editor preserves NBSP,
+CRLF, U+2028/U+2029 and non-BMP source through direct/pending insertion and
+one-step undo/redo. Actual Share and direct-call limits use canonical 1600/1601
+characters. A failed capture, cancellation, same-title playing song replacement
+and successful retry keep old results/terminal events out of the new recipient.
+Native microphone/speaker/provider timing
 and native IME acceptance are separate and are not claimed.
 
 Require clean-source and exact-commit regression/smoke, unchanged Web tests,
@@ -37,6 +42,14 @@ local public-development Git/source checkpoint. Exact SHA, counts and artifact
 hashes belong in `build/checkpoints/v0.20.5-local/ACCEPTANCE.json` only after those
 gates pass. No remote publication, real cloud/device operation, private config/
 database/memory changes or original Live2D work. v0.20.4 rollback stays immutable.
+Initial c6816df passed 482-case clean/exact regression but lacks these three raw
+Unicode/retry checks. It is an intermediate rollback point, not final acceptance;
+the follow-up final SHA must pass all 485 cases and the fixed-SHA history audit.
+Targeted canonical/retry checks pass with explicit Python-thread yielding in the
+offscreen wait helper and the same eight-second deadline. Owned successful worker
+results, not merely cleared turn IDs, establish valid boundary shares. The initial
+failed wait trace and comparative scheduling diagnostics remain checkpoint evidence;
+no production database locking or turn guard was weakened to pass a test.
 
 ## Next review
 
