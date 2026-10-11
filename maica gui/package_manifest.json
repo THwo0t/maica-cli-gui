@@ -208,7 +208,7 @@
     "monika desktop pet/assets/runtime/weather/def_night_mask_fb.png": "700af2849ed3985b2a9e1710f50135e03c2d55e1e37f524fe078e60d0d0bbfff",
     "monika desktop pet/monika_pet.py": "9ee0b155c4a5c84219d25b65eef683d6b1ddf0b911b79ec547e08e7ae09001f2",
     "maica cli/table_scene.py": "95dc783d7661c73e4b3b217b2bda52117bafb21d8d4f5d81a3140d967e897fe5",
-    "maica gui/table_desk.py": "584a5915cbba3e35e3ea15d2899b09fce84248c1410b01d298ddb201c1dd8135",
+    "maica gui/table_desk.py": "7ba85a18e65bb7ee9c287272d7631c629ca7a0b02a18a96a4efc306a8d4eee2d",
     "maica gui/table_dictation.py": "65574433e3c04d07d550e93f624a5b6c15fb17f40ca28cb9613920c337eb1779",
     "maica gui/draft_dictation.py": "0c6e0cba38943298edda54cf9f1b5398344009240cc2be72f0303aaf5135e37f"
   }

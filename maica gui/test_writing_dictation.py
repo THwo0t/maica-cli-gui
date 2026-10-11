@@ -13,7 +13,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'maica cli'), str(ROOT / 'maica gui')]
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QInputMethodEvent
+from PySide6.QtGui import QInputMethodEvent, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 from image_attachments import ImageAttachment
@@ -106,6 +106,61 @@ class WritingDictationTests(unittest.TestCase):
             self.assertEqual(desk.parts, [])
             self.assertIn('Nothing was trimmed', desk.status.text())
             self.assertFalse(desk.draft.isReadOnly())
+            engine.client.chat_with_usage.assert_not_called()
+
+    def test_pending_ime_dictation_revises_only_selected_monika_fragment_with_canonical_undo(self):
+        with self.window() as (window, engine):
+            original = '😀 A\u00a0player\r\nwaits\u2028[window]\u2029Last line\r\n'
+            spoken = '𐐀 Another\u00a0thought\r\nnext\u2028still\u2029end'
+            desk, provider = self.prepare(window, spoken)
+            window.input_box.setPlainText('Keep main draft.')
+            window.open_table_desk()
+            table = window.table_dialog
+            table.thought.setPlainText('Keep table thought.')
+            desk.parts = [dict(author='you', text='Before.', edited=False),
+                          dict(author='monika', text=original, edited=False),
+                          dict(author='you', text='After.', edited=False)]
+            desk.refresh()
+            desk.select_fragment(desk.fragments.item(1))
+            before = deepcopy(desk.parts)
+            cursor = desk.draft.textCursor()
+            cursor.setPosition(0)
+            cursor.setPosition(2, QTextCursor.MoveMode.KeepAnchor)
+            desk.draft.setTextCursor(cursor)
+            selection = (cursor.anchor(), cursor.position(), cursor.selectedText())
+            identity = desk.dictation_identity()
+            self.start(window, desk, provider)
+            # Compose the direction while retaining the draft's non-BMP selection.
+            # Qt preedit normally replaces a selection in its own target editor.
+            QApplication.sendEvent(desk.direction, QInputMethodEvent('组合', []))
+            self.assertTrue(desk.composing())
+            self.finish(window, desk)
+            self.assertEqual(desk.dictation_phase, 'pending')
+            self.assertEqual(desk.draft.canonicalText(), original)
+            cursor = desk.draft.textCursor()
+            self.assertEqual((cursor.anchor(), cursor.position(), cursor.selectedText()), selection)
+            self.assertEqual(desk.dictation_identity(), identity)
+            self.assertEqual(desk.parts, before)
+            desk.dictate_button.click()
+            self.assertEqual(desk.dictation_phase, 'pending')
+            QApplication.sendEvent(desk.direction, QInputMethodEvent('', []))
+            self.assertFalse(desk.composing())
+            desk.dictate_button.click()
+            self.assertEqual(desk.draft.canonicalText(), original + spoken)
+            self.assertEqual(desk.parts, before)
+            self.assertEqual(desk.dictation_identity(), identity)
+            desk.draft.undo()
+            self.assertEqual(desk.draft.canonicalText(), original)
+            desk.draft.redo()
+            self.assertEqual(desk.draft.canonicalText(), original + spoken)
+            self.assertEqual(desk.parts, before)
+            self.assertEqual(desk.add_button.text(), 'Apply revision')
+            desk.add_button.click()
+            expected = deepcopy(before)
+            expected[1] = dict(author='monika', text=original + spoken, edited=True)
+            self.assertEqual(desk.parts, expected)
+            self.assertEqual(window.input_box.toPlainText(), 'Keep main draft.')
+            self.assertEqual(table.thought.toPlainText(), 'Keep table thought.')
             engine.client.chat_with_usage.assert_not_called()
 
     def test_ime_and_changed_draft_wait_for_insert_or_explicit_discard(self):

@@ -188,7 +188,7 @@ class TableDeskDialog(QDialog):
 
     def composing(self):
         if self.preedit:
-            self.status.setText('Finish composing your text first. Nothing was sent.')
+            self.status.setText('Finish composing your text first. No Monika invitation was sent.')
             return True
         return False
 

@@ -19,8 +19,12 @@
 ## Validation
 
 Clean-copy regression passes 33 groups / 446 cases (two Windows-only skips),
-smoke checks and 24 Web cases. Nine new cases include two bilingual worker/Engine
-exchanges using synthetic STT/chat. UTF-8, source, credential and resource audits
+smoke checks and 24 Web cases. A subsequent one-case combined review passes
+pending IME, non-BMP/CRLF source, selection and undo when revising an existing
+Monika fragment: explicit Apply retains her authorship and marks the edit.
+The ten new cases also include two bilingual worker/Engine exchanges using
+synthetic STT/chat. The final committed-snapshot gate must cover all 447 cases.
+UTF-8, source, credential and resource audits
 pass 373 maintained files / 144 Python/spec sources / 210 runtime pins. Normal/2x
 offscreen layouts cover 980x640, 1280x800 and 1920x1080 viewports; static sheets
 do not establish native microphone, cloud provider, speaker or IME acceptance.

@@ -80,7 +80,7 @@ an ephemeral connecting message alone is not adequate disclosure.
 Implementation review: Dictate fragment / Finish now writes only to the unapplied
 canonical editor. Changed/composing drafts wait for explicit Insert or Discard;
 page/fragment ownership, reset/restore, tabs, closing/Escape, settings and shutdown
-retire capture. Nine new synthetic-provider cases include two bilingual real
+retire capture. Ten new synthetic-provider cases include two bilingual real
 worker/Engine exchanges and explicit adoption, with correct authorship and no
 factual memory or affection changes. Existing table dictation and writing cases
 remain intact. Clean-copy validation passes 33 groups / 446 cases (two Windows
@@ -93,6 +93,11 @@ gates, not evidence already supplied by the working-copy test. No real microphon
 provider, speaker or native IME acceptance, private-state migration, remote
 publication or paused Live2D work. Review this useful interaction before choosing
 another activity; do not grow the feature list merely to increase version numbers.
+The final review adds a passing combined pending-IME/non-BMP/CRLF/undo case for
+an existing Monika-authored fragment: the draft selection and neighbours stay
+intact until explicit insertion/application, and attribution remains Monika with
+`edited=true`. This one-case supplement follows the 446-case clean-copy run;
+the final committed snapshot must run all 447 cases before its backup receipt.
 
 ### Completed baseline: v0.19.0
 
