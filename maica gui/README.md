@@ -1,4 +1,23 @@
-# MAICA GUI v0.20.1 Local Preview
+# MAICA GUI v0.20.2 Local Preview
+
+## Speak a fragment, keep your authorship
+
+Open **Menu > Together > Read together > Write**, then **Dictate fragment**.
+This explicit capture uses your configured STT, which may send audio to its cloud
+provider. Press **Finish dictation**; complete recognition enters only the
+unapplied fragment. Review/edit it, then separately choose **Add your fragment**
+or **Apply revision**. Nothing is automatically adopted, saved or sent to Monika.
+
+Changed/composing drafts hold recognition for **Insert dictation**. The arrow
+menu can **Discard waiting dictation** without changing typed words. Canonical
+literary characters and undo remain intact; oversized recognition is preserved
+for editing, not silently trimmed. Changing page/target, switching away from Write,
+closing/Escape, settings cancellation and shutdown retire capture. Main/table
+drafts, images and default Listen/F8 remain separate. This reuses the one input
+controller and creates no extra recorder, provider, model or toolbar.
+
+See `v0.20.2_PLAN.md` for the bounded scope. Local/fake-provider validation does
+not establish physical microphone, cloud recognition or native IME acceptance.
 
 ## Speak a thought, then choose
 

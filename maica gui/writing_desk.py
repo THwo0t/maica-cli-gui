@@ -19,7 +19,7 @@ class FragmentList(QListWidget):
 
     def selectionCommand(self, index, event=None):
         desk = self.desk
-        if desk.turn_id or desk.composing() or desk.pending_draft():
+        if desk.turn_id or desk.dictation_phase or desk.composing() or desk.pending_draft():
             # Refuse before Qt applies selection; restoring currentRow in its
             # change signal is too early to prevent a later mouse/key highlight.
             return QItemSelectionModel.SelectionFlag.NoUpdate
@@ -32,6 +32,10 @@ class WritingDesk(QWidget):
     page_requested = Signal(str)
     keep_requested = Signal(dict)
     read_requested = Signal(str)
+    dictate_requested = Signal()
+    discard_dictation_requested = Signal()
+    dictation_target_changed = Signal()
+    hidden = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -46,9 +50,10 @@ class WritingDesk(QWidget):
         self.source_thread = None
         self.saved = ('', [])
         self.reading = False
+        self.dictation_phase = ''
         layout = QVBoxLayout(self)
         intro = QLabel('Make a little page together. Your approved words stay on the left; her next idea waits '
-                       'on the right. Nothing is sent until you invite her.')
+                       'on the right. Only an invitation sends a dialogue request.')
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.title = QLineEdit()
@@ -73,6 +78,20 @@ class WritingDesk(QWidget):
         self.draft.setPlaceholderText('Your next fragment, or a revision of the selected fragment...')
         self.draft.setMaximumHeight(110)
         work.addWidget(self.draft)
+        voice = QHBoxLayout()
+        hint = QLabel('Dictation sends audio to configured STT (possibly cloud); words stay an unapplied draft.')
+        hint.setWordWrap(True)
+        voice.addWidget(hint, 1)
+        self.dictate_button = QToolButton()
+        self.dictate_button.setObjectName('writingDictation')
+        self.dictate_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.dictate_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.dictation_menu = QMenu(self.dictate_button)
+        self.discard_dictation_action = self.dictation_menu.addAction('Discard waiting dictation', self.discard_dictation_requested.emit)
+        self.dictate_button.setMenu(self.dictation_menu)
+        self.dictate_button.clicked.connect(self.dictate_requested)
+        voice.addWidget(self.dictate_button)
+        work.addLayout(voice)
         edits = QHBoxLayout()
         self.add_button = QPushButton('Add your fragment')
         self.new_button = QPushButton('New fragment')
@@ -166,6 +185,18 @@ class WritingDesk(QWidget):
         part = self.selected_part()
         return text != part['text'] if part is not None else bool(text)
 
+    def dictation_identity(self):
+        return (self.page_id, self.work_generation, self.editing, self.fragments.currentRow(),
+                tuple(item.data(Qt.ItemDataRole.UserRole) for item in self.fragments.selectedItems()))
+
+    def set_dictation_phase(self, phase):
+        self.dictation_phase = phase
+        self.update_controls()
+
+    def hideEvent(self, event):
+        self.hidden.emit()
+        super().hideEvent(event)
+
     def selected_part(self):
         return (self.parts[self.editing] if self.editing is not None
                 and 0 <= self.editing < len(self.parts) else None)
@@ -198,6 +229,7 @@ class WritingDesk(QWidget):
 
     def dirty(self):
         return ((self.title.text(), self.parts) != self.saved or self.pending_draft()
+                or self.dictation_phase == 'pending'
                 or bool(self.proposal.canonicalText() and self.proposal_mode in {'contribute', 'revise'}))
 
     def confirmed_discard(self):
@@ -223,17 +255,23 @@ class WritingDesk(QWidget):
 
     def update_controls(self):
         busy = bool(self.turn_id)
+        capturing = self.dictation_phase in {'connecting', 'listening', 'finalizing'}
+        reviewing = bool(self.dictation_phase)
         for widget in (self.title, self.fragments, self.draft, self.direction, self.mode,
                        self.new_button, self.add_button, self.reset_button, self.discard_button):
             widget.setEnabled(not busy)
+        for widget in (self.title, self.fragments, self.direction, self.mode, self.new_button, self.discard_button):
+            widget.setEnabled(not busy and not capturing)
+        self.draft.setReadOnly(capturing)
+        self.add_button.setEnabled(not busy and not reviewing)
         self.proposal.setReadOnly(busy)
-        self.remove_button.setEnabled(not busy and self.selection_matches())
+        self.remove_button.setEnabled(not busy and not reviewing and self.selection_matches())
         reason = ''
         try:
             self.proposed_parts()
         except ValueError as exc:
             reason = str(exc)
-        self.adopt_button.setEnabled(not busy and bool(self.original_proposal) and not reason
+        self.adopt_button.setEnabled(not busy and not reviewing and bool(self.original_proposal) and not reason
                                      and self.proposal_mode in {'contribute', 'revise'}
                                      and self.mode.currentData() == self.proposal_mode)
         self.adopt_button.setToolTip(reason)
@@ -254,17 +292,25 @@ class WritingDesk(QWidget):
                     hint += ' Target changed: replacement is blocked.'
             self.revision_hint.setText(hint)
         for button in (self.keep_button, self.page_button, self.read_button):
-            button.setEnabled(not busy and bool(self.parts))
+            button.setEnabled(not busy and not reviewing and bool(self.parts))
         self.keep_button.setText('Update saved page' if self.source_thread else 'Keep for later')
         self.keep_button.setMenu(self.save_menu if self.source_thread else None)
         self.keep_button.setToolTip('Update the original saved thread, or use the arrow to save a separate new work.'
                                    if self.source_thread else 'Review a new thread and choose Save locally.')
         self.ask_button.setText('Stop reply' if busy else 'Invite Monika')
+        self.ask_button.setEnabled(busy or not reviewing)
+        self.dictate_button.setEnabled(not busy and self.dictation_phase != 'finalizing')
+        self.dictate_button.setText('Finishing...' if self.dictation_phase == 'finalizing'
+                                   else 'Finish dictation' if capturing
+                                   else 'Insert dictation' if self.dictation_phase == 'pending'
+                                   else 'Dictate fragment')
+        self.discard_dictation_action.setEnabled(self.dictation_phase == 'pending')
         self.add_button.setText('Apply revision' if self.editing is not None else 'Add your fragment')
         self.read_button.setText('Stop reading' if self.reading else 'Read page')
+        self.dictation_target_changed.emit()
 
     def add_fragment(self):
-        if self.turn_id or self.composing():
+        if self.turn_id or self.dictation_phase or self.composing():
             return
         parts = deepcopy(self.parts)
         text = self.draft.canonicalText()
@@ -286,7 +332,7 @@ class WritingDesk(QWidget):
         self.status.setText('Updated locally. No model request, factual memory or affection change.')
 
     def new_fragment(self):
-        if self.turn_id or self.composing():
+        if self.turn_id or self.dictation_phase or self.composing():
             return
         if self.pending_draft() and QMessageBox.question(
             self, 'Unapplied fragment', 'Discard this unapplied fragment?',
@@ -300,7 +346,7 @@ class WritingDesk(QWidget):
         self.update_controls()
 
     def select_fragment(self, item):
-        if self.turn_id or self.composing() or self.pending_draft():
+        if self.turn_id or self.dictation_phase or self.composing() or self.pending_draft():
             with QSignalBlocker(self.fragments):
                 self.fragments.setCurrentRow(self.editing if self.editing is not None else -1,
                                              QItemSelectionModel.SelectionFlag.ClearAndSelect)
@@ -314,7 +360,7 @@ class WritingDesk(QWidget):
         self.update_controls()
 
     def remove_fragment(self):
-        if self.turn_id or self.composing() or not self.selection_matches():
+        if self.turn_id or self.dictation_phase or self.composing() or not self.selection_matches():
             return
         del self.parts[self.editing]
         self.work_generation += 1
@@ -323,7 +369,7 @@ class WritingDesk(QWidget):
         self.refresh()
 
     def prompt(self, language):
-        if self.composing() or self.pending_draft():
+        if self.dictation_phase or self.composing() or self.pending_draft():
             raise ValueError('Finish composing and apply your fragment first. It will not be sent silently.')
         mode = self.mode.currentData()
         if mode == 'revise' and not self.selection_matches():
@@ -335,6 +381,8 @@ class WritingDesk(QWidget):
     def ask(self):
         if self.turn_id:
             self.stop_requested.emit()
+        elif self.dictation_phase:
+            self.status.setText('Finish or discard dictation, then review and apply your fragment first.')
         elif self.original_proposal and self.proposal_mode in {'contribute', 'revise'}:
             self.status.setText('Adopt or discard this proposal before inviting another. Your text is unchanged.')
         else:
@@ -369,7 +417,7 @@ class WritingDesk(QWidget):
         self.update_controls()
 
     def adopt(self):
-        if self.turn_id or self.composing() or self.proposal_mode not in {'contribute', 'revise'}:
+        if self.turn_id or self.dictation_phase or self.composing() or self.proposal_mode not in {'contribute', 'revise'}:
             return
         if not self.original_proposal or self.mode.currentData() != self.proposal_mode:
             self.status.setText('Choose the proposal\'s original mode before adopting it, or discard it.')
@@ -397,7 +445,7 @@ class WritingDesk(QWidget):
         self.update_controls()
 
     def with_work(self, callback):
-        if self.turn_id or self.composing() or self.pending_draft():
+        if self.turn_id or self.dictation_phase or self.composing() or self.pending_draft():
             self.status.setText('Finish composing and apply your fragment first.')
             return
         if self.parts:

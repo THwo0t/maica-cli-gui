@@ -88,6 +88,7 @@ from reading_desk import ReadingDeskDialog, reading_prompt
 from listening_desk import ListeningDeskDialog
 from table_desk import TableDeskDialog
 from table_dictation import TableDictationController
+from draft_dictation import DraftDictationController
 from quiet_company import QuietCompanyDialog
 from return_threads_dialog import ReturnThreadsDialog
 from language_runtime import conforms_to_language
@@ -300,6 +301,7 @@ class MainWindow(QMainWindow):
         self.listening_dialog: ListeningDeskDialog | None = None
         self.table_dialog: TableDeskDialog | None = None
         self.table_dictation = TableDictationController(self)
+        self.writing_dictation = DraftDictationController(self)
         self._reading_speech_turn = ''
         self.quiet_dialog: QuietCompanyDialog | None = None
         self.return_threads_dialog: ReturnThreadsDialog | None = None
@@ -1207,6 +1209,11 @@ class MainWindow(QMainWindow):
             writing.read_requested.connect(self.read_passage)
             writing.page_requested.connect(self.export_writing_page)
             writing.keep_requested.connect(self.keep_writing_thread)
+            self.writing_dictation.attach(
+                writing, writing.draft, identity=writing.dictation_identity,
+                ready=lambda: writing.editing is None or writing.selection_matches(),
+                noun='fragment', discard_signal=writing.discard_dictation_requested)
+            writing.dictation_target_changed.connect(self.writing_dictation.target_changed)
         self.reading_dialog.show()
         self.reading_dialog.raise_()
         self.reading_dialog.activateWindow()

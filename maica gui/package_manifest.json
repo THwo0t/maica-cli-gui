@@ -3,7 +3,7 @@
   "files": {
     "maica gui/canonical_text.py": "123b5eedd270a603bb90140016ed152d0d73b1bcbf6c4a1574ed0c0a3da4d4b5",
     "maica cli/creative_writing.py": "87b155f8be50b140405f3b0b5e97fa0f41421e6863beba486a319a258c97a786",
-    "maica gui/writing_desk.py": "e8ea4175d0a26b7f4005f4e2b45c39bfc3abd173fe379119312359094dd53ae6",
+    "maica gui/writing_desk.py": "4f69cf6459d6b31c331d4904f7b55583e464be5b7883db95bdbbf14f7701bbc8",
     "maica cli/app_paths.py": "6c814e975f582baddcdd40da950c4f76e0be6a511c06797e74c284d24a7d5883",
     "maica cli/client.py": "61af226a8b77de524a9d44e6d33b0d894e78513aef719ae1d8656cfbce33413d",
     "maica cli/config_defaults.py": "8ab293111061b7a6bae5b08f60810c781fc458f7ceb177ca215babf626a15001",
@@ -55,7 +55,7 @@
     "maica cli/text_utils.py": "7a3a3c55c8cf13ac4ea8cfdd348586c90e80e96991f8c8ae7b5cbc1341852d36",
     "maica cli/tool_validation.py": "68641e8d544807e8a7e1c64b8bbeb8ba2e7e8a7653d22b333781c2ad07a1990b",
     "maica cli/turn_lifecycle.py": "d3b6d821722aa88199ae0e328b398f23c1d6a980df7aa3dd9cc1d7a12116383e",
-    "maica cli/version.py": "b8f46f6a4bd071a19663b38f93c4c21bee3ffedab6d71477d2fcbc6eade475ab",
+    "maica cli/version.py": "849f1c1ca0aa9da314172e959d6f6513fe07fee40cb98cff9cc521682779bf04",
     "maica cli/wiki_spire.py": "0f19544f475e52748ffa261325d0278ef5fd34faab9b10d7bd1f201ada1f58c8",
     "maica gui assets/runtime/README.md": "c6df1d470fb31a223f2fe98994862d98bf638300b9e7ddb738b2dc8d31986fbd",
     "maica gui assets/runtime/backgrounds/spaceroom-night.png": "d869f89b3b5682317448bd23b8a0ce8f5a567b152f44a999037141d90f665f12",
@@ -117,10 +117,10 @@
     "maica gui/diagnostics.py": "3dc24ca63f7ca07839489501e58602b952bb48f6bc9de5b8565eb50fda508524",
     "maica gui/dialogue_controller.py": "91ba0fadcaa59c90522e2718ba970169e3efe9a7dc4195910441889000d5cc18",
     "maica gui/engine_worker.py": "95299b4e2ed7f418a8b71587f35569353ba1bc94f761c8b7d0732af644bdee1d",
-    "maica gui/gui_app.py": "986767094111702a9dda50f152a2391f1dbf192fe19a3cea6642b33d473c97ae",
+    "maica gui/gui_app.py": "ede8f97e1db2da5c13f50ab9ace6507b201c3c658ad7e2970cf7a59aff2fdae8",
     "maica gui/hold_to_talk.py": "7150949c0f5458ccfa4b5ef0839ff26eadd8fa6c841409580b01841a5d7d9557",
     "maica gui/gui_options.py": "aa89de4cbe005f473625ba7d7903c56cfcc4d82b31038e34f15ba642339ca6d3",
-    "maica gui/gui_theme.py": "cf31cbad4a33466d47909f64491f3d96c8cf7eef5af9e2ac24e7e84ea2646521",
+    "maica gui/gui_theme.py": "a07e05f9ac080bd875dfd34f4cfa4b49fe882167e2303efa2820762fe713ce8a",
     "maica gui/image_composer.py": "01c23f1266691adae5c22ac2ef8037a1d0a7485996777c144d625b265363dea1",
     "maica gui/import_preview_dialog.py": "34f40dbb01a3d972141d75e1acb2940e55a63353bdb4d7181ba7b6e0b77d7d33",
     "maica gui/live2d_access.py": "6aa9ef1fe87dee68ec5c30e9a341083514f472713149292fdb6832474de2a0a1",
@@ -208,7 +208,8 @@
     "monika desktop pet/assets/runtime/weather/def_night_mask_fb.png": "700af2849ed3985b2a9e1710f50135e03c2d55e1e37f524fe078e60d0d0bbfff",
     "monika desktop pet/monika_pet.py": "9ee0b155c4a5c84219d25b65eef683d6b1ddf0b911b79ec547e08e7ae09001f2",
     "maica cli/table_scene.py": "95dc783d7661c73e4b3b217b2bda52117bafb21d8d4f5d81a3140d967e897fe5",
-    "maica gui/table_desk.py": "e64c2cfd978bf514195f548fa6ffc828d9890bd4cd0b9dc72a507cc0af12f229",
-    "maica gui/table_dictation.py": "f051613cdfe7c58b594dbcdee0f83bf153210ccb583da7d2537555a159e2e319"
+    "maica gui/table_desk.py": "584a5915cbba3e35e3ea15d2899b09fce84248c1410b01d298ddb201c1dd8135",
+    "maica gui/table_dictation.py": "65574433e3c04d07d550e93f624a5b6c15fb17f40ca28cb9613920c337eb1779",
+    "maica gui/draft_dictation.py": "0c6e0cba38943298edda54cf9f1b5398344009240cc2be72f0303aaf5135e37f"
   }
 }

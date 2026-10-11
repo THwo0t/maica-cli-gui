@@ -57,9 +57,9 @@ QTextEdit#latestReply {{ background: transparent; border: none; color: {t['ink']
 QScrollArea#chatLog {{ background: transparent; }}
 QFrame#bubbleMonika {{ background: {t['cream']}; }}
 QLabel#notificationStatus {{ color: {t['muted']}; font-size: 11px; }}
-QPushButton, QToolButton#writingSave {{ color: {t['soft']}; background: rgba(192, 135, 148, 18);
+QPushButton, QToolButton#writingSave, QToolButton#writingDictation {{ color: {t['soft']}; background: rgba(192, 135, 148, 18);
     border: 1px solid rgba(178, 128, 127, 70); font-size: 13px; padding: 8px 14px; }}
-QPushButton:hover, QToolButton#writingSave:hover {{ background: rgba(192, 135, 148, 45); }}
+QPushButton:hover, QToolButton#writingSave:hover, QToolButton#writingDictation:hover {{ background: rgba(192, 135, 148, 45); }}
 QPushButton:checked {{ background: #e4c0bd; color: #533f47; }}
 QMenu {{ background: {t['input_bg']}; color: {t['ink']}; border: 1px solid #cfa89b;
     padding: 8px; }}
@@ -199,7 +199,7 @@ QPlainTextEdit#debugPanel {{
     font-family: {t['mono_stack']};
     font-size: 12px;
 }}
-QPushButton, QToolButton#writingSave {{
+QPushButton, QToolButton#writingSave, QToolButton#writingDictation {{
     background: rgba(255, 255, 255, 0.10);
     color: {t['soft']};
     border: none;
@@ -207,12 +207,17 @@ QPushButton, QToolButton#writingSave {{
     padding: 9px 14px;
     font-size: 14px;
 }}
-QPushButton:hover, QToolButton#writingSave:hover {{
+QPushButton:hover, QToolButton#writingSave:hover, QToolButton#writingDictation:hover {{
     background: rgba(255, 255, 255, 0.18);
 }}
-QPushButton:disabled, QToolButton#writingSave:disabled {{
+QPushButton:disabled, QToolButton#writingSave:disabled, QToolButton#writingDictation:disabled {{
     background: rgba(255, 255, 255, 0.06);
     color: {t['muted']};
+}}
+QToolButton#writingDictation::menu-button {{
+    background: transparent;
+    border-left: 1px solid rgba(178, 128, 127, 70);
+    width: 16px;
 }}
 QPushButton[btnRole="primary"] {{
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,

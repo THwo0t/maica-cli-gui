@@ -36,7 +36,7 @@ validation and local checkpoint artifacts follow separately. Explicit Close,
 Escape and hide all retire an unfinished table reply; Qt reject/hide must not
 bypass that boundary.
 
-### Active increment: v0.20.1
+### Local voice checkpoint: v0.20.1
 
 [v0.20.1_PLAN.md](v0.20.1_PLAN.md) connects a deliberate
 spoken thought to this activity through the existing input controller. Do not
@@ -60,14 +60,39 @@ settings cancellation, legacy voice and local music focus. Clean-copy validation
 passes 32 groups / 437 cases (two Windows-specific skips), smoke and 24 Web cases;
 the UTF-8/secrets/source audit passes 370 maintained files / 142 Python/spec sources
 and 209 runtime pins. Normal/2x sheet states and compact Stage layouts were
-inspected offscreen. Exact-commit validation and restored local artifacts remain
-separate follow-up gates, not a claim of physical microphone/provider acceptance.
+inspected offscreen. Commit d1c4ccb also passes exact-commit 32-group/437-case
+regression and smoke; its audited ZIP and independently restored Git bundle are
+under `build/checkpoints/v0.20.1-local/`. No physical microphone/provider acceptance
+or new remote publication is implied.
 
-Review the next bounded scope in [v0.20.2_PLAN.md](v0.20.2_PLAN.md): spoken shared
-writing should enter only the unapplied fragment, retaining canonical text and
-explicit authorship/adoption. No new object, automatic save or extra recorder.
-This is a plan, not an implemented feature. Keep the separately reported dataset
-creative-purpose export concern out of this voice increment.
+### Local implementation checkpoint: v0.20.2
+
+[v0.20.2_PLAN.md](v0.20.2_PLAN.md) connects spoken shared writing only to the
+unapplied fragment, retaining canonical text and explicit authorship/adoption.
+No new object, automatic save or extra recorder. The implementation now shares
+one small draft-delivery seam with the cup scene, rather than copying recognizer
+ownership. Page/fragment identity and hiding protect old results. Keep the
+separately reported dataset creative-purpose export concern out of this increment.
+Review and verify the new interaction before extending it. Persistent voice
+copy must distinguish audio sent to configured STT from dialogue sent on Invite;
+an ephemeral connecting message alone is not adequate disclosure.
+
+Implementation review: Dictate fragment / Finish now writes only to the unapplied
+canonical editor. Changed/composing drafts wait for explicit Insert or Discard;
+page/fragment ownership, reset/restore, tabs, closing/Escape, settings and shutdown
+retire capture. Nine new synthetic-provider cases include two bilingual real
+worker/Engine exchanges and explicit adoption, with correct authorship and no
+factual memory or affection changes. Existing table dictation and writing cases
+remain intact. Clean-copy validation passes 33 groups / 446 cases (two Windows
+platform skips), smoke and 24 Web cases. The source/UTF-8/secrets audit passes
+373 maintained files / 144 Python/spec sources / 210 runtime pins. Normal/2x
+offscreen sheets were inspected at three viewport sizes, including pending and
+listening states. A themed compact arrow menu avoids another permanent button.
+Exact-commit regression and a restored local Git/source checkpoint are the next
+gates, not evidence already supplied by the working-copy test. No real microphone,
+provider, speaker or native IME acceptance, private-state migration, remote
+publication or paused Live2D work. Review this useful interaction before choosing
+another activity; do not grow the feature list merely to increase version numbers.
 
 ### Completed baseline: v0.19.0
 
