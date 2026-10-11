@@ -81,6 +81,7 @@ class QtAudioPlayer(QObject):
         self._smooth_level = 0.0
         self._generation = 0
         self._pcm_player = None
+        self._paused = False
 
     def configure(self, sensitivity: float, output_device: str = '') -> None:
         self.sensitivity = max(0.1, float(sensitivity or 1.0))
@@ -136,6 +137,7 @@ class QtAudioPlayer(QObject):
         path = self.current_path
         self._generation += 1
         self.current_path = ''
+        self._paused = False
         if self._pcm_player is not None:
             self._pcm_player.stop()
         if self.player is not None:
@@ -147,6 +149,27 @@ class QtAudioPlayer(QObject):
         self.amplitude_for.emit(path, 0.0)
         if emit_finished and path:
             self.finished.emit(path)
+
+    def pause(self) -> None:
+        if not self.current_path or self._paused:
+            return
+        self._paused = True
+        if self._pcm_player is not None and self._pcm_player.path == self.current_path:
+            self._pcm_player.pause()
+        elif self.player is not None:
+            self.player.pause()
+        self._smooth_level = 0.0
+        self.amplitude.emit(0.0)
+        self.amplitude_for.emit(self.current_path, 0.0)
+
+    def resume(self) -> None:
+        if not self.current_path or not self._paused:
+            return
+        self._paused = False
+        if self._pcm_player is not None and self._pcm_player.path == self.current_path:
+            self._pcm_player.resume()
+        elif self.player is not None:
+            self.player.play()
 
     def close(self) -> None:
         self.stop()
@@ -196,7 +219,7 @@ class QtAudioPlayer(QObject):
         return None
 
     def _on_playback_state(self, state: QMediaPlayer.PlaybackState) -> None:
-        if state == QMediaPlayer.PlaybackState.PlayingState and self.current_path and not self._started:
+        if state == QMediaPlayer.PlaybackState.PlayingState and self.current_path and not self._started and not self._paused:
             self._started = True
             self.started.emit(self.current_path)
 
@@ -220,7 +243,7 @@ class QtAudioPlayer(QObject):
         self.failed.emit(path, compact_tts_error(text or 'Qt audio playback failed'))
 
     def _on_buffer(self, buffer: QAudioBuffer) -> None:
-        if not self.current_path:
+        if not self.current_path or self._paused:
             return
         level = self.buffer_rms(buffer)
         # Fast attack and gentler release keep the mouth responsive but stable.
@@ -282,6 +305,9 @@ class SpeechSession:
     pending: int = 0
     input_finished: bool = False
     playing: bool = False
+    paused: bool = False
+    synthesis_allowed: bool = True
+    synthesis_condition: threading.Condition = field(default_factory=threading.Condition)
     blocked: bool = False
     filter: StreamingSpeechFilter = field(default_factory=StreamingSpeechFilter)
     config: dict = field(default_factory=dict)
@@ -345,6 +371,57 @@ class SpeechController(QObject):
     def active_turn_id(self) -> str:
         return self._session.turn_id if self._session else ''
 
+    @property
+    def paused(self) -> bool:
+        return bool(self._session and self._session.paused)
+
+    def pause(self, turn_id: str) -> bool:
+        session = self._current(turn_id)
+        if session is None or not session.turn_id.startswith('reading-') or session.paused:
+            return False
+        with session.synthesis_condition:
+            session.paused = True
+            session.synthesis_allowed = False
+        try:
+            if session.playing:
+                self.player.pause()
+        except Exception:
+            if self._session is session:
+                self.cancel('Audio could not pause')
+            return False
+        if self._session is not session or not session.paused:
+            return False
+        self._emit('audio.amplitude', {'turn_id': session.turn_id, 'value': 0.0})
+        if self._session is not session or not session.paused:
+            return False
+        self._emit('speech.paused', {'turn_id': session.turn_id})
+        return True
+
+    def resume(self, turn_id: str) -> bool:
+        session = self._current(turn_id)
+        if session is None or not session.turn_id.startswith('reading-') or not session.paused:
+            return False
+        session.paused = False
+        self._emit('speech.resumed', {'turn_id': session.turn_id, 'playing': session.playing})
+        if self._session is not session or session.paused:
+            return False
+        with session.synthesis_condition:
+            if self._session is not session or session.paused:
+                return False
+            session.synthesis_allowed = True
+            session.synthesis_condition.notify_all()
+        try:
+            if session.playing:
+                self.player.resume()
+            else:
+                self._play_next(session)
+            self._maybe_finish(session)
+        except Exception:
+            if self._session is session:
+                self.cancel('Audio could not continue')
+            return False
+        return True
+
     def configure(self, config: dict[str, Any]) -> None:
         next_workers = self._configured_workers(config)
         previous_device = str(self.config.get('audio_output_device') or '')
@@ -370,7 +447,10 @@ class SpeechController(QObject):
             return
         turn_id = str(turn_id)
         behavior = str(self.config.get('speech_queue_behavior') or 'replace').strip().lower()
-        if self._session is not None and behavior == 'queue':
+        session = self._session
+        reading_takeover = bool(session and session.paused and session.turn_id.startswith('reading-')
+                                and session.turn_id != turn_id)
+        if session is not None and behavior == 'queue' and not reading_takeover:
             self._deferred.setdefault(turn_id, DeferredSpeech(turn_id, config=dict(self.config)))
             return
         generation = self._generation
@@ -384,6 +464,10 @@ class SpeechController(QObject):
             return
         self._generation += 1
         session = SpeechSession(str(turn_id), self._generation, CancellationToken(), config=dict(self.config if config is None else config))
+        def wake_synthesis():
+            with session.synthesis_condition:
+                session.synthesis_condition.notify_all()
+        session.token.add_cancel_callback(wake_synthesis)
         with self._lock:
             self._session = session
         self._emit('speech.started', {'turn_id': session.turn_id})
@@ -505,7 +589,11 @@ class SpeechController(QObject):
             path = ''
             error = ''
             try:
-                token.check()
+                # Admission gate: paused queued work has not reached the provider.
+                # In-flight requests keep their existing cancellation contract.
+                with session.synthesis_condition:
+                    session.synthesis_condition.wait_for(lambda: session.synthesis_allowed or token.cancelled)
+                    token.check()
                 provider = self._provider_factory(config)
                 if (config.get('speech_pcm_streaming_enabled', True)
                         and hasattr(provider, 'synthesize_stream') and hasattr(self.player, 'play_stream')):
@@ -613,14 +701,14 @@ class SpeechController(QObject):
         self._maybe_finish(session)
 
     def _play_next(self, session: SpeechSession) -> None:
-        if self._session is not session or session.token.cancelled or session.playing:
+        if self._session is not session or session.token.cancelled or session.playing or session.paused:
             return
         while session.next_play in session.failed:
             error = session.failed.pop(session.next_play)
             session.next_play += 1
             if error != 'cancelled':
                 self._emit('speech.failed', {'turn_id': session.turn_id, 'error': error})
-                if self._session is not session:
+                if self._session is not session or session.paused:
                     return
         artifact = session.ready.pop(session.next_play, None)
         if artifact is None:
@@ -637,7 +725,7 @@ class SpeechController(QObject):
 
     def _on_audio_started(self, path: str) -> None:
         session = self._session
-        if self._matches_audio(session, path):
+        if self._matches_audio(session, path) and not session.paused:
             self._emit('audio.started', {'turn_id': session.turn_id, 'path': Path(path).name})
 
     def _on_audio_amplitude_for(self, path: str, value: float) -> None:
@@ -646,7 +734,7 @@ class SpeechController(QObject):
 
     def _on_audio_amplitude(self, value: float) -> None:
         session = self._session
-        if session is not None and session.playing:
+        if session is not None and session.playing and (not session.paused or value == 0):
             self._emit('audio.amplitude', {'turn_id': session.turn_id, 'value': float(value)})
 
     def _on_audio_finished(self, path: str) -> None:
@@ -665,6 +753,10 @@ class SpeechController(QObject):
         session = self._session
         if not self._matches_audio(session, path):
             return
+        if session.paused:
+            self.cancel('Paused reading audio failed', quiet=True)
+            self._emit('speech.failed', {'turn_id': session.turn_id, 'error': error})
+            return
         self._release_path(path)
         session.active = None
         session.playing = False
@@ -674,7 +766,7 @@ class SpeechController(QObject):
         self._maybe_finish(session)
 
     def _maybe_finish(self, session: SpeechSession) -> None:
-        if self._session is not session or not session.input_finished:
+        if self._session is not session or not session.input_finished or session.paused:
             return
         if session.pending or session.playing or session.ready:
             return
@@ -683,7 +775,7 @@ class SpeechController(QObject):
             session.next_play += 1
             if error != 'cancelled':
                 self._emit('speech.failed', {'turn_id': session.turn_id, 'error': error})
-                if self._session is not session:
+                if self._session is not session or session.paused:
                     return
         if session.next_play < session.next_sequence:
             return

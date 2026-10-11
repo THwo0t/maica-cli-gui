@@ -56,6 +56,7 @@ def reading_prompt(passage, question='', title='', language='en'):
 class ReadingDeskDialog(QDialog):
     discuss_requested = Signal(str, str, str)
     read_requested = Signal(str)
+    pause_requested = Signal()
     stop_requested = Signal()
     page_requested = Signal(str)
     thread_requested = Signal(str, str, str)
@@ -66,6 +67,7 @@ class ReadingDeskDialog(QDialog):
         self.resize(940, 660)
         self.turn_id = ''
         self.reading = False
+        self.reading_paused = False
         outer = QVBoxLayout(self)
         self.tabs = QTabWidget()
         outer.addWidget(self.tabs)
@@ -123,6 +125,11 @@ class ReadingDeskDialog(QDialog):
         buttons = QHBoxLayout()
         self.read_button = QPushButton('Read passage')
         self.read_button.clicked.connect(self.request_read)
+        self.stop_read_button = QPushButton('Stop')
+        self.stop_read_button.setAutoDefault(False)
+        self.stop_read_button.clicked.connect(self.stop_requested.emit)
+        self.stop_read_button.hide()
+        self.read_button.setToolTip('Pause keeps this reading position; already started synthesis may continue.')
         self.page_button = QPushButton('Make Pressed Page')
         self.page_button.clicked.connect(lambda: self._with_passage(self.page_requested.emit))
         self.ask_button = QPushButton('Ask Monika')
@@ -130,7 +137,7 @@ class ReadingDeskDialog(QDialog):
         self.ask_button.clicked.connect(self.ask)
         close = QPushButton('Back to chat')
         close.clicked.connect(self.close)
-        for button in (self.read_button, self.page_button):
+        for button in (self.read_button, self.stop_read_button, self.page_button):
             buttons.addWidget(button)
         buttons.addStretch()
         buttons.addWidget(self.ask_button)
@@ -181,7 +188,7 @@ class ReadingDeskDialog(QDialog):
 
     def request_read(self):
         if self.reading:
-            self.stop_requested.emit()
+            self.pause_requested.emit()
         else:
             self._with_passage(self.read_requested.emit)
 
@@ -213,10 +220,17 @@ class ReadingDeskDialog(QDialog):
         else:
             self.status.setText('The reading discussion failed. See the main chat notification; your text is unchanged.')
 
-    def set_reading(self, reading):
+    def set_reading(self, reading, paused=False):
+        if self.reading and not reading:
+            text = 'Reading ended. Read again starts a new narration; your draft is unchanged.'
+            self.status.setText(text)
+            self.writing.status.setText(text)
         self.reading = reading
-        self.read_button.setText('Stop reading' if reading else 'Read passage')
+        self.reading_paused = bool(reading and paused)
+        self.read_button.setText('Continue' if self.reading_paused else 'Pause' if reading else 'Read passage')
+        self.stop_read_button.setVisible(reading)
         self.writing.reading = reading
+        self.writing.reading_paused = self.reading_paused
         self.writing.update_controls()
 
     def open_file(self):
@@ -236,3 +250,8 @@ class ReadingDeskDialog(QDialog):
         if self.reading:
             self.stop_requested.emit()
         super().closeEvent(event)
+
+    def hideEvent(self, event):
+        if self.reading:
+            self.stop_requested.emit()
+        super().hideEvent(event)

@@ -106,7 +106,7 @@ public-development bundle were audited and independently restored under
 No real microphone, cloud provider or native IME acceptance was substituted by
 these synthetic/offscreen checks. Main/remote are unchanged.
 
-### Active increment: v0.20.3
+### Local keepsake checkpoint: v0.20.3
 
 [v0.20.3_PLAN.md](v0.20.3_PLAN.md) gives an actual table exchange an optional
 tangible keepsake through the existing Pressed Page. Reuse rather than add a new
@@ -130,6 +130,38 @@ files / 145 Python/spec sources / 210 pins. Day/night normal/2x sheet and page
 layouts were inspected at three viewport sizes. No private state, real provider,
 microphone, native IME or original Live2D was used. Keep the next review
 feature-led and compact rather than automatically creating another panel.
+
+Final checkpoint: 78a0d4f3b0e7149643b920569707129992db4428 passes exact-snapshot
+34 groups / 453 cases, two platform skips, smoke and 24 Web cases. Its restored
+public-development bundle and audited source ZIP are independently preserved in
+`build/checkpoints/v0.20.3-local/`; final review refinements are included.
+
+### Active increment: v0.20.4
+
+[v0.20.4_PLAN.md](v0.20.4_PLAN.md) adds a deliberate bookmark in manual
+reading: Pause / Continue retains the same voice session and ready audio, with
+Stop independent. Reuse the Read/Write sheet, file player and bounded PCM sink;
+no extra panel, Engine, provider or persistent collection. Hold music focus
+while paused. Stop/hide/replacement retires ownership rather than allowing late
+Continue to revive it. Test with synthetic providers/devices only, then preserve
+an exact committed local rollback checkpoint. No new remote publication.
+
+Implementation review: Read passage / Read page now becomes Pause / Continue,
+with Stop available independently and no new permanent control. File position,
+PCM buffer/sink, submitted words, cancellation token and ready segment ordering
+survive repeated pauses; unsent synthesis waits at a cancellable admission gate.
+New ordinary Send takes over paused reading even under queue mode, while ordinary
+chat-to-chat queueing remains unchanged. The first eighteen fake-provider/device
+cases pass three consecutive runs (54 executions) in one process. A nineteenth
+case controls notification timing for Continue followed immediately by Pause;
+condition-based admission rechecks permission after waking. Combined
+window testing exposed deferred fake-music child destruction; explicit disconnect
+and ordered disposal fix the fixture without weakening assertions. Normal/2x
+day/night layouts were inspected at three viewports; source/UTF-8/secrets and 210
+runtime pins pass. Clean-copy and exact-commit full regression and independently
+restored checkpoint receipt remain the final gates. No native/cloud/audio/IME
+acceptance, private state or paused Live2D work is implied. Reassess practical
+repeat-use value before adding more activity surfaces.
 
 ### Completed baseline: v0.19.0
 

@@ -237,7 +237,8 @@ class OwnershipTests(unittest.TestCase):
             root_widget=Mock(), presentation=Mock(), avatar_controller=Mock(), hold_to_talk=SimpleNamespace(
                 held=False, button_mode=False, retire=Mock()),
             voice_input=SimpleNamespace(busy=False, phase='idle', transcript='', cancel=Mock(), start=Mock(), finish=Mock()),
-            dialogue=Mock(), speech=Mock(), tts_enabled=True, tts_button=Mock(),
+            dialogue=Mock(), speech=Mock(paused=False), tts_enabled=True, tts_button=Mock(),
+            _reading_speech_turn='', reading_dialog=None,
             chat_requested=Mock(), image_chat_requested=Mock(), spire_requested=Mock(),
             listen_button=QPushButton(), input_box=QTextEdit(),
             image_composer=SimpleNamespace(images=[], loading=False),

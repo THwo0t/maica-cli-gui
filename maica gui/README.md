@@ -1,4 +1,19 @@
-# MAICA GUI v0.20.3 Local Preview
+# MAICA GUI v0.20.4 Local Preview
+
+## Leave a bookmark in the voice
+
+Manual **Read passage / Read page** now becomes **Pause / Continue** in the same
+Read/Write sheet, with an independent **Stop**. Continue keeps the submitted text,
+ready audio and current playback position; editing the draft does not rewrite the
+reading. Pausing holds music focus and does not reopen the microphone. Already
+started TTS synthesis may continue remotely; Pause is not cancellation of that
+request. Queued segments not yet admitted to synthesis wait for Continue.
+
+Stop, hiding/closing the sheet, TTS-off, a new reply/recording or shutdown retires
+the reading. Continue cannot revive retired audio. File and bounded PCM playback
+reuse their existing players. No new panel, Engine, provider, persistent state or
+automatic invitation. See `v0.20.4_PLAN.md`; synthetic/offscreen checks do not
+establish real cloud, microphone, speaker or native-device pause acceptance.
 
 ## Keep this moment
 
@@ -303,7 +318,7 @@ While the desk is open, idle proactive topics wait rather than interrupt reading
 
 **Read passage** uses the existing voice when enabled, with its usual annotation
 filtering and current reply-language voice. Choose a matching reply language for
-cross-language source narration. **Stop reading** stops that owned audio only;
+cross-language source narration. **Stop** stops that owned reading audio only;
 **Stop reply** uses normal chat cancellation. Opening, editing and selecting text
 never starts a microphone or provider request. **Make Pressed Page** opens the
 existing editable export preview using the selected original words.

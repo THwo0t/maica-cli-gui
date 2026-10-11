@@ -108,6 +108,7 @@ class QtPCMPlayer(QObject):
         self.bins = deque()
         self.level = 0.0
         self.playing = False
+        self.paused = False
         self._generation = 0
         self.timer = QTimer(self)
         self.timer.setInterval(20)
@@ -148,7 +149,7 @@ class QtPCMPlayer(QObject):
             self._fail(str(exc))
 
     def _pump(self):
-        if self.buffer is None or self.sink is None or self.output is None:
+        if self.paused or self.buffer is None or self.sink is None or self.output is None:
             return
         generation = self._generation
         size, done, error, cancelled = self.buffer.snapshot()
@@ -182,14 +183,14 @@ class QtPCMPlayer(QObject):
         if self.written and not self.playing and (processed > 0 or self.sink.state() == QtAudio.State.ActiveState):
             self.playing = True
             self.started.emit(self.path)
-            if generation != self._generation:
+            if generation != self._generation or self.paused:
                 return
         while self.bins and self.bins[0][1] <= processed:
             self.bins.popleft()
         raw = self.bins[0][2] if self.bins and self.bins[0][0] <= processed else 0.0
         self.level += (raw - self.level) * (.68 if raw > self.level else .32)
         self.amplitude_for.emit(self.path, min(1.0, self.level * self.sensitivity))
-        if generation != self._generation:
+        if generation != self._generation or self.paused:
             return
         size, done, error, cancelled = self.buffer.snapshot()
         if cancelled:
@@ -212,6 +213,25 @@ class QtPCMPlayer(QObject):
         if path:
             self.failed.emit(path, error)
 
+    def pause(self):
+        if not self.path or self.sink is None or self.paused:
+            return
+        self.paused = True
+        self.timer.stop()
+        self.sink.suspend()
+        self.level = 0.0
+        self.amplitude_for.emit(self.path, 0.0)
+
+    def resume(self):
+        if not self.path or self.sink is None or not self.paused:
+            return
+        self.paused = False
+        generation = self._generation
+        self.sink.resume()
+        if generation == self._generation and not self.paused:
+            self.timer.start()
+            self._pump()
+
     def stop(self):
         self._generation += 1
         path, self.path = self.path, ''
@@ -227,5 +247,6 @@ class QtPCMPlayer(QObject):
         self.bins.clear()
         self.level = 0.0
         self.playing = False
+        self.paused = False
         if path:
             self.amplitude_for.emit(path, 0.0)

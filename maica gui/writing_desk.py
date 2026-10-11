@@ -32,6 +32,7 @@ class WritingDesk(QWidget):
     page_requested = Signal(str)
     keep_requested = Signal(dict)
     read_requested = Signal(str)
+    pause_requested = Signal()
     dictate_requested = Signal()
     discard_dictation_requested = Signal()
     dictation_target_changed = Signal()
@@ -50,6 +51,7 @@ class WritingDesk(QWidget):
         self.source_thread = None
         self.saved = ('', [])
         self.reading = False
+        self.reading_paused = False
         self.dictation_phase = ''
         layout = QVBoxLayout(self)
         intro = QLabel('Make a little page together. Your approved words stay on the left; her next idea waits '
@@ -142,9 +144,13 @@ class WritingDesk(QWidget):
         self.save_menu.addAction('Save as new', lambda: self.keep(save_as_new=True))
         self.page_button = QPushButton('Make Pressed Page')
         self.read_button = QPushButton('Read page')
+        self.stop_read_button = QPushButton('Stop')
+        self.stop_read_button.clicked.connect(self.stop_requested.emit)
+        self.stop_read_button.hide()
+        self.read_button.setToolTip('Pause keeps the submitted page and audio. Already started synthesis may continue.')
         self.ask_button = QPushButton('Invite Monika')
         self.ask_button.setProperty('btnRole', 'primary')
-        for button in (self.reset_button, self.keep_button, self.page_button, self.read_button):
+        for button in (self.reset_button, self.keep_button, self.page_button, self.read_button, self.stop_read_button):
             footer.addWidget(button)
         footer.addStretch()
         footer.addWidget(self.ask_button)
@@ -306,7 +312,9 @@ class WritingDesk(QWidget):
                                    else 'Dictate fragment')
         self.discard_dictation_action.setEnabled(self.dictation_phase == 'pending')
         self.add_button.setText('Apply revision' if self.editing is not None else 'Add your fragment')
-        self.read_button.setText('Stop reading' if self.reading else 'Read page')
+        self.read_button.setEnabled(self.reading or (not busy and not reviewing and bool(self.parts)))
+        self.read_button.setText('Continue' if self.reading_paused else 'Pause' if self.reading else 'Read page')
+        self.stop_read_button.setVisible(self.reading)
         self.dictation_target_changed.emit()
 
     def add_fragment(self):
@@ -489,7 +497,7 @@ class WritingDesk(QWidget):
 
     def read(self):
         if self.reading:
-            self.stop_requested.emit()
+            self.pause_requested.emit()
         else:
             self.with_work(self.read_requested.emit)
 

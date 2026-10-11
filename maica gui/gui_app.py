@@ -598,17 +598,29 @@ class MainWindow(QMainWindow):
             self._reading_speech_turn = ''
             if self.reading_dialog is not None:
                 self.reading_dialog.set_reading(False)
+        elif reading_turn and output_turn == reading_turn and kind in {'speech.paused', 'speech.resumed'}:
+            if self.reading_dialog is not None:
+                paused = kind == 'speech.paused'
+                self.reading_dialog.set_reading(True, paused)
+                text = ('Reading paused. Continue uses the same submitted text and audio; already started synthesis may continue.'
+                        if paused else 'Continuing the same reading. Edits stay in your draft.')
+                self.reading_dialog.status.setText(text)
+                self.reading_dialog.writing.status.setText(text)
         if kind == 'speech.started' and output_turn:
             self._voice_output_turn = output_turn
             self._voice_output_phase = 'preparing'
         elif output_turn and output_turn == self._voice_output_turn:
             if kind == 'audio.started':
                 self._voice_output_phase = 'playing'
+            elif kind == 'speech.paused':
+                self._voice_output_phase = 'paused'
+            elif kind == 'speech.resumed':
+                self._voice_output_phase = 'playing' if payload.get('playing') else 'preparing'
             elif kind == 'audio.finished':
-                self._voice_output_phase = 'preparing'
+                self._voice_output_phase = 'paused' if self.speech.paused else 'preparing'
             elif kind in {'speech.finished', 'speech.failed', 'speech.cancelled'}:
                 self._voice_output_turn = self._voice_output_phase = ''
-        if kind == 'audio.started':
+        if kind == 'audio.started' or kind == 'speech.resumed' and payload.get('playing'):
             if self.avatar_controller is not None:
                 self.avatar_controller.set_speaking(True)
         elif kind == 'audio.amplitude':
@@ -617,7 +629,7 @@ class MainWindow(QMainWindow):
         elif kind == 'audio.finished':
             if self.avatar_controller is not None:
                 self.avatar_controller.set_mouth_open(0.0)
-        elif kind in {'speech.finished', 'speech.cancelled'}:
+        elif kind in {'speech.finished', 'speech.cancelled', 'speech.paused'}:
             self._stop_avatar_speaking()
         elif kind == 'speech.failed':
             self._stop_avatar_speaking()
@@ -755,6 +767,10 @@ class MainWindow(QMainWindow):
             self._stop_avatar_speaking()
         if previous_output and not self.speech.active_turn_id and self.listening_dialog is not None:
             self.listening_dialog.music.set_focus('speech', previous_output, False)
+        if self._reading_speech_turn and self.speech.active_turn_id != self._reading_speech_turn:
+            self._reading_speech_turn = ''
+            if self.reading_dialog is not None:
+                self.reading_dialog.set_reading(False)
         self._refresh_voice_status()
 
     def _apply_avatar_settings(self, config: dict[str, Any], force: bool = False) -> None:
@@ -828,6 +844,9 @@ class MainWindow(QMainWindow):
 
     def _request_turn(self, source: str, text: str, images=(), *, turn_id=None) -> None:
         turn_id = turn_id or str(uuid.uuid4())
+        reading_turn = getattr(self, '_reading_speech_turn', '')
+        if reading_turn and self.speech.active_turn_id == reading_turn and self.speech.paused:
+            self.stop_tts()
         self.voice_resume_timer.stop()
         self.voice_input.cancel()
         self._voice_pending_text = ''
@@ -1016,6 +1035,8 @@ class MainWindow(QMainWindow):
                     text += '  ' + transcript[-160:]
             elif self._voice_output_phase == 'playing':
                 text = 'Speaking... Press Listen to interrupt.'
+            elif self._voice_output_phase == 'paused':
+                text = 'Reading paused. Continue or Stop in Read together; Listen replaces it.'
             elif not self.input_box.isEnabled() and (self.tts_enabled or self.voice_conversation):
                 text = 'Thinking... Voice input is paused.'
             elif self._voice_output_phase == 'preparing':
@@ -1200,6 +1221,7 @@ class MainWindow(QMainWindow):
             self.reading_dialog = ReadingDeskDialog(self)
             self.reading_dialog.discuss_requested.connect(self.discuss_reading)
             self.reading_dialog.read_requested.connect(self.read_passage)
+            self.reading_dialog.pause_requested.connect(self.toggle_reading_pause)
             self.reading_dialog.stop_requested.connect(self.stop_reading)
             self.reading_dialog.page_requested.connect(self.open_pressed_page)
             self.reading_dialog.thread_requested.connect(self.keep_reading_thread)
@@ -1207,6 +1229,7 @@ class MainWindow(QMainWindow):
             writing.discuss_requested.connect(self.discuss_writing)
             writing.stop_requested.connect(self.stop_writing)
             writing.read_requested.connect(self.read_passage)
+            writing.pause_requested.connect(self.toggle_reading_pause)
             writing.page_requested.connect(self.export_writing_page)
             writing.keep_requested.connect(self.keep_writing_thread)
             self.writing_dictation.attach(
@@ -1558,6 +1581,18 @@ class MainWindow(QMainWindow):
         status.setText('Reading with your existing voice. Speech skips annotations; the source is unchanged.')
         self.speech.begin(self._reading_speech_turn)
         self.speech.finish(self._reading_speech_turn, passage)
+
+    def toggle_reading_pause(self) -> None:
+        turn_id = self._reading_speech_turn
+        if (self._shutdown_started or not self.tts_enabled or not self.reading_dialog
+                or not self.reading_dialog.isVisible() or not turn_id.startswith('reading-')
+                or self.speech.active_turn_id != turn_id):
+            return
+        self.last_user_activity = dt.datetime.now()
+        if self.speech.paused:
+            self.speech.resume(turn_id)
+        else:
+            self.speech.pause(turn_id)
 
     def stop_reading(self) -> None:
         if self._shutdown_started:
