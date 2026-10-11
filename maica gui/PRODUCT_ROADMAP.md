@@ -281,7 +281,7 @@ independently restored bundle hashes were rechecked. The sealed receipt under
 `build/checkpoints/v0.20.6-local/` completes the earlier remaining gates; preserve
 it and v0.20.5 immutably rather than repeat completed validation.
 
-### Active increment: v0.20.7
+### Local daily-flow checkpoint: v0.20.7
 
 [v0.20.7_PLAN.md](v0.20.7_PLAN.md) follows actual daily use rather than adding
 another feature surface. The baseline ordinary/2x offscreen journey covers chat,
@@ -321,6 +321,46 @@ must complete before `build/checkpoints/v0.20.7-local/ACCEPTANCE.json` seals the
 increment. A matching final receipt completes those gates; read it instead of
 repeating completed validation. Then reassess the existing voice/activity goals
 without automatically inventing another surface or repair-led version.
+
+### Active increment: v0.20.8
+
+[v0.20.8_PLAN.md](v0.20.8_PLAN.md) follows a passing repeat-use review of the
+existing shared page: English/Chinese at normal/2x scale each Save, restart,
+Open, explicitly Invite/edit/adopt, Update the same UUID, export exact UTF-8
+and restart/Open again. Original authors, note, creation date, canonical text,
+main draft/images and the single-entry shelf remain intact. Each journey uses
+one fake model call only. No preservation fix or new collection is needed.
+
+The practical gap is voice on return: dictate a reviewable question for an
+already saved open thread, then explicitly Continue. Reuse the shelf, shared
+draft recipient, existing recorder and one Engine. Capture is not permission to
+send, save or modify a passage/note/work. Bind it to that saved context and retire
+old delivery on change/hide. Finish this bounded interaction and local rollback
+evidence before extending the feature list. No private state, native microphone,
+cloud provider, remote publication or original Live2D work.
+
+Implementation review: Dictate question / Finish / Insert now routes the existing
+recognizer only to a saved open thread's canonical question. Recognition is
+reviewable, never an automatic Continue or save. Ten targeted cases cover owned
+delivery, full Unicode/undo/IME, complete 1200/1201-character requests, source
+changes, hide/settings/shutdown, retry and audio focus. Actual temporary
+preview/replace/reload covers changed and identical UUIDs under a new database
+epoch; a replay of the pre-fix callback reproduces pending delivery blocking
+refresh. Successful import now retires it before loading; failed loading keeps
+recording/Continue unavailable until an owned reload, preserving the typed
+question. Clean-copy regression passes 39 groups / 511 registered cases, 509
+passed and two Windows skips, smoke and 24 unchanged Web cases. Source/UTF-8/
+secrets/resource checks pass 391 maintained files / 150 Python/spec sources /
+210 pins. Thirty-six day/night normal/2x constructed layout states are separate
+from the four baseline actual-control repeat-use journeys. Neither establishes
+native microphone, cloud, speaker or physical IME acceptance. Runtime and tests
+are frozen; this review is the only post-clean documentation change. Final
+committed-snapshot regression, fixed-SHA public-history audit and independently
+restored bundle/source backups must complete before
+`build/checkpoints/v0.20.8-local/ACCEPTANCE.json` seals the increment. A matching
+receipt completes those gates; inspect it rather than repeat them. Reassess
+practical voice/activity value before another version, not another panel by
+default. Previous checkpoints remain immutable; this increment is local only.
 
 ### Completed baseline: v0.19.0
 

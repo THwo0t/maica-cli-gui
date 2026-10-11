@@ -1,10 +1,26 @@
-# MAICA GUI v0.20.7 Local Preview
+# MAICA GUI v0.20.8 Local Preview
+
+## A spoken question when we return
+
+In **Menu > Threads to return to**, select a saved open thread and choose
+**Dictate question**, **Finish dictation**, review/edit, then **Continue with
+Monika**. The global Finish control also names the saved-thread question.
+Configured STT may use cloud processing; only explicitly captured microphone
+audio goes to STT, never the saved original, note or attributed work.
+
+Changed/composing questions wait for **Insert dictation** or the arrow menu's
+**Discard waiting dictation**. Recognition keeps complete Unicode and source
+line endings; more than 1200 characters stay editable but cannot be sent until
+shortened. Dictation does not save or continue automatically. Changing the saved
+context or hiding retires old delivery. The existing main draft, images and local
+music intent stay separate. See `v0.20.8_PLAN.md`; synthetic/offscreen validation
+is not native microphone, provider, speaker or physical IME acceptance.
 
 ## Know where the voice goes
 
 During activity dictation, the existing voice status, global **Finish** tooltip
 and accessible name identify the destination: Read question, Write fragment,
-song thought or cup thought. Finishing leaves a draft to review, not an automatic
+saved-thread question, song thought or cup thought. Finishing leaves a draft to review, not an automatic
 Ask/Invite/Share. Ordinary Listen returns to the main chat draft after that input
 ends or is cancelled.
 

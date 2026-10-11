@@ -304,6 +304,7 @@ class MainWindow(QMainWindow):
         self.writing_dictation = DraftDictationController(self)
         self.reading_dictation = DraftDictationController(self)
         self.listening_dictation = DraftDictationController(self)
+        self.thread_dictation = DraftDictationController(self)
         self._reading_speech_turn = ''
         self.quiet_dialog: QuietCompanyDialog | None = None
         self.return_threads_dialog: ReturnThreadsDialog | None = None
@@ -1030,6 +1031,7 @@ class MainWindow(QMainWindow):
         recipient = getattr(getattr(self.voice_input, 'session', None), 'recipient', '')
         destination = next((label for name, label in (
             ('reading_dictation', 'Read question'), ('writing_dictation', 'Write fragment'),
+            ('thread_dictation', 'saved-thread question'),
             ('listening_dictation', 'song thought'), ('table_dictation', 'cup thought'))
             if recipient and getattr(getattr(self, name, None), 'recipient', '') == recipient), '')
         self.listen_button.setToolTip(
@@ -1403,6 +1405,11 @@ class MainWindow(QMainWindow):
             desk.discuss_requested.connect(self.discuss_return_thread)
             desk.stop_requested.connect(self.stop_return_thread)
             desk.write_requested.connect(self.restore_writing_page)
+            self.thread_dictation.attach(
+                desk, desk.question, identity=desk.dictation_identity,
+                ready=desk.dictation_ready, noun='question', limit=1200,
+                discard_signal=desk.discard_dictation_requested)
+            desk.dictation_target_changed.connect(self.thread_dictation.target_changed)
         desk = self.return_threads_dialog
         desk.show()
         desk.raise_()
@@ -1763,6 +1770,7 @@ class MainWindow(QMainWindow):
         if payload.get('action') == 'preview_import':
             self.confirm_import_preview(payload)
         if payload.get('action') == 'import_user_data' and self.return_threads_dialog is not None:
+            self.return_threads_dialog.invalidate_dictation(storage_changed=True)
             self.return_threads_dialog.request_storage('load')
         self.update_context_label(payload)
         if payload.get('action') in {'snapshot', ''}:

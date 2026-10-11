@@ -5,7 +5,7 @@ from copy import deepcopy
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
+    QMenu, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QToolButton, QVBoxLayout, QWidget,
 )
 from return_threads import validate_fields, continuation_prompt
 from canonical_text import CanonicalTextEdit
@@ -16,6 +16,10 @@ class ReturnThreadsDialog(QDialog):
     discuss_requested = Signal()
     stop_requested = Signal()
     write_requested = Signal(dict)
+    dictate_requested = Signal()
+    discard_dictation_requested = Signal()
+    dictation_target_changed = Signal()
+    hidden = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -32,6 +36,8 @@ class ReturnThreadsDialog(QDialog):
         self.pending_writing_prefill = None
         self.turn_id = ''
         self.work = None
+        self.dictation_phase = ''
+        self.context_generation = 0
         layout = QVBoxLayout(self)
         intro = QLabel('Keep a question or shared page, not every conversation. Saving is local; only Continue '
                        'sends the selected original and note. Shared pages retain their fictional purpose. Nothing resumes automatically.')
@@ -76,6 +82,23 @@ class ReturnThreadsDialog(QDialog):
         for button in (self.save_button, self.close_thread_button, self.delete_button):
             edits.addWidget(button)
         right.addLayout(edits)
+        question_row = QHBoxLayout()
+        question_row.addWidget(QLabel('Your question now'), 1)
+        self.dictate_button = QToolButton()
+        self.dictate_button.setObjectName('threadDictation')
+        self.dictate_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.dictate_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.dictation_menu = QMenu(self.dictate_button)
+        self.discard_dictation_action = self.dictation_menu.addAction(
+            'Discard waiting dictation', self.discard_dictation_requested.emit)
+        self.dictate_button.setMenu(self.dictation_menu)
+        self.dictate_button.clicked.connect(self.dictate_requested)
+        question_row.addWidget(self.dictate_button)
+        right.addLayout(question_row)
+        disclosure = QLabel('Dictation uses configured STT (possibly cloud). Only microphone audio goes to STT; '
+                            'review before Continue. Saved words and notes are not sent to STT.')
+        disclosure.setWordWrap(True)
+        right.addWidget(disclosure)
         self.question = CanonicalTextEdit()
         self.question.setPlaceholderText('What would you like to discuss now? (optional, not saved with the thread)')
         self.question.setMaximumHeight(65)
@@ -112,6 +135,9 @@ class ReturnThreadsDialog(QDialog):
         self.filter.currentIndexChanged.connect(self.refresh_list)
         self.list.itemClicked.connect(self.select_item)
         self.list.itemActivated.connect(self.select_item)
+        for editor in (self.title, self.source, self.note):
+            editor.textChanged.connect(self.update_controls)
+        self.filter.currentIndexChanged.connect(self.dictation_target_changed)
         for button in self.findChildren(QPushButton):
             button.setAutoDefault(False)
         self.update_controls()
@@ -124,6 +150,29 @@ class ReturnThreadsDialog(QDialog):
 
     def dirty(self):
         return self.fields() != self.baseline
+
+    def dictation_ready(self):
+        item = next((item for item in self.items if item['id'] == self.selected_id), None)
+        return bool(self.state is not None and item and not item['closed'] and not self.pending and not self.dirty())
+
+    def dictation_identity(self):
+        return (self.context_generation, self.selected_id, deepcopy(self.state), deepcopy(self.fields()),
+                self.filter.currentIndex())
+
+    def set_dictation_phase(self, phase):
+        self.dictation_phase = phase
+        self.update_controls()
+
+    def invalidate_dictation(self, *, storage_changed=False):
+        if storage_changed:
+            self.state = None
+        self.context_generation += 1
+        self.dictation_target_changed.emit()
+
+    def hideEvent(self, event):
+        self.invalidate_dictation()
+        self.hidden.emit()
+        super().hideEvent(event)
 
     def composing(self):
         return (any(editor.textCursor().block().layout().preeditAreaText()
@@ -148,6 +197,7 @@ class ReturnThreadsDialog(QDialog):
     def new_thread(self, text='', note='', title='', work=None):
         if self.pending or self.turn_id or not self.can_leave_draft():
             return False
+        self.invalidate_dictation()
         self.writing_receipt = None
         self.selected_id = ''
         self.work = deepcopy(work)
@@ -163,7 +213,7 @@ class ReturnThreadsDialog(QDialog):
         return True
 
     def prepare_writing_save(self, item):
-        if self.pending or self.turn_id:
+        if self.pending or self.turn_id or self.dictation_phase:
             return False
         if item['id']:
             if item['expected'] != self.state or not any(old['id'] == item['id'] for old in self.items):
@@ -214,6 +264,7 @@ class ReturnThreadsDialog(QDialog):
         item = next((item for item in self.items if item['id'] == identifier), None)
         if item is None:
             return
+        self.invalidate_dictation()
         self.writing_receipt = None
         self.selected_id = identifier
         self.work = deepcopy(item.get('work'))
@@ -231,21 +282,37 @@ class ReturnThreadsDialog(QDialog):
 
     def update_controls(self):
         busy = bool(self.pending or self.turn_id)
+        reviewing = bool(self.dictation_phase)
+        capturing = self.dictation_phase in {'connecting', 'listening', 'finalizing'}
         for widget in (self.title, self.source, self.note, self.question, self.list, self.filter,
                        self.new_button, self.reload_button):
             widget.setEnabled(not busy)
-        self.save_button.setEnabled(not busy and self.state is not None)
+        self.question.setReadOnly(busy or capturing)
+        self.reload_button.setEnabled(not busy and not reviewing)
+        self.save_button.setEnabled(not busy and not reviewing and self.state is not None)
         item = next((item for item in self.items if item['id'] == self.selected_id), None)
         self.close_thread_button.setText('Reopen thread' if item and item['closed'] else 'Close thread')
-        self.close_thread_button.setEnabled(not busy and item is not None)
-        self.delete_button.setEnabled(not busy and item is not None)
-        self.continue_button.setEnabled(bool(self.turn_id) or (not busy and item is not None and not item['closed']))
+        self.close_thread_button.setEnabled(not busy and not reviewing and item is not None)
+        self.delete_button.setEnabled(not busy and not reviewing and item is not None)
+        self.continue_button.setEnabled(bool(self.turn_id) or (not busy and not reviewing and self.state is not None
+                                                             and item is not None and not item['closed']))
         self.continue_button.setText('Stop reply' if self.turn_id else 'Continue with Monika')
         self.write_button.setVisible(self.work is not None)
-        self.write_button.setEnabled(not busy and item is not None)
+        self.write_button.setEnabled(not busy and not reviewing and self.state is not None and item is not None)
+        self.dictate_button.setEnabled(not busy and self.dictation_phase != 'finalizing'
+                                       and (reviewing or self.dictation_ready()))
+        self.dictate_button.setText('Finishing...' if self.dictation_phase == 'finalizing'
+                                   else 'Finish dictation' if capturing
+                                   else 'Insert dictation' if self.dictation_phase == 'pending'
+                                   else 'Dictate question')
+        self.discard_dictation_action.setEnabled(self.dictation_phase == 'pending')
+        self.dictation_target_changed.emit()
 
     def request_storage(self, action, *, fields=None, expected=None, writing_receipt=None):
         if self.pending or self.turn_id:
+            return
+        if self.dictation_phase:
+            self.status.setText('Finish dictation and insert or discard waiting words before changing saved threads.')
             return
         if self.composing():
             self.status.setText('Finish composing your text before changing this thread.')
@@ -319,7 +386,7 @@ class ReturnThreadsDialog(QDialog):
         self.update_controls()
 
     def open_shared_page(self):
-        if self.pending or self.turn_id or self.composing() or self.dirty():
+        if self.pending or self.turn_id or self.dictation_phase or self.composing() or self.dirty():
             self.status.setText('Save your edits and finish composing before opening this work.')
             return
         item = next((item for item in self.items if item['id'] == self.selected_id), None)
@@ -332,7 +399,7 @@ class ReturnThreadsDialog(QDialog):
             self.request_storage('reopen' if item['closed'] else 'close')
 
     def delete_thread(self):
-        if self.composing() or self.pending or self.turn_id:
+        if self.composing() or self.pending or self.turn_id or self.dictation_phase:
             return
         if QMessageBox.question(self, 'Delete saved thread', 'Remove this thread from the local shelf? '
                                 'Existing chat history and memories are not deleted.',
@@ -341,6 +408,10 @@ class ReturnThreadsDialog(QDialog):
             self.request_storage('delete')
 
     def prompt(self, language):
+        if self.dictation_phase or self.composing():
+            raise ValueError('Finish dictation and composing, then review the question before continuing.')
+        if self.state is None:
+            raise ValueError('Reload the local shelf before continuing. Your question is unchanged.')
         item = next((item for item in self.items if item['id'] == self.selected_id), None)
         if not item or item['closed'] or self.dirty():
             raise ValueError('Save your edits and choose an open thread before continuing.')
@@ -349,6 +420,8 @@ class ReturnThreadsDialog(QDialog):
     def request_discussion(self):
         if self.turn_id:
             self.stop_requested.emit()
+        elif self.dictation_phase:
+            self.status.setText('Finish dictation and review or discard the waiting question before continuing.')
         elif self.composing():
             self.status.setText('Finish composing your text before continuing.')
         elif not self.pending:
