@@ -29,10 +29,12 @@ cancellation/late results, language switching, four actual worker/Engine fake
 exchanges, unchanged main drafts/images and music intent, zero factual memory/
 affection changes, bounded motion and compact menus. Clean-copy regression passes
 31 groups / 428 cases (two platform skips), plus smoke and 24 Web tests. The
-maintained audit passes 365 files / 140 Python/spec sources / 208 runtime pins.
+maintained audit passes 366 files / 140 Python/spec sources / 208 runtime pins.
 Normal/2x offscreen Stage and sheet layouts were inspected at three sizes; this
 does not establish real provider, speaker or native IME acceptance. Exact-commit
-validation and local checkpoint artifacts follow separately.
+validation and local checkpoint artifacts follow separately. Explicit Close,
+Escape and hide all retire an unfinished table reply; Qt reject/hide must not
+bypass that boundary.
 
 Next useful increment: [v0.20.1_PLAN.md](v0.20.1_PLAN.md) connects a deliberate
 spoken thought to this activity through the existing input controller. Do not

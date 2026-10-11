@@ -277,10 +277,10 @@ class TableDeskDialog(QDialog):
         self.ask_button.setEnabled(busy or self.phase == 'together')
         self.ask_button.setText('Stop reply' if busy else 'Invite Monika')
 
-    def closeEvent(self, event):
+    def hideEvent(self, event):
         if self.turn_id:
             self.stop_requested.emit()
             self.pending, self.turn_id = None, ''
             self.update_controls()
         self.preview.animation.stop()
-        super().closeEvent(event)
+        super().hideEvent(event)

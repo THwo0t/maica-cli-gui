@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'maica cli'), str(ROOT / 'maica gui')]
-from PySide6.QtCore import QEvent, QRectF
+from PySide6.QtCore import QEvent, QRectF, Qt
 from PySide6.QtGui import QInputMethodEvent
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication
@@ -135,12 +135,16 @@ class TableTests(unittest.TestCase):
             desk.accept_result(dict(terminal, turn_id='owned'))
             self.assertEqual(desk.exchanges, [])
             self.assertEqual(desk.thought.toPlainText(), 'Keep this.')
-        desk.begin_discussion('closing')
-        desk.close()
-        desk.accept_result(dict(ok=True, turn_id='closing', text='Late'))
-        self.assertEqual(desk.exchanges, [])
-        self.assertEqual(desk.phase, 'together')
-        self.assertEqual(desk.turn_id, '')
+        for hide in (desk.close, desk.hide, lambda: QTest.keyClick(desk, Qt.Key.Key_Escape)):
+            desk.show()
+            desk.begin_discussion('closing')
+            stopped = QSignalSpy(desk.stop_requested)
+            hide()
+            self.assertEqual(stopped.count(), 1)
+            desk.accept_result(dict(ok=True, turn_id='closing', text='Late'))
+            self.assertEqual(desk.exchanges, [])
+            self.assertEqual(desk.phase, 'together')
+            self.assertEqual(desk.turn_id, '')
 
     def test_stage_bounds_motion_and_visibility(self):
         owner = presentation_tests.Owner()

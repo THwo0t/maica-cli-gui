@@ -24,10 +24,12 @@ UTF-8 only; no new dependency, model or background microphone/provider use.
 
 Clean-copy regression passes 31 groups / 428 cases, including 11 new table cases,
 plus smoke and 24 Web tests. Two Windows-specific checks are skipped on Arch.
-UTF-8/syntax and secrets/resource audits pass for 365 maintained files, 140
+UTF-8/syntax and secrets/resource audits pass for 366 maintained files, 140
 Python/spec sources and 208 runtime pins. Offscreen normal/2x Stage and sheet
 layouts were inspected at 980x640, 1280x800 and 1920x1080. The final committed
 snapshot and verified source/bundle receipts are kept under local checkpoints.
+Close, Escape and direct hide all retire the unfinished invitation without
+discarding the local thought or accepting a late reply.
 
 Fake-provider and offscreen checks are development evidence only. Physical
 speakers, native IME, cloud chat/TTS/STT timing and interactive desktop approval
