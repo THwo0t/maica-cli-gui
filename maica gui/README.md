@@ -1,4 +1,23 @@
-# MAICA GUI v0.20.2 Local Preview
+# MAICA GUI v0.20.3 Local Preview
+
+## Keep this moment
+
+Inside **A second cup**, **Keep this moment** opens an editable Pressed Page
+from the last completed invitation: your submitted thought and her validated
+reply are labelled separately, with the drink in the margin. Today's unsent
+edits, temporary streams, failures and main chat are not quotation sources.
+Only an explicit PNG or UTF-8 text export saves a file. Previewing never makes
+a memory, requests a model, records audio or interrupts speech/music.
+
+The last completed exchange remains available after putting away the cups or
+hiding the sheet, until a new pair starts a new moment. Open previews freeze
+their own words. Oversized replies remain complete and editable under existing
+page limits; nothing is silently shortened. The table thought uses its existing
+plain-text request representation; final reply source characters are preserved
+by the page editor. Personal exports are not public release resources.
+
+See `v0.20.3_PLAN.md`. Native voice/provider/IME acceptance remains separate from
+temporary-state, synthetic-provider and offscreen checks.
 
 ## Speak a fragment, keep your authorship
 

@@ -55,7 +55,7 @@
     "maica cli/text_utils.py": "7a3a3c55c8cf13ac4ea8cfdd348586c90e80e96991f8c8ae7b5cbc1341852d36",
     "maica cli/tool_validation.py": "68641e8d544807e8a7e1c64b8bbeb8ba2e7e8a7653d22b333781c2ad07a1990b",
     "maica cli/turn_lifecycle.py": "d3b6d821722aa88199ae0e328b398f23c1d6a980df7aa3dd9cc1d7a12116383e",
-    "maica cli/version.py": "849f1c1ca0aa9da314172e959d6f6513fe07fee40cb98cff9cc521682779bf04",
+    "maica cli/version.py": "219861932ff567e436733677b890a5a8a1f08007cee5c5e7ab980754618824d5",
     "maica cli/wiki_spire.py": "0f19544f475e52748ffa261325d0278ef5fd34faab9b10d7bd1f201ada1f58c8",
     "maica gui assets/runtime/README.md": "c6df1d470fb31a223f2fe98994862d98bf638300b9e7ddb738b2dc8d31986fbd",
     "maica gui assets/runtime/backgrounds/spaceroom-night.png": "d869f89b3b5682317448bd23b8a0ce8f5a567b152f44a999037141d90f665f12",
@@ -117,7 +117,7 @@
     "maica gui/diagnostics.py": "3dc24ca63f7ca07839489501e58602b952bb48f6bc9de5b8565eb50fda508524",
     "maica gui/dialogue_controller.py": "91ba0fadcaa59c90522e2718ba970169e3efe9a7dc4195910441889000d5cc18",
     "maica gui/engine_worker.py": "95299b4e2ed7f418a8b71587f35569353ba1bc94f761c8b7d0732af644bdee1d",
-    "maica gui/gui_app.py": "ede8f97e1db2da5c13f50ab9ace6507b201c3c658ad7e2970cf7a59aff2fdae8",
+    "maica gui/gui_app.py": "9baa3812a4d1b9427d38e811dec7be9a0bc22edf170287b927a87b7eb8e189cd",
     "maica gui/hold_to_talk.py": "7150949c0f5458ccfa4b5ef0839ff26eadd8fa6c841409580b01841a5d7d9557",
     "maica gui/gui_options.py": "aa89de4cbe005f473625ba7d7903c56cfcc4d82b31038e34f15ba642339ca6d3",
     "maica gui/gui_theme.py": "a07e05f9ac080bd875dfd34f4cfa4b49fe882167e2303efa2820762fe713ce8a",
@@ -208,7 +208,7 @@
     "monika desktop pet/assets/runtime/weather/def_night_mask_fb.png": "700af2849ed3985b2a9e1710f50135e03c2d55e1e37f524fe078e60d0d0bbfff",
     "monika desktop pet/monika_pet.py": "9ee0b155c4a5c84219d25b65eef683d6b1ddf0b911b79ec547e08e7ae09001f2",
     "maica cli/table_scene.py": "95dc783d7661c73e4b3b217b2bda52117bafb21d8d4f5d81a3140d967e897fe5",
-    "maica gui/table_desk.py": "7ba85a18e65bb7ee9c287272d7631c629ca7a0b02a18a96a4efc306a8d4eee2d",
+    "maica gui/table_desk.py": "eeb55798d222f96a624799ebb72c654be7696f222059d9980eec0272adf1c7bc",
     "maica gui/table_dictation.py": "65574433e3c04d07d550e93f624a5b6c15fb17f40ca28cb9613920c337eb1779",
     "maica gui/draft_dictation.py": "0c6e0cba38943298edda54cf9f1b5398344009240cc2be72f0303aaf5135e37f"
   }

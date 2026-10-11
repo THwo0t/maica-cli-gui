@@ -1284,11 +1284,18 @@ class MainWindow(QMainWindow):
             self.table_dialog.changed.connect(self._table_changed)
             self.table_dialog.discuss_requested.connect(self.discuss_table)
             self.table_dialog.stop_requested.connect(self.stop_table_discussion)
+            self.table_dialog.page_requested.connect(self.export_table_page)
             self.table_dictation.attach(self.table_dialog)
         self.table_dialog.apply_motion(self.current_config.get('gui_motion_level', 'subtle'))
         self.table_dialog.show()
         self.table_dialog.raise_()
         self.table_dialog.activateWindow()
+
+    def export_table_page(self, page: dict) -> None:
+        dialog = self.open_pressed_page(page['excerpt'])
+        if dialog is not None:
+            dialog.title.setText(page['title'])
+            dialog.note.setPlainText(page['note'])
 
     def _table_changed(self, snapshot) -> None:
         self.root_widget.stage.set_table_state(snapshot)

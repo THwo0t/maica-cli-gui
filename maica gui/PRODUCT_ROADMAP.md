@@ -1,4 +1,4 @@
-# MAICA v0.20 - A second cup
+# MAICA v0.20 - A second cup, a spoken fragment, a little page
 
 Revised by direct user feedback on 2026-10-06. Baseline: v0.16.12.
 
@@ -98,6 +98,38 @@ an existing Monika-authored fragment: the draft selection and neighbours stay
 intact until explicit insertion/application, and attribution remains Monika with
 `edited=true`. This one-case supplement follows the 446-case clean-copy run;
 the final committed snapshot must run all 447 cases before its backup receipt.
+
+Final checkpoint: a082b59160aa8c5454a0493142e56034b03b84d9 passes all 33 groups /
+447 cases, two platform skips and smoke. Its public source ZIP and complete
+public-development bundle were audited and independently restored under
+`build/checkpoints/v0.20.2-local/`; ACCEPTANCE.json records exact hashes and scope.
+No real microphone, cloud provider or native IME acceptance was substituted by
+these synthetic/offscreen checks. Main/remote are unchanged.
+
+### Active increment: v0.20.3
+
+[v0.20.3_PLAN.md](v0.20.3_PLAN.md) gives an actual table exchange an optional
+tangible keepsake through the existing Pressed Page. Reuse rather than add a new
+collection or automatic callback memory. Only completed owned words are eligible;
+the page is frozen and editable, and saving still requires explicit export.
+Keep voice transport, memory, shared writing and paused Live2D untouched. Finish
+this bounded experience and its local rollback evidence before extending it.
+
+Implementation review: Keep this moment now opens a frozen editable Pressed Page
+from one captured successful exchange, not mutable reply widgets or unsent draft
+text. Put away/hide retain that session-local completed source; new cups reset it.
+Nothing exports automatically. Six synthetic cases cover explicit previews,
+wrong/late/duplicate/empty/failed finals, pending IME/voice, frozen simultaneous
+pages, UTF-8/PNG output and cancellation, complete oversized replies, preserved
+drafts/images/music intent and two bilingual worker/Engine exchanges with no
+additional calls or factual state. The pre-review clean-copy run passes 34 groups
+/ 453 cases (two Windows skips), smoke and 24 Web cases. Final blank-reply/music
+and title-contrast refinements pass targeted checks; the exact committed snapshot
+must verify all final changes before backup. Source audit passes 376 maintained
+files / 145 Python/spec sources / 210 pins. Day/night normal/2x sheet and page
+layouts were inspected at three viewport sizes. No private state, real provider,
+microphone, native IME or original Live2D was used. Keep the next review
+feature-led and compact rather than automatically creating another panel.
 
 ### Completed baseline: v0.19.0
 

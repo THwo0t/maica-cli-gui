@@ -107,6 +107,7 @@ class TableDeskDialog(QDialog):
     discuss_requested = Signal()
     stop_requested = Signal()
     dictate_requested = Signal()
+    page_requested = Signal(object)
     hidden = Signal()
 
     def __init__(self, parent=None):
@@ -118,12 +119,13 @@ class TableDeskDialog(QDialog):
         self.turn_id = ''
         self.pending = None
         self.exchanges = []
+        self.last_completed = None
         self.preedit = set()
         self.motion = 'subtle'
         self.dictation_phase = ''
         layout = QVBoxLayout(self)
         title = QLabel('A second cup')
-        title.setStyleSheet('font-family: "Noto Serif", Georgia, serif; font-size: 24px; color: #77594f;')
+        title.setStyleSheet('font-family: "Noto Serif", Georgia, serif; font-size: 24px;')
         layout.addWidget(title)
         intro = QLabel('A small ritual, at your pace. Cup actions are offline; Monika receives dialogue only when invited.')
         intro.setWordWrap(True)
@@ -165,7 +167,13 @@ class TableDeskDialog(QDialog):
         layout.addLayout(voice)
         self.ask_button = QPushButton('Invite Monika')
         self.ask_button.clicked.connect(self.ask)
-        layout.addWidget(self.ask_button)
+        invitation = QHBoxLayout()
+        invitation.addWidget(self.ask_button, 1)
+        self.keep_button = QPushButton('Keep this moment')
+        self.keep_button.setToolTip('Preview the last completed invitation. Nothing is saved until you export.')
+        self.keep_button.clicked.connect(self.keep)
+        invitation.addWidget(self.keep_button)
+        layout.addLayout(invitation)
         self.reply = QPlainTextEdit()
         self.reply.setReadOnly(True)
         self.reply.setPlaceholderText('Her reply appears here only after your invitation.')
@@ -221,6 +229,7 @@ class TableDeskDialog(QDialog):
         self.phase = 'waiting'
         self.generation += 1
         self.exchanges.clear()
+        self.last_completed = None
         self.reply.clear()
         self.caption.setText('A place is waiting. Come back when you choose; nothing is timed or inferred.')
         self.status.setText('Cups placed locally. No message was sent.')
@@ -257,7 +266,7 @@ class TableDeskDialog(QDialog):
 
     def begin_discussion(self, turn_id):
         self.turn_id = turn_id
-        self.pending = dict(generation=self.generation, thought=self.thought.toPlainText())
+        self.pending = dict(generation=self.generation, thought=self.thought.toPlainText(), drink=self.chosen_drink)
         self.status.setText('Sharing this invitation through the existing conversation. Stop remains available.')
         self.update_controls()
 
@@ -272,15 +281,26 @@ class TableDeskDialog(QDialog):
         self.update_controls()
         if pending['generation'] != self.generation:
             return
-        if result.get('ok'):
+        if result.get('ok') and str(result.get('text') or '').strip():
             text = str(result.get('text') or '')
             self.reply.setPlainText(text)
             self.exchanges.append(dict(thought=pending['thought'], reply=text))
             self.exchanges = self.exchanges[-2:]
+            self.last_completed = (pending['drink'], pending['thought'], text)
             self.status.setText('Only this moment is carried into your next invitation. Nothing became a factual memory.')
         else:
             self.status.setText('Invitation cancelled; your thought stays here.' if result.get('cancelled')
                                else 'Invitation failed; your thought stays here. See the main notification.')
+        self.update_controls()
+
+    def keep(self):
+        if (not self.isVisible() or self.turn_id or self.dictation_phase
+                or self.last_completed is None or self.composing()):
+            return
+        drink, thought, reply = self.last_completed
+        words = '\n\n'.join(([f'Your invitation:\n{thought}'] if thought else [])
+                             + [f'Monika:\n{reply}'])
+        self.page_requested.emit(dict(excerpt=words, title='A second cup', note=f'Chosen drink: {drink}'))
 
     def update_controls(self):
         busy = bool(self.turn_id)
@@ -289,6 +309,7 @@ class TableDeskDialog(QDialog):
         self.back_button.setEnabled(not busy and self.phase == 'waiting')
         self.away_button.setEnabled(not busy and self.phase in {'waiting', 'together'})
         capturing = self.dictation_phase in {'connecting', 'listening', 'finalizing'}
+        self.keep_button.setEnabled(not busy and not self.dictation_phase and self.last_completed is not None)
         self.thought.setReadOnly(busy or capturing)
         self.ask_button.setEnabled(busy or self.phase == 'together' and not self.dictation_phase)
         self.ask_button.setText('Stop reply' if busy else 'Invite Monika')
