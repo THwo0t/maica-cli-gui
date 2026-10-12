@@ -322,7 +322,38 @@ increment. A matching final receipt completes those gates; read it instead of
 repeating completed validation. Then reassess the existing voice/activity goals
 without automatically inventing another surface or repair-led version.
 
-### Active increment: v0.20.8
+### Active increment: v0.20.9
+
+[v0.20.9_PLAN.md](v0.20.9_PLAN.md) follows a synthetic production-capture probe,
+not another surface. At sealed b25e72a, a blocked fake read stayed open after
+cancellation, while immediate retry opened a second input. This was safely
+released/joined; no native device or cloud was accessed. Close the actual capture
+boundary with a bounded callback queue and worker-owned serialized opening.
+Exercise production capture/Paraformer/controller into main and activity drafts,
+including overrun, cancel and retry. Preserve manual sending/saving, local audio
+intent and paused Live2D. Finish this bounded local checkpoint before extending
+the feature list. Do not reopen completed v0.20.8 validation or its backups.
+
+Implementation review: callback capture now bounds PCM buffering to ten blocks,
+polls Finish/Cancel and retains worker-owned close. Retry waits for that close;
+server termination also retires input. Eleven new cases cover complete generated
+PCM, queue/device overrun, no-PCM timeout, unexpected input end, cancelled/waiting
+owners, server failure and production-path bilingual main/thread drafts. A second
+probe reproduced activity error-cause loss; the existing status now includes a
+short configured-secret-redacted reason while retaining the typed draft. No
+send/save/model call occurs merely from dictation. The new clean-copy regression
+passes 40 groups / 522 registered cases, 520 passed and two Windows skips, plus
+smoke. Public-source UTF-8/syntax/secrets/resource checks cover 394 maintained
+files / 151 Python/spec sources / 210 pins. Runtime and tests are frozen; this
+review is the only post-clean documentation change. Seal the fixed-SHA history
+audit and independently restored local bundle/source backups in
+`build/checkpoints/v0.20.9-local/ACCEPTANCE.json`; the restored committed source
+reruns the eleven capture cases, not a second full suite. This is not native
+microphone close-latency, provider, speaker or physical IME acceptance. No remote
+publication or original Live2D change. Preserve previous sealed receipts; review
+practical voice/activity value rather than automatically inventing a new panel.
+
+### Completed increment: v0.20.8
 
 [v0.20.8_PLAN.md](v0.20.8_PLAN.md) follows a passing repeat-use review of the
 existing shared page: English/Chinese at normal/2x scale each Save, restart,

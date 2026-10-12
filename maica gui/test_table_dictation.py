@@ -205,7 +205,8 @@ class TableDictationTests(unittest.TestCase):
             self.start(window, desk, provider)
             self.finish(window, desk)
             self.assertEqual(desk.thought.toPlainText(), '')
-            self.assertEqual(desk.status.text(), 'No dictated thought was added. Your existing draft stays here.')
+            self.assertEqual(desk.status.text(), 'No dictated thought was added. Your existing draft stays here.'
+                             ' STT failed: Synthetic failure')
             self.assertEqual(window.voice_input.provider_factory.call_count, 2)
             window._request_turn.assert_not_called()
 

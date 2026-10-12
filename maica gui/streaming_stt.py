@@ -5,12 +5,16 @@ import array
 from contextlib import contextmanager, nullcontext
 import json
 import math
+import queue
 import threading
 import time
 import uuid
 
 from runtime_events import CancellationToken, TurnCancelled
 from tts import compact_tts_error, redact_secret
+
+
+_CAPTURE_OWNER = threading.Lock()
 
 
 def pcm_level(pcm: bytes) -> float:
@@ -51,17 +55,59 @@ def microphone_chunks(config, stop, token):
     if stop.is_set():
         yield iter(())
         return
-    import sounddevice as sd
-    with sd.RawInputStream(samplerate=16000, blocksize=1600, channels=1,
-                           dtype='int16', device=config.get('audio_input_device') or None) as stream:
+    # Retry must wait for the previous worker to close its input, not share it.
+    while not _CAPTURE_OWNER.acquire(timeout=.05):
+        token.check()
+        if stop.is_set():
+            yield iter(())
+            return
+    try:
+        token.check()
+        if stop.is_set():
+            yield iter(())
+            return
+        import sounddevice as sd
+        packets = queue.Queue(maxsize=10)  # At most one second of 16 kHz PCM.
+        overrun = threading.Event()
+        ended = threading.Event()
+
+        def capture(data, _frames, _time, status):
+            if stop.is_set() or token.cancelled:
+                return
+            if status.input_overflow:
+                overrun.set()
+                return
+            try:
+                packets.put_nowait(bytes(data))
+            except queue.Full:
+                overrun.set()
+
+        deadline = time.monotonic() + max(2, min(60, int(config.get('stt_timeout', 15))))
+
         def chunks():
-            while not stop.is_set():
+            while not stop.is_set() and time.monotonic() < deadline:
                 token.check()
-                data, overflowed = stream.read(1600)
-                if overflowed:
+                if overrun.is_set():
                     raise RuntimeError('Microphone overrun; try another input device')
-                yield bytes(data)
-        yield chunks()
+                if ended.is_set():
+                    raise RuntimeError('Microphone input ended before recording finished')
+                try:
+                    data = packets.get(timeout=.05)
+                except queue.Empty:
+                    continue
+                token.check()
+                if stop.is_set():
+                    return
+                yield data
+
+        with sd.RawInputStream(samplerate=16000, blocksize=1600, channels=1,
+                               dtype='int16', device=config.get('audio_input_device') or None,
+                               callback=capture, finished_callback=ended.set):
+            yield chunks()
+            if overrun.is_set() and not token.cancelled:
+                raise RuntimeError('Microphone overrun; try another input device')
+    finally:
+        _CAPTURE_OWNER.release()
 
 
 class ParaformerStream:
@@ -132,6 +178,7 @@ class ParaformerStream:
                     result['error'] = compact_tts_error(str(exc), api_key)
             finally:
                 done.set()
+                stop.set()
 
         def close_socket():
             if ws is not None:

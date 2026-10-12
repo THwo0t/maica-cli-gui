@@ -1,4 +1,19 @@
-# MAICA GUI v0.20.8 Local Preview
+# MAICA GUI v0.20.9 Local Preview
+
+## Finish the capture, then retry
+
+Voice input now uses a bounded callback queue rather than waiting inside a
+blocking microphone read. Cancel/Finish can retire a silent input; retry waits
+for the previous capture to close before opening another. An input/queue overrun
+is a failed recognition, not a silently truncated successful phrase. The existing
+Listen and activity Dictate controls still leave reviewable drafts and never
+send/save merely because recording completed.
+
+Tests now exercise production capture, Paraformer and voice ownership through
+the main draft and saved-thread question with generated PCM and fake transport.
+This does not establish native close latency, actual STT, acoustic quality or
+speaker behavior. No microphone/cloud operation or remote publication was made.
+See `v0.20.9_PLAN.md`.
 
 ## A spoken question when we return
 
