@@ -147,10 +147,10 @@
     "maica gui/speech.py": "d2b318a06c408f8bb61813240a021f9787d63bc8d42b57e5c52d4265f98e3422",
     "maica gui/speech_text.py": "6b345e489bf4ecb176fab5fb09272959a1d518efc6eb61c1655cf7e37fb21ec8",
     "maica gui/stage_widget.py": "3a287bc83051166a9af5aad0bf67443c791d94cf74222d0bc24e2b6ab5683d7d",
-    "maica gui/streaming_stt.py": "7cb5be6e7464e6e16d4f4aa2e91fefb36cc7a0e571713a0973015e133758a433",
-    "maica gui/stt.py": "d9fd385c25ca91cd7f970035168d187b10b8001acaa7dcadf6acb5b96a90cc2e",
+    "maica gui/streaming_stt.py": "0f91296425f78158c58dea7b2f37960a3ec9c9af558d83609707bbb6683d5248",
+    "maica gui/stt.py": "8e92f75be48fbefe553800dc02eaf536cfe14d2904c9f33242b40adde99706c5",
     "maica gui/tts.py": "15174e7ca1a15ecf1b63c3d23897f426da32cb32a475008cf9b48f671fe58c07",
-    "maica gui/voice_input.py": "91b3193292ad678cbb1bac5e6aad126bbf84fa904af68c90beb5fd6f17e152f2",
+    "maica gui/voice_input.py": "53ce8adf4e3489112646ddb1935c49c55649c961e4f09ee1c0325b20cc07db5a",
     "maica gui/voice_metrics.py": "5f90791f57d4372c9bc2c3af31a6cdd29815400f46169e304a48c13ef0ed5639",
     "monika desktop pet/assets/chibi/concerned.png": "afbf084c3d1395cfad749d5edcf94d9353ccd1959b56f5f050fe756d50d4cb1a",
     "monika desktop pet/assets/chibi/jump.png": "11e1900a262dcccc7b00b4536b135df5f477515a27b236a7c30b102d280e0cd2",
@@ -210,6 +210,6 @@
     "maica cli/table_scene.py": "95dc783d7661c73e4b3b217b2bda52117bafb21d8d4f5d81a3140d967e897fe5",
     "maica gui/table_desk.py": "eeb55798d222f96a624799ebb72c654be7696f222059d9980eec0272adf1c7bc",
     "maica gui/table_dictation.py": "65574433e3c04d07d550e93f624a5b6c15fb17f40ca28cb9613920c337eb1779",
-    "maica gui/draft_dictation.py": "4b8ef26f200078452ef1127f59e4e931bd2de52397c1edb7daa266ffc302bd0c"
+    "maica gui/draft_dictation.py": "723fe3d27a5b0dc90a8f89f3a58213e2d7d336b897fbdcabffff14c44b534612"
   }
 }

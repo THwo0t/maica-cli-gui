@@ -107,6 +107,45 @@ def fake_devices(controller=None):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_device_end_before_finish_fails_partial_but_cancel_still_discards(self):
+        for cancel in (False, True):
+            with self.subTest(cancel=cancel):
+                controller = VoiceInputController(CONFIG)
+                results = []
+                controller.finished.connect(results.append)
+                release = threading.Event()
+
+                def partial_send(socket, raw):
+                    socket.binary.append(raw)
+                    socket.message('result-generated', dict(text='Unfinished phrase',
+                        begin_time=0, sentence_end=False))
+                    assert release.wait(2), 'Synthetic send cleanup deadline'
+
+                with fake_devices(controller) as devices:
+                    try:
+                        with patch.object(RecognitionSocket, 'send_binary', partial_send):
+                            controller.start()
+                            wait_until(lambda: len(devices.inputs) == 1 and devices.inputs[0].started.is_set())
+                            stream = devices.inputs[0]
+                            stream.feed()
+                            wait_until(lambda: controller.transcript == 'Unfinished phrase')
+                            # Keep the worker inside send_binary until both events
+                            # are set; otherwise this race depends on scheduling.
+                            stream.options['finished_callback']()
+                            controller.cancel() if cancel else controller.finish()
+                            release.set()
+                            wait_until(stream.closed.is_set)
+                            if cancel:
+                                APP.processEvents()
+                                self.assertEqual(results, [])
+                            else:
+                                wait_until(lambda: len(results) == 1)
+                                self.assertFalse(results[0]['ok'], results)
+                                self.assertEqual(results[0]['text'], '')
+                                self.assertIn('input ended', results[0]['error'])
+                    finally:
+                        release.set()
+
     def test_callback_copies_pcm_and_finish_discards_queued_input(self):
         token, stop = CancellationToken(), threading.Event()
         with fake_devices() as devices, microphone_chunks(CONFIG, stop, token) as chunks:
@@ -162,10 +201,24 @@ class CaptureTests(unittest.TestCase):
                                    CancellationToken()) as chunks:
                 self.assertEqual(list(chunks), [])
         with fake_devices() as devices:
-            with microphone_chunks(CONFIG, threading.Event(), CancellationToken()) as chunks:
-                devices.inputs[0].options['finished_callback']()
-                with self.assertRaisesRegex(RuntimeError, 'input ended'):
+            with self.assertRaisesRegex(RuntimeError, 'input ended'):
+                with microphone_chunks(CONFIG, threading.Event(), CancellationToken()) as chunks:
+                    devices.inputs[0].options['finished_callback']()
                     next(chunks)
+
+    def test_stt_error_summary_handles_fallback_secrets_and_empty_results(self):
+        from stt import compact_stt_error
+        key = 'independent-synthetic-synthesis-key'
+        error = compact_stt_error('401 Unauthorized ' + key, dict(tts_bailian_api_key=key))
+        self.assertIn('tts_bailian_api_key', error)
+        self.assertIn('STT', error)
+        self.assertNotIn(key, error)
+        error = compact_stt_error('plain failure ' + key + '\n' + 'x' * 400,
+                                  dict(stt_bailian_api_key=key))
+        self.assertNotIn(key, error)
+        self.assertNotIn('\n', error)
+        self.assertLessEqual(len(error), 220)
+        self.assertEqual(compact_stt_error(''), 'Unknown STT error.')
 
     def test_cancel_without_pcm_closes_capture_and_retry_waits_for_close(self):
         controller = VoiceInputController(CONFIG)
@@ -264,6 +317,36 @@ class DraftPipelineTests(unittest.TestCase):
                 self.assertNotIn(CONFIG['stt_bailian_api_key'], desk.status.text())
                 self.assertTrue(stream.closed.is_set())
                 self.assertEqual(desk.question.canonicalText(), 'Keep this question.')
+            self.assertEqual(tuple(engine.store.conn.iterdump()), saved)
+            engine.client.chat_with_usage.assert_not_called()
+
+    def test_activity_auth_and_dependency_errors_point_to_stt_not_tts(self):
+        with self.window() as (window, engine, *_):
+            desk, _unused = thread_tests.ThreadDictationTests.prepare(self, window, engine)
+            from stt import create_stt
+            window.voice_input.provider_factory = create_stt
+            key, other = 'independent-synthetic-recognition-key', 'independent-synthetic-synthesis-key'
+            window.voice_input.configure(dict(CONFIG, stt_bailian_api_key=key, tts_bailian_api_key=other))
+            desk.question.setPlainText('Keep this question.')
+            saved = tuple(engine.store.conn.iterdump())
+            with fake_devices(window.voice_input) as devices:
+                for error, expected in (
+                    ('Handshake status 401 Unauthorized InvalidApiKey ' + key + ' ' + other,
+                     'stt_bailian_api_key'),
+                    ('websocket-client is required ' + key + ' ' + other, 'Paraformer STT'),
+                ):
+                    with self.subTest(error=expected), patch.object(
+                            sys.modules['websocket'], 'create_connection', side_effect=RuntimeError(error)):
+                        desk.dictate_button.click()
+                        self.wait(lambda: not window.voice_input.busy)
+                        self.assertIn(expected, desk.status.text())
+                        self.assertNotIn('tts_bailian_api_key', desk.status.text())
+                        self.assertNotIn('CosyVoice', desk.status.text())
+                        self.assertNotIn(key, desk.status.text())
+                        self.assertNotIn(other, desk.status.text())
+                        self.assertEqual(desk.question.canonicalText(), 'Keep this question.')
+                self.assertEqual(devices.inputs, [])
+                self.assertEqual(devices.sockets, [])
             self.assertEqual(tuple(engine.store.conn.iterdump()), saved)
             engine.client.chat_with_usage.assert_not_called()
 

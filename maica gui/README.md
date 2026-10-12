@@ -15,6 +15,13 @@ This does not establish native close latency, actual STT, acoustic quality or
 speaker behavior. No microphone/cloud operation or remote publication was made.
 See `v0.20.9_PLAN.md`.
 
+Same-version follow-up: unexpected device end cannot become successful partial
+recognition merely because Finish followed it. Cancellation still discards the
+phrase. Recognition errors name Paraformer STT and the independent STT key (or
+the explicitly configured shared TTS-key fallback), rather than CosyVoice setup.
+The first local receipt/backups are retained unchanged; follow-up evidence is
+sealed separately, without a new feature version or remote publication.
+
 ## A spoken question when we return
 
 In **Menu > Threads to return to**, select a saved open thread and choose

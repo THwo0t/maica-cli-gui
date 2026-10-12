@@ -353,6 +353,17 @@ microphone close-latency, provider, speaker or physical IME acceptance. No remot
 publication or original Live2D change. Preserve previous sealed receipts; review
 practical voice/activity value rather than automatically inventing a new panel.
 
+Same-version follow-up: pure-fake probes reproduced ended-input + Finish accepting
+a legitimate interim phrase, and independent STT errors pointing to TTS/CosyVoice
+settings. Check ended input before owner close, retaining cancellation as discard;
+use one configured-secret-safe STT summary across transport, worker and drafts.
+Fourteen capture cases now include deterministic partial-send gating, independent
+and shared-fallback credential advice and unchanged drafts/data. Freeze this
+small delta and run affected clean-copy regressions, smoke and exact-commit
+restored capture/voice tests. Seal `build/checkpoints/v0.20.9-followup-local/ACCEPTANCE.json`
+separately; the first 9b2511a receipt and both rollback backups remain immutable.
+No new feature version, actual audio/cloud, remote action or Live2D changes.
+
 ### Completed increment: v0.20.8
 
 [v0.20.8_PLAN.md](v0.20.8_PLAN.md) follows a passing repeat-use review of the

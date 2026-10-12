@@ -11,7 +11,7 @@ import time
 import uuid
 
 from runtime_events import CancellationToken, TurnCancelled
-from tts import compact_tts_error, redact_secret
+from stt import compact_stt_error
 
 
 _CAPTURE_OWNER = threading.Lock()
@@ -106,6 +106,8 @@ def microphone_chunks(config, stop, token):
             yield chunks()
             if overrun.is_set() and not token.cancelled:
                 raise RuntimeError('Microphone overrun; try another input device')
+            if ended.is_set() and not token.cancelled:
+                raise RuntimeError('Microphone input ended before recording finished')
     finally:
         _CAPTURE_OWNER.release()
 
@@ -175,7 +177,7 @@ class ParaformerStream:
                                     'final': bool(sentence.get('sentence_end'))})
             except Exception as exc:
                 if not token.cancelled and not aborted.is_set():
-                    result['error'] = compact_tts_error(str(exc), api_key)
+                    result['error'] = compact_stt_error(str(exc), self.config)
             finally:
                 done.set()
                 stop.set()
@@ -259,7 +261,7 @@ class ParaformerStream:
         except Exception as exc:
             if token.cancelled:
                 return {'ok': False, 'text': '', 'error': '', 'cancelled': True}
-            return {'ok': False, 'text': '', 'error': redact_secret(str(exc), api_key)}
+            return {'ok': False, 'text': '', 'error': compact_stt_error(str(exc), self.config)}
         finally:
             aborted.set()
             token.remove_cancel_callback(close_socket)

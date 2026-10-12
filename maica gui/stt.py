@@ -11,7 +11,23 @@ import time
 from typing import Any
 
 from runtime_events import CancellationToken, TurnCancelled
-from tts import compact_tts_error
+from text_utils import config_secrets, redact_secret
+
+
+def compact_stt_error(text: str, config=None) -> str:
+    """Short recognition errors naming the actual credential field and provider."""
+    safe = ' '.join(redact_secret(str(text or ''), *config_secrets(config)).split())
+    lowered = safe.lower()
+    if any(marker in lowered for marker in (
+            'invalidapikey', 'invalid api-key', '401 unauthorized', 'api key is invalid')):
+        settings = config if isinstance(config, dict) else {}
+        field = ('tts_bailian_api_key' if not settings.get('stt_bailian_api_key')
+                 and settings.get('tts_bailian_api_key') else 'stt_bailian_api_key')
+        return f'Bailian STT API key is invalid or expired. Update {field} in Settings.'
+    if ('websocket-client' in lowered and 'required' in lowered
+            or "no module named 'websocket'" in lowered):
+        return 'websocket-client is required for Bailian Paraformer STT.'
+    return (safe[:217].rstrip() + '...' if len(safe) > 220 else safe) or 'Unknown STT error.'
 
 
 class WindowsSpeechSTT:
@@ -95,8 +111,7 @@ class WindowsSpeechSTT:
         except Exception as exc:
             if token.cancelled:
                 return {'ok': False, 'text': '', 'error': '', 'cancelled': True}
-            return {'ok': False, 'text': '', 'error': compact_tts_error(
-                str(exc), self.config.get('stt_bailian_api_key'), self.config.get('tts_bailian_api_key'))}
+            return {'ok': False, 'text': '', 'error': compact_stt_error(str(exc), self.config)}
         finally:
             token.remove_cancel_callback(terminate)
             if process is not None:

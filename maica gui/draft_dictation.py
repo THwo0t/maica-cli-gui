@@ -3,8 +3,7 @@ import uuid
 
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QTextCursor
-from text_utils import config_secrets
-from tts import compact_tts_error
+from stt import compact_stt_error
 
 
 class DraftDictationController(QObject):
@@ -82,8 +81,7 @@ class DraftDictationController(QObject):
         if not result.get('ok') or not isinstance(text, str) or not text.strip():
             message = f'No dictated {self.noun} was added. Your existing draft stays here.'
             if not result.get('ok') and result.get('error') and not result.get('cancelled'):
-                error = compact_tts_error(' '.join(str(result['error']).split()),
-                                          *config_secrets(self.input.config))
+                error = compact_stt_error(result['error'], self.input.config)
                 message += f' STT failed: {error}'
             self.desk.status.setText(message)
             return

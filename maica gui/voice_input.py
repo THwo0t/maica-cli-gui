@@ -4,8 +4,7 @@ import threading
 
 from PySide6.QtCore import QObject, Qt, Signal
 from runtime_events import CancellationToken
-from stt import create_stt
-from tts import compact_tts_error
+from stt import compact_stt_error, create_stt
 from voice_metrics import TimingSession
 
 
@@ -17,7 +16,7 @@ def available_microphones():
                                    if device['max_input_channels'] > 0))
         return names, '' if names else 'No microphone input devices were reported.'
     except Exception as exc:
-        return [], compact_tts_error(str(exc))
+        return [], compact_stt_error(str(exc))
 
 
 @dataclass
@@ -94,8 +93,9 @@ class VoiceInputController(QObject):
                         publish({'kind': 'listening'})
                         result = provider.listen()
             except Exception as exc:
-                result = {'ok': False, 'text': '', 'error': compact_tts_error(
-                    str(exc), snapshot.get('stt_bailian_api_key'), snapshot.get('tts_bailian_api_key'))}
+                result = {'ok': False, 'text': '', 'error': compact_stt_error(str(exc), snapshot)}
+            if result.get('error'):
+                result = dict(result, error=compact_stt_error(result['error'], snapshot))
             if not self.closed:
                 self._done.emit(session.generation, result)
         threading.Thread(target=run, name='maica-voice-input', daemon=True).start()

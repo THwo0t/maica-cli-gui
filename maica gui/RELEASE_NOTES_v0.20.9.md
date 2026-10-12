@@ -23,4 +23,12 @@ checkpoint receipt. Synthetic/offscreen results are not native microphone close
 latency, real cloud transcription, audible TTS or physical IME acceptance. No
 actual input/output audio or cloud service was used for this increment.
 
+Same-version local follow-up adds an unexpected-device-end check before Finish
+can accept interim text. Cancel remains discard. Recognition errors now use
+STT-specific safe summaries throughout transport, controller and draft display;
+credential advice follows the independent STT key or its configured shared-key
+fallback, and missing WebSocket support names Paraformer rather than CosyVoice.
+The first commit's test counts and sealed backups remain its own evidence. The
+follow-up receipt records affected clean-copy and exact-restored checks separately.
+
 Callback interface reference: [python-sounddevice RawInputStream documentation](https://python-sounddevice.readthedocs.io/en/0.5.3/api/raw-streams.html).
