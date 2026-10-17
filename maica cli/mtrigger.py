@@ -8,6 +8,7 @@ API calls.
 
 from __future__ import annotations
 
+import bisect
 import datetime as dt
 import json
 import math
@@ -19,9 +20,69 @@ from store import Store
 
 SAFE_PROFILE_KEYS = {'player_name', 'birthday', 'location'}
 
+# A cue only counts when its own clause does not negate it. Clauses end at
+# punctuation, at a space between Chinese characters, or at "but"-like words.
+CLAUSE_BREAK = re.compile(
+    r'[\n\r,.!?;:，。！？；：、…~～]|(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])'
+    r'|但是|但|可是|不过|然而|而是|\b(?:but|however|though|although)\b')
+ZH_NEGATOR = re.compile('[不没别]')
+EN_NEGATOR = re.compile(
+    r"\b(?:not|never|cannot|nor|no longer|[a-z]+n't"
+    r"|(?:do|does|did|ca|wo|is|are|was|were|would|could|should|ai|have|has|had)nt)\b")
+# Fixed phrases whose negator does not deny a following cue: questions such
+# as 要不要/是不是, 忍不住/不仅/特别/没想到, or "don't worry"/"not only".
+ZH_NOT_NEGATING = re.compile(
+    r'(?![不没别])([\u4e00-\u9fff])[不没]\1|要不'
+    r'|不(?:得不|知道|[住禁由自停断仅只光单但管论愧错久少然得着了到起完下开])'
+    r'|无时无刻不|(?:别|不要|不用|不)(?:担心|害怕|怕|哭|难过|伤心|生气|客气)|[不没别](?:要|会)?忘'
+    r'|(?:不|没)(?:骗|开玩笑)|[特区分告离道个差]别|别[人的处样扭]'
+    r'|没(?:事|错|关系|想到|有?(?:人|谁)比|有?你)')
+EN_NOT_NEGATING = re.compile(
+    r"\b(?:not|[a-z]+n't) (?:only|just|lying|kidding|joking)\b"
+    r"|\b(?:don't|dont|do not|never)\s+(?:ever\s+)?(?:forget|doubt|worry)\b"
+    r"|\b(?:can't|cant|cannot|can not|couldn't|couldnt|could not)\s+"
+    r"(?:help|stop|wait|(?:thank|love) you (?:enough|more))\b")
+ZH_NEGATION_WINDOW = 5  # characters before a Chinese cue: 不 + 是真的很 + 喜欢你
+EN_NEGATION_WINDOW = 3  # words before an English cue: don't + think I + love you
+
+
+def _negation_mask(text: str) -> str:
+    """Blank negators inside fixed non-negating phrases; offsets stay aligned."""
+    text = ZH_NOT_NEGATING.sub(lambda match: ZH_NEGATOR.sub('_', match.group(0)), text)
+    return EN_NOT_NEGATING.sub(
+        lambda match: EN_NEGATOR.sub(lambda word: '_' * len(word.group(0)), match.group(0)), text)
+
+
+def _negated(masked: str, breaks: list[int], start: int, english: bool) -> bool:
+    index = bisect.bisect_right(breaks, start) - 1
+    clause = masked[breaks[index] if index >= 0 else 0:start]
+    if english:
+        clause = clause[-80:]  # a few words are enough; keeps long clauses linear
+        words = list(re.finditer(r"[a-z]+(?:'[a-z]+)?", clause))[-EN_NEGATION_WINDOW:]
+        negators = EN_NEGATOR.findall(clause[words[0].start():]) if words else []
+    else:
+        negators = ZH_NEGATOR.findall(clause[-ZH_NEGATION_WINDOW:])
+    return len(negators) % 2 == 1  # 没有一天不想你 / can't not: a double negation affirms
+
+
+def _cue_matcher(text: str):
+    masked = _negation_mask(text)
+    breaks = [match.end() for match in CLAUSE_BREAK.finditer(text)]
+
+    def affirmed(words: tuple[str, ...]) -> bool:
+        for word in words:
+            start = text.find(word)
+            while start >= 0:
+                if not _negated(masked, breaks, start, word[0].isascii()):
+                    return True
+                start = text.find(word, start + 1)
+        return False
+    return affirmed
+
 
 def rule_mtrigger_actions(user_input: str) -> list[dict[str, Any]]:
-    text = str(user_input or '').lower()
+    text = str(user_input or '').lower().replace('\u2019', "'")
+    said = _cue_matcher(text)
     affection_delta = 0.0
     reasons: list[str] = []
 
@@ -76,22 +137,22 @@ def rule_mtrigger_actions(user_input: str) -> list[dict[str, Any]]:
         '永远别来烦我',
     )
 
-    if any(word in text for word in long_love):
+    if said(long_love):
         affection_delta += 3.0
         reasons.append('long_love')
-    elif any(word in text for word in short_love):
+    elif said(short_love):
         affection_delta += 1.5
         reasons.append('love')
-    if any(word in text for word in compliments):
+    if said(compliments):
         affection_delta += 0.8
         reasons.append('compliment')
-    if any(word in text for word in care_words):
+    if said(care_words):
         affection_delta += 1.0
         reasons.append('care')
-    if any(word in text for word in harsh_words):
+    if said(harsh_words):
         affection_delta -= 3.0
         reasons.append('harsh')
-    elif any(word in text for word in negative_words):
+    elif said(negative_words):
         affection_delta -= 1.5
         reasons.append('negative')
 

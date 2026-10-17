@@ -176,6 +176,7 @@ class ReadingWindowTests(unittest.TestCase):
             self.assertEqual(call.args[0], 'chat')
             self.assertEqual(json.loads(call.args[1].splitlines()[1])['source_excerpt'], '选中的原文。')
             self.assertEqual(call.kwargs['turn_id'], window.reading_dialog.turn_id)
+            self.assertEqual(call.kwargs['mtrigger_text'], '你的想法？')
             self.assertEqual(window.input_box.toPlainText(), 'Keep this main draft / 保留草稿')
             self.assertIs(window.image_composer.images, attachments)
             window.image_composer.images = ()
@@ -205,13 +206,13 @@ class ReadingWindowTests(unittest.TestCase):
     def test_two_discussions_return_final_replies_to_desk_and_main_chat(self):
         with self.window() as window:
             window.open_reading_desk()
-            window.chat_requested.disconnect(window.worker.chat)
+            window.activity_chat_requested.disconnect(window.worker.activity_chat)
             requests = []
-            def reply(prompt, turn_id):
-                requests.append((prompt, turn_id))
+            def reply(prompt, turn_id, own_words):
+                requests.append((prompt, turn_id, own_words))
                 window._handle_result({'ok': True, 'turn_id': turn_id,
                                       'text': f'Synthetic interpretation {len(requests)}.', 'emotion': 'smile'})
-            window.chat_requested.connect(reply)
+            window.activity_chat_requested.connect(reply)
             window.input_box.setPlainText('A draft waiting for later.')
             for source in ('First selected line.', '第二段原文。'):
                 window.reading_dialog.source.setPlainText(source)
@@ -223,6 +224,7 @@ class ReadingWindowTests(unittest.TestCase):
                 self.assertTrue(window.input_box.isEnabled())
             self.assertEqual(len(requests), 2)
             self.assertNotEqual(requests[0][1], requests[1][1])
+            self.assertEqual([request[2] for request in requests], ['', ''])  # no question typed
 
     def test_reading_desk_suppresses_uninvited_idle_topics(self):
         import datetime as dt

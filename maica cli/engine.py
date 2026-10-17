@@ -496,7 +496,10 @@ class MaicaEngine:
         images: tuple[ImageAttachment, ...] = (),
         purpose: str = 'chat',
         creative_context: str = 'writing',
+        mtrigger_text: str | None = None,
     ) -> dict[str, Any]:
+        # mtrigger_text: the user's own words when user_input also carries a quoted
+        # source or an activity envelope. None keeps MTrigger on user_input.
         started = time.monotonic()
         runtime = TurnRuntime(event_callback, cancel_token, turn_id)
         self._runtime = runtime
@@ -506,6 +509,8 @@ class MaicaEngine:
             runtime.check()
             if purpose not in {'chat', 'creative'}:
                 raise ValueError('Unknown dialogue purpose')
+            if mtrigger_text is not None and not isinstance(mtrigger_text, str):
+                raise ValueError('MTrigger text must be a string')
             if creative_context not in {'writing', 'table'} or creative_context != 'writing' and purpose != 'creative':
                 raise ValueError('Unknown creative context')
             literary = purpose == 'creative' and creative_context == 'writing'
@@ -550,7 +555,8 @@ class MaicaEngine:
                 mfocus_plan["language_rewrite"] = rewrite_info
 
             runtime.check()
-            mtrigger_notices = self._commit_reply(runtime, 'chat', user_input, reply, parsed, purpose=purpose)
+            mtrigger_notices = self._commit_reply(runtime, 'chat', user_input, reply, parsed, purpose=purpose,
+                                                  mtrigger_text=mtrigger_text)
             response_time = round(time.monotonic() - started, 3)
             self._safe_log(
                 self.config,
@@ -908,7 +914,8 @@ class MaicaEngine:
         except Exception as exc:
             return {'ok': False, 'summary_id': 0, 'error': self._safe_error(exc)}
 
-    def _commit_reply(self, runtime, source, user_input, reply, parsed, spire_topic=None, *, purpose='chat'):
+    def _commit_reply(self, runtime, source, user_input, reply, parsed, spire_topic=None, *, purpose='chat',
+                      mtrigger_text=None):
         if not reply.strip():
             raise IncompleteResponse('Empty dialogue was not saved')
         with runtime.commit_barrier(), self.store.transaction():
@@ -918,7 +925,8 @@ class MaicaEngine:
             if source == 'chat':
                 self.store.add_message('user', user_input, purpose=purpose)
             self.store.add_message('assistant', reply, language=target_language(self.config), purpose=purpose)
-            notices = apply_mtrigger(self.store, self.config, self.client, user_input, reply) if source == 'chat' and purpose == 'chat' else []
+            trigger_text = user_input if mtrigger_text is None else mtrigger_text
+            notices = apply_mtrigger(self.store, self.config, self.client, trigger_text, reply) if source == 'chat' and purpose == 'chat' else []
             if purpose == 'chat':
                 self.store.increment_chat_turns()
             self.store.add_event('assistant_meta', {'source': source, 'emotion': parsed['emotion'],

@@ -248,13 +248,13 @@ class QuietWindowTests(unittest.TestCase):
         with self.window() as window:
             window.open_quiet_company()
             desk = window.quiet_dialog
-            window.chat_requested.disconnect(window.worker.chat)
+            window.activity_chat_requested.disconnect(window.worker.activity_chat)
             requests = []
-            def reply(prompt, turn_id):
-                requests.append((prompt, turn_id))
+            def reply(prompt, turn_id, own_words):
+                requests.append((prompt, turn_id, own_words))
                 window._handle_result({'ok': True, 'turn_id': turn_id,
                                       'text': f'Synthetic reply {len(requests)}.', 'emotion': 'smile'})
-            window.chat_requested.connect(reply)
+            window.activity_chat_requested.connect(reply)
             window.input_box.setPlainText('Keep my main draft / 保留主草稿')
             images = window.image_composer.images = (ImageAttachment(b'\xff\xd8\xff\xff\xd9', 1, 1),)
             for language, note in (('en', 'A chapter made me curious.'), ('zh', '没做完，但轻松了一点。')):
@@ -264,6 +264,7 @@ class QuietWindowTests(unittest.TestCase):
                 desk.request_discussion()
                 self.assertFalse(desk.active)
                 self.assertEqual(json.loads(requests[-1][0].splitlines()[1])['my_account'], note)
+                self.assertEqual(requests[-1][2], note)
                 self.assertTrue(requests[-1][0].startswith('我们刚刚' if language == 'zh' else 'We just shared'))
                 self.assertEqual(desk.reply.toPlainText(), f'Synthetic reply {len(requests)}.')
                 self.assertEqual(window.root_widget.reply.toPlainText(), desk.reply.toPlainText())

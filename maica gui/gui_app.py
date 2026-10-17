@@ -226,6 +226,7 @@ class MainWindow(QMainWindow):
     creative_requested = Signal(str, str)
     table_requested = Signal(str, str)
     image_chat_requested = Signal(str, str, object)
+    activity_chat_requested = Signal(str, str, str)  # prompt, turn, the user's own words
     spire_requested = Signal(str, str)
     cancel_requested = Signal()
     shutdown_requested = Signal()
@@ -390,6 +391,7 @@ class MainWindow(QMainWindow):
         self.creative_requested.connect(self.worker.creative)
         self.table_requested.connect(self.worker.table)
         self.image_chat_requested.connect(self.worker.chat_with_images)
+        self.activity_chat_requested.connect(self.worker.activity_chat)
         self.spire_requested.connect(self.worker.spire)
         self.cancel_requested.connect(self.worker.cancel_active)
         self.shutdown_requested.connect(self.worker.shutdown)
@@ -846,7 +848,7 @@ class MainWindow(QMainWindow):
         self.set_busy(True)
         self._request_turn('chat', text, images=images)
 
-    def _request_turn(self, source: str, text: str, images=(), *, turn_id=None) -> None:
+    def _request_turn(self, source: str, text: str, images=(), *, turn_id=None, mtrigger_text=None) -> None:
         turn_id = turn_id or str(uuid.uuid4())
         reading_turn = getattr(self, '_reading_speech_turn', '')
         if reading_turn and self.speech.active_turn_id == reading_turn and self.speech.paused:
@@ -868,6 +870,8 @@ class MainWindow(QMainWindow):
             self.table_requested.emit(text, turn_id)
         elif images:
             self.image_chat_requested.emit(text, turn_id, images)
+        elif mtrigger_text is not None:
+            self.activity_chat_requested.emit(text, turn_id, mtrigger_text)
         else:
             self.chat_requested.emit(text, turn_id)
 
@@ -1322,6 +1326,7 @@ class MainWindow(QMainWindow):
         except ValueError as exc:
             desk.status.setText(str(exc))
             return
+        thought = desk.note.canonicalText()  # MTrigger reads the thought, never the song title
         self.cancel_voice_input()
         self.stop_tts()
         self.last_user_activity = dt.datetime.now()
@@ -1330,7 +1335,7 @@ class MainWindow(QMainWindow):
         self.set_busy(True)
         turn_id = str(uuid.uuid4())
         desk.begin_discussion(turn_id)
-        self._request_turn('chat', prompt, turn_id=turn_id)
+        self._request_turn('chat', prompt, turn_id=turn_id, mtrigger_text=thought)
 
     def stop_song_discussion(self) -> None:
         desk = self.listening_dialog
@@ -1463,6 +1468,7 @@ class MainWindow(QMainWindow):
         except ValueError as exc:
             desk.status.setText(str(exc))
             return
+        question = desk.question.canonicalText()  # not the saved original or note
         self.cancel_voice_input()
         self.stop_tts()
         self.last_user_activity = dt.datetime.now()
@@ -1471,7 +1477,8 @@ class MainWindow(QMainWindow):
         self.set_busy(True)
         turn_id = str(uuid.uuid4())
         desk.begin_discussion(turn_id)
-        self._request_turn('creative' if desk.work is not None else 'chat', prompt, turn_id=turn_id)
+        self._request_turn('creative' if desk.work is not None else 'chat', prompt, turn_id=turn_id,
+                           mtrigger_text=question)
 
     def keep_writing_thread(self, item: dict) -> None:
         self.open_return_threads()
@@ -1566,6 +1573,7 @@ class MainWindow(QMainWindow):
         except ValueError as exc:
             desk.status.setText(str(exc))
             return
+        account = desk.reflection.toPlainText()  # not the activity label or the envelope
         desk.finish_interval()
         self.cancel_voice_input()
         self.stop_tts()
@@ -1575,7 +1583,7 @@ class MainWindow(QMainWindow):
         self.set_busy(True)
         turn_id = str(uuid.uuid4())
         desk.begin_discussion(turn_id)
-        self._request_turn('chat', prompt, turn_id=turn_id)
+        self._request_turn('chat', prompt, turn_id=turn_id, mtrigger_text=account)
 
     def stop_quiet_discussion(self) -> None:
         if (not self._shutdown_started and self.quiet_dialog is not None
@@ -1608,7 +1616,7 @@ class MainWindow(QMainWindow):
         self.set_busy(True)
         turn_id = str(uuid.uuid4())
         self.reading_dialog.begin_discussion(turn_id)
-        self._request_turn('chat', prompt, turn_id=turn_id)
+        self._request_turn('chat', prompt, turn_id=turn_id, mtrigger_text=question)
 
     def read_passage(self, passage: str) -> None:
         if self._shutdown_started or not self.reading_dialog:

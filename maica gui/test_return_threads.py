@@ -352,12 +352,13 @@ class ThreadWindowTests(unittest.TestCase):
             desk = window.return_threads_dialog
             window.input_box.setPlainText('Keep main draft')
             images = window.image_composer.images = (ImageAttachment(b'\xff\xd8\xff\xff\xd9', 1, 1),)
-            window.chat_requested.disconnect(window.worker.chat)
-            requests = []
-            def reply(prompt, turn_id):
+            window.activity_chat_requested.disconnect(window.worker.activity_chat)
+            requests, own_words = [], []
+            def reply(prompt, turn_id, words):
                 requests.append(prompt)
+                own_words.append(words)
                 window._handle_result(dict(ok=True, turn_id=turn_id, text='Synthetic continuation', emotion='smile'))
-            window.chat_requested.connect(reply)
+            window.activity_chat_requested.connect(reply)
             for language in ('en', 'zh'):
                 window.current_config['language'] = language
                 desk.request_discussion()
@@ -369,6 +370,7 @@ class ThreadWindowTests(unittest.TestCase):
             self.assertTrue(requests[0].startswith('I would like'))
             self.assertTrue(requests[1].startswith('我想接着'))
             self.assertEqual(len(requests), 2)
+            self.assertEqual(own_words, ['', ''])  # the saved original is not the user's new words
             window.image_composer.images = ()
 
     def test_reading_prefill_is_unsaved_and_no_automatic_request(self):

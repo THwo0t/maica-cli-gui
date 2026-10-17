@@ -322,7 +322,31 @@ increment. A matching final receipt completes those gates; read it instead of
 repeating completed validation. Then reassess the existing voice/activity goals
 without automatically inventing another surface or repair-led version.
 
-### Active increment: v0.20.9
+### Active increment: v0.20.10
+
+[v0.20.10_PLAN.md](v0.20.10_PLAN.md) follows a review of the existing daily
+activities, not another surface. With synthetic text, a temporary database and a
+fake client, rule MTrigger at 3d93a5a added +1.5 for 我不爱你了 / "I don't love you
+anymore", and reading Ask scanned the quoted JSON passage: 我永远爱你 inside it
+added +3 and 记住： saved a memory ending in the JSON tail. Listen together, Quiet
+company and saved-thread Continue share that ordinary path. Make a cue count only
+when its own clause does not negate it, and let activity discussions pass the
+user's own question, thought or note to MTrigger through one worker signal.
+Ordinary chat, points, clamp, daily caps, schema, config and prompts stay as
+they are. No microphone, cloud, remote publication or original Live2D change.
+
+Implementation review: cues are checked per clause with a five-character /
+three-word negation window, double negation and a short list of fixed
+non-negating phrases; unkind cues use the same check. `MaicaEngine.chat` takes
+an optional `mtrigger_text` that defaults to the stored message, and one
+`activity_chat` worker slot carries the user's own words for the four
+activities. Eleven new cases cover rules, temporary-database engine turns and
+actual window/worker journeys; three existing interception tests follow the new
+signal. The clean-copy regression passes 41 groups / 536 registered cases, 534
+passed and two Windows skips, plus smoke. Synthetic/offscreen evidence only;
+this is a local commit, not a tag or Release.
+
+### Completed increment: v0.20.9
 
 [v0.20.9_PLAN.md](v0.20.9_PLAN.md) follows a synthetic production-capture probe,
 not another surface. At sealed b25e72a, a blocked fake read stayed open after

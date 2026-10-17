@@ -293,6 +293,11 @@ class GuiEngineWorker(QObject):
     def chat_with_images(self, text: str, turn_id: str, images: object) -> None:
         self._start_request('chat', text, turn_id, images=images)
 
+    @Slot(str, str, str)
+    def activity_chat(self, text: str, turn_id: str, mtrigger_text: str) -> None:
+        # The prompt quotes a source or wraps a note; MTrigger reads only the user's words.
+        self._start_request('chat', text, turn_id, mtrigger_text=mtrigger_text)
+
     @Slot(str, str)
     def spire(self, hint: str, turn_id: str = '') -> None:
         self._start_request('spire', hint, turn_id)
@@ -399,7 +404,8 @@ class GuiEngineWorker(QObject):
     def save_config(self, updates: dict) -> None:
         self._run_data_action('save_config', updates=updates)
 
-    def _start_request(self, mode: str, text: str, turn_id: str = '', images: object = ()) -> None:
+    def _start_request(self, mode: str, text: str, turn_id: str = '', images: object = (),
+                       mtrigger_text: str | None = None) -> None:
         if self._closing:
             return
         with self._request_lock:
@@ -420,7 +426,7 @@ class GuiEngineWorker(QObject):
             turn_id = turn_id or str(uuid.uuid4())
             request_thread = threading.Thread(
                 target=self._run_request,
-                args=(mode, text, token, turn_id, images),
+                args=(mode, text, token, turn_id, images, mtrigger_text),
                 daemon=True,
                 name=f'maica-{mode}-{turn_id[:8]}',
             )
@@ -433,7 +439,8 @@ class GuiEngineWorker(QObject):
         with self._request_lock:
             return not self._closing and self._active_turn_id == turn_id
 
-    def _run_request(self, mode: str, text: str, token: CancellationToken, turn_id: str, images: object = ()) -> None:
+    def _run_request(self, mode: str, text: str, token: CancellationToken, turn_id: str, images: object = (),
+                     mtrigger_text: str | None = None) -> None:
         try:
             if self.engine is None:
                 self._ensure_engine()
@@ -463,6 +470,8 @@ class GuiEngineWorker(QObject):
                 )
             else:
                 attachment_options = {'images': images} if images else {}
+                if mtrigger_text is not None:
+                    attachment_options['mtrigger_text'] = mtrigger_text
                 if mode in {'creative', 'table'}:
                     attachment_options['purpose'] = 'creative'
                 if mode == 'table':

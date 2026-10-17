@@ -1,4 +1,16 @@
-# MAICA GUI v0.20.9 Local Preview
+# MAICA GUI v0.20.10 Local Preview
+
+## Only your own words count
+
+Affection and explicit memories from chat (rule MTrigger) now follow what you
+actually wrote. A negated cue earns nothing: 我不爱你了, 你不可爱 and "I don't
+love you anymore" no longer add affection, while 忍不住想你 or "Don't worry, I
+love you" still count. In Read, Listen together, Quiet company and saved-thread
+Continue, the request and history are unchanged, but only your question, thought
+or note is checked. A quoted passage, song title, activity label or saved
+original cannot change affection or save a memory. Ordinary chat, 记住：..., the
+per-turn ±3 clamp and daily caps are unchanged. See `v0.20.10_PLAN.md`; this was
+checked with synthetic text and a fake client, no microphone or cloud service.
 
 ## Finish the capture, then retry
 
