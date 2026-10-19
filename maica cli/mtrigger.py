@@ -45,6 +45,12 @@ EN_NOT_NEGATING = re.compile(
 ZH_NEGATION_WINDOW = 5  # characters before a Chinese cue: 不 + 是真的很 + 喜欢你
 EN_NEGATION_WINDOW = 3  # words before an English cue: don't + think I + love you
 
+# A dismissal needs an imperative context, not a substring of 摇滚 or 翻滚.
+ROLL_DISMISSAL = re.compile(
+    r'(?:^|(?<=[\s,.!?;:，。！？；：、…~～])|(?<=给我)|(?<=你)|(?<=快)|(?<=赶紧))'
+    r'滚(?=(?:开|蛋|出去|远点|一边去)?(?:吧|啊|呀)?'
+    r'(?:$|[\s,.!?;:，。！？；：、…~～]))')
+
 
 def _negation_mask(text: str) -> str:
     """Blank negators inside fixed non-negating phrases; offsets stay aligned."""
@@ -71,11 +77,18 @@ def _cue_matcher(text: str):
 
     def affirmed(words: tuple[str, ...]) -> bool:
         for word in words:
-            start = text.find(word)
-            while start >= 0:
-                if not _negated(masked, breaks, start, word[0].isascii()):
+            english = word.isascii()
+            if english:
+                # Latin word boundaries also allow Chinese/English mixed input.
+                pattern = r'(?<![a-z0-9_])' + re.escape(word) + r'(?![a-z0-9_])'
+                matches = re.finditer(pattern, text)
+            elif word == '滚':
+                matches = ROLL_DISMISSAL.finditer(text)
+            else:
+                matches = re.finditer(re.escape(word), text)
+            for match in matches:
+                if not _negated(masked, breaks, match.start(), english):
                     return True
-                start = text.find(word, start + 1)
         return False
     return affirmed
 

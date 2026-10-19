@@ -1,4 +1,16 @@
-# MAICA GUI v0.20.10 Local Preview
+# MAICA GUI v0.20.11 Preview
+
+## Words in context
+
+English rule-MTrigger cues now match complete Latin words and phrases: asking for
+"your opinion" is not an "I love you", and acute/execute do not contain a cute
+compliment. Mixed Chinese/English messages still recognize an explicit cute.
+The Chinese dismissal cue 滚 requires an imperative context; 摇滚, 滚动, 滚烫,
+翻滚 and 滚雪球 no longer reduce affection. Clear dismissals such as 滚开 and
+给我滚 retain their points and negation handling.
+
+The v0.20.10 separation of quoted activity sources from the user's own words is
+preserved. See v0.20.11_PLAN.md for scope and validation.
 
 ## Only your own words count
 

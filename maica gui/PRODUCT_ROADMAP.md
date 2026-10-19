@@ -322,7 +322,19 @@ increment. A matching final receipt completes those gates; read it instead of
 repeating completed validation. Then reassess the existing voice/activity goals
 without automatically inventing another surface or repair-led version.
 
-### Active increment: v0.20.10
+### Active increment: v0.20.11
+
+[v0.20.11_PLAN.md](v0.20.11_PLAN.md) receives Claude's v0.20.10 commit 691c1a3
+without rewriting it, then closes the reproduced substring collisions before
+the v0.21 delivery work. English cues require complete Latin words/phrases.
+The single-character Chinese dismissal requires imperative context rather than
+matching ordinary words such as 摇滚, 滚动 or 翻滚. Existing negation, explicit
+remember commands, activity-source ownership, points and caps retain their roles.
+Targeted temporary-state tests precede one final committed regression and a
+development-branch backup. The separate CLAUDE.md/.gitignore handoff remains
+reserved for the v0.21 documentation increment.
+
+### Completed increment: v0.20.10
 
 [v0.20.10_PLAN.md](v0.20.10_PLAN.md) follows a review of the existing daily
 activities, not another surface. With synthetic text, a temporary database and a

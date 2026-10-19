@@ -63,6 +63,30 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(remembered('记住：明天带伞。'), ['明天带伞。'])
         self.assertEqual(remembered('Remember: my cat is called Momo\nThanks!'), ['my cat is called Momo'])
 
+    def test_english_cues_match_complete_words(self):
+        for text in ("I'd love your opinion.", 'I love your voice.', 'I miss your jokes.',
+                     'That is an acute angle.', 'Execute the command.', 'A beautifully written page.',
+                     'A cuter character.', 'love_your', 'cute123', 'I hate your assumptions.'):
+            with self.subTest(text=text):
+                self.assertEqual(affection(text), 0.0)
+        for text, points in (('I love you!', 1.5), ('I will always love you.', 3.0),
+                             ("You're cute.", 0.8), ('你很cute。', 0.8),
+                             ('I hate you.', -1.5), ('I do not hate you.', 0.0)):
+            with self.subTest(text=text):
+                self.assertEqual(affection(text), points)
+
+    def test_roll_cue_requires_a_dismissal(self):
+        for text in ('我喜欢摇滚音乐', '页面正在滚动', '这杯茶滚烫', '小猫在地上翻滚',
+                     '一起滚雪球', '翻滚吧', '打滚', '滚筒洗衣机', '别滚开'):
+            with self.subTest(text=text):
+                self.assertEqual(affection(text), 0.0)
+        for text in ('滚', '滚！', '你滚开', '给我滚', '快滚', '你给我滚出去！',
+                     '你滚远点。', '滚开吧', '给我滚蛋啊'):
+            with self.subTest(text=text):
+                self.assertEqual(affection(text), -1.5)
+        self.assertEqual(affection('不要给我滚'), 0.0)
+        self.assertEqual(affection('我不喜欢摇滚音乐，但我爱你'), 1.5)
+
 
 class EngineTests(unittest.TestCase):
     def setUp(self):
@@ -102,6 +126,14 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.chat('我不爱你了'), 0.0)
         self.assertEqual(self.chat('记住：明天带伞。'), 0.0)
         self.assertEqual([memory['text'] for memory in self.store.all_memories()], ['明天带伞。'])
+
+    def test_unrelated_words_leave_ordinary_chat_state_unchanged(self):
+        for text in ('我喜欢摇滚音乐', 'I would love your opinion.', 'That is an acute angle.'):
+            with self.subTest(text=text):
+                self.assertEqual(self.chat(text), 0.0)
+        self.assertEqual(self.store.all_memories(), [])
+        self.assertEqual(self.chat('你真可爱'), 0.8)
+        self.assertEqual(self.chat('滚开'), -1.5)
 
     def test_turn_clamp_and_daily_cap_are_unchanged(self):
         self.engine.config['affection_daily_positive_cap'] = 4.0
