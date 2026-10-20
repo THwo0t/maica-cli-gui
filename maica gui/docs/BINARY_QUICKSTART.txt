@@ -1,0 +1,44 @@
+MAICA desktop companion
+
+GET STARTED
+
+1. Extract the complete package to a folder you control.
+2. Run maica-gui.exe on Windows or maica-gui on Linux. Keep the accompanying
+   _internal directory beside the executable. On Linux, restore the executable
+   permission if your archive tool removed it.
+3. Open Menu > Settings > Model. Set your API base, API key and model, choose
+   Reply language, then Apply. Leave an existing key field blank to preserve it.
+
+The light package has ordinary retrieval, local memory, PNG avatars, activities
+and optional cloud voice. It does not include an embedding model or the optional
+torch/FAISS runtime. The VERSION file identifies this build.
+
+DATA
+
+Windows: %LOCALAPPDATA%/maica-cli-gui
+Linux:   $XDG_DATA_HOME/maica-cli-gui or ~/.local/share/maica-cli-gui
+
+Private configuration and the SQLite database are created in that directory.
+Use Menu > Data to review, export or preview an import. This package contains
+no existing player memories, credentials, logs or user models.
+
+VOICE
+
+Cloud voice needs your locally configured provider credentials. Listen/F8 starts
+dictation; review its result before Send. Voice conversation is a separate
+opt-in setting. Linux STT provider auto is off. Set Bailian Paraformer explicitly
+to use cloud recognition. No microphone starts just because this package opens.
+
+CHECK THIS BUILD
+
+From a terminal, run the executable with --self-test. It boots a temporary
+profile offscreen without a chat or voice-provider request. This is a resource
+and startup check, not proof of audible playback or actual speech recognition.
+The Linux binary was built on Arch; other Linux distributions remain unverified.
+
+DOCUMENTATION AND CREDITS
+
+https://github.com/THwo0t/maica-cli-gui
+See the repository README for source setup, resource origins and current
+acceptance status. Existing third-party notices are bundled under _internal.
+A project-wide source license has not yet been selected.

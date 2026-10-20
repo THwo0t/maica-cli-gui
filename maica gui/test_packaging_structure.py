@@ -28,9 +28,10 @@ class PackagingTests(unittest.TestCase):
             'actions/checkout': '3d3c42e5aac5ba805825da76410c181273ba90b1',
             'actions/setup-python': '5fda3b95a4ea91299a34e894583c3862153e4b97',
             'actions/setup-node': '820762786026740c76f36085b0efc47a31fe5020',
+            'actions/upload-artifact': 'cf430e030ddbb5b0abf93d22962f4752f3646cd9',
         }
         actions = re.findall(r'^\s+- uses: ([^@\s]+)@([^\s]+)', workflow, re.MULTILINE)
-        self.assertEqual(len(actions), 5)
+        self.assertEqual(len(actions), 6)
         self.assertEqual({name for name, _ in actions}, set(expected))
         for name, revision in actions:
             self.assertRegex(revision, r'^[0-9a-f]{40}$')
@@ -54,6 +55,13 @@ class PackagingTests(unittest.TestCase):
             'test_configured_state_base_does_not_eagerly_resolve_home',
             'test_real_subprocess_bootstrap_is_ephemeral_and_apply_restarts_instance',
             "python 'maica gui/build_package.py'",
+            "if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch')",
+            "if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')",
+            "if: github.event_name == 'workflow_dispatch'",
+            'path: dist/maica-gui/',
+            'if-no-files-found: error',
+            'include-hidden-files: false',
+            'retention-days: 14',
         ):
             self.assertIn(requirement, windows)
         self.assertNotIn('continue-on-error:', workflow)

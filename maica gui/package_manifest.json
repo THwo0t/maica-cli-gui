@@ -55,7 +55,7 @@
     "maica cli/text_utils.py": "7a3a3c55c8cf13ac4ea8cfdd348586c90e80e96991f8c8ae7b5cbc1341852d36",
     "maica cli/tool_validation.py": "68641e8d544807e8a7e1c64b8bbeb8ba2e7e8a7653d22b333781c2ad07a1990b",
     "maica cli/turn_lifecycle.py": "d3b6d821722aa88199ae0e328b398f23c1d6a980df7aa3dd9cc1d7a12116383e",
-    "maica cli/version.py": "ac16b139ab371fc3a76e2186fd8b8f235281e614ddb84debffac671b8e28c719",
+    "maica cli/version.py": "347ed2227b86452ffcabc9105b8271dba8abb4e7d927c24c764a04c86a091267",
     "maica cli/wiki_spire.py": "0f19544f475e52748ffa261325d0278ef5fd34faab9b10d7bd1f201ada1f58c8",
     "maica gui assets/runtime/README.md": "c6df1d470fb31a223f2fe98994862d98bf638300b9e7ddb738b2dc8d31986fbd",
     "maica gui assets/runtime/backgrounds/spaceroom-night.png": "d869f89b3b5682317448bd23b8a0ce8f5a567b152f44a999037141d90f665f12",
@@ -131,7 +131,7 @@
     "maica gui/live2d_web/dist/assets/cubism4.es-BA0YH0cq.js": "549841218328d1652945bd7e26c51c91bb33417d5a7d1340600572d4bd6560e4",
     "maica gui/live2d_web/dist/assets/index-DszRKH0r.js": "6c36bd8d3dcdd474f0982e5903811dca806909f5949d4a4a044afcfa001fea29",
     "maica gui/live2d_web/dist/index.html": "58b5a5cb85cc0af88ccb73121d89ba44620670b5171890ad84941d4ce2be8e33",
-    "maica gui/package_audit.py": "3fbb0564d493d189b82c62aede954b859730ea635ae7e85d81329bc472ba1566",
+    "maica gui/package_audit.py": "651a5e190b97c9a79164f3d114164e2fede31b791493c97a55723087e5024abb",
     "maica gui/package_manifest.py": "d1993cfbbec98511d5404ec86d1a43a26bb5448129604c1330d756bb9e47c957",
     "maica gui/pcm_audio.py": "e315e2882079b9e4487d7726b0448dd11ca343d08c1e0756fc859c55b2e30029",
     "maica gui/pet_link.py": "b8f080b90e92799500316f2d6a1443a4d507b44397ad081c0e9ea974655703c6",
@@ -210,6 +210,7 @@
     "maica cli/table_scene.py": "95dc783d7661c73e4b3b217b2bda52117bafb21d8d4f5d81a3140d967e897fe5",
     "maica gui/table_desk.py": "eeb55798d222f96a624799ebb72c654be7696f222059d9980eec0272adf1c7bc",
     "maica gui/table_dictation.py": "65574433e3c04d07d550e93f624a5b6c15fb17f40ca28cb9613920c337eb1779",
-    "maica gui/draft_dictation.py": "723fe3d27a5b0dc90a8f89f3a58213e2d7d336b897fbdcabffff14c44b534612"
+    "maica gui/draft_dictation.py": "723fe3d27a5b0dc90a8f89f3a58213e2d7d336b897fbdcabffff14c44b534612",
+    "maica gui/docs/BINARY_QUICKSTART.txt": "02ac7a70eed163a2a5b1119a6578b08428efb9f86c3129bef1f106c500c99e02"
   }
 }

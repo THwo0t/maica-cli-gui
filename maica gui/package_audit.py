@@ -40,6 +40,7 @@ SECRET_PATTERNS = [
 SECRET_PREFIXES = [(b'sk-',), (b'cosyvoice-v3.5-plus-bailian-',),
                    (b'gho_', b'ghp_', b'ghu_', b'ghs_', b'ghr_'), (b'github_pat_',)]
 REQUIRED_RUNTIME_SUFFIXES = {
+    'README.txt',
     'maica gui/live2d_web/dist/index.html',
     'maica gui/live2d_expression_map.json',
     'maica gui/live2d_web/THIRD_PARTY_NOTICES.md',

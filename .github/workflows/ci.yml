@@ -55,8 +55,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r 'maica gui/requirements.txt'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install -r 'maica cli/requirements.txt'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') {
+            python -m pip install -r 'maica cli/requirements.txt'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Check service isolation and packaged state paths
         run: |
           python -B 'maica gui/test_packaging_structure.py' PackagingTests.test_frozen_service_with_no_home_uses_explicit_state_directory PackagingTests.test_configured_state_base_does_not_eagerly_resolve_home PackagingTests.test_windows_short_state_parent_resolves_to_the_same_directory PackagingTests.test_windows_native_commands_check_exit_immediately PackagingTests.test_windows_check_block_propagates_native_failure
@@ -65,5 +67,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build, audit and boot the native package
         run: |
-          python 'maica gui/build_package.py'
+          $buildOptions = @()
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $buildOptions += '--without-vectors' }
+          python 'maica gui/build_package.py' @buildOptions
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: maica-gui-windows-light-${{ github.sha }}
+          path: dist/maica-gui/
+          if-no-files-found: error
+          include-hidden-files: false
+          retention-days: 14

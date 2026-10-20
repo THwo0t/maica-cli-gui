@@ -55,7 +55,7 @@ grind and fixed dialogue imports are not the next priority. Existing `leave_lett
 reading, Quiet company and return threads are baseline features, not new ideas to
 ship again under different names.
 
-The bounded next-version design is [v0.18.0_PLAN.md](v0.18.0_PLAN.md). No feature
+The bounded next-version design is [v0.18.0_PLAN.md](../plans/v0.18.0_PLAN.md). No feature
 implementation, provider/device acceptance or new Release is implied by this pass.
 
 ## Original delivery proposal (superseded where revised above)

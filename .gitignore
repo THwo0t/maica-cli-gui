@@ -5,6 +5,7 @@
 !.gitignore
 !.gitattributes
 !README.md
+!CLAUDE.md
 !run_gui.ps1
 !run_gui.sh
 !run_gui_safe.ps1

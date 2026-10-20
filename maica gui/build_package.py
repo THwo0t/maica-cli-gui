@@ -3,6 +3,7 @@ import argparse
 import importlib.util
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,7 @@ def main():
                         '--workpath', work, '--distpath', str(args.output.resolve()),
                         str(ROOT / 'maica gui/maica_gui.spec')], cwd=ROOT, env=environment, check=True)
     target = args.output.resolve() / 'maica-gui'
+    shutil.copyfile(ROOT / 'maica gui/docs/BINARY_QUICKSTART.txt', target / 'README.txt')
     findings = audit(target) + audit_runtime_files(target)
     if findings:
         raise SystemExit('Package audit failed:\n' + '\n'.join(findings))
