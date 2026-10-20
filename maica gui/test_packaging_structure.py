@@ -58,7 +58,8 @@ class PackagingTests(unittest.TestCase):
             "if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch')",
             "if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')",
             "if: github.event_name == 'workflow_dispatch'",
-            'path: dist/maica-gui/',
+            'path: dist/maica-gui-windows-light.zip',
+            'archive: false',
             'if-no-files-found: error',
             'include-hidden-files: false',
             'retention-days: 14',
@@ -85,7 +86,7 @@ class PackagingTests(unittest.TestCase):
         windows = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8').split('  windows-package:\n', 1)[1]
         lines = windows.splitlines()
         commands = [index for index, line in enumerate(lines) if line.strip().startswith('python ')]
-        self.assertEqual(len(commands), 6)
+        self.assertEqual(len(commands), 7)
         for index in commands:
             self.assertEqual(lines[index + 1].strip(), 'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }')
 

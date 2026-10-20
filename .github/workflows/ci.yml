@@ -71,11 +71,16 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $buildOptions += '--without-vectors' }
           python 'maica gui/build_package.py' @buildOptions
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Archive light Windows package
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python -c "import shutil; shutil.make_archive('dist/maica-gui-windows-light', 'zip', 'dist', 'maica-gui')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch'
         with:
-          name: maica-gui-windows-light-${{ github.sha }}
-          path: dist/maica-gui/
+          path: dist/maica-gui-windows-light.zip
+          archive: false
           if-no-files-found: error
           include-hidden-files: false
           retention-days: 14
