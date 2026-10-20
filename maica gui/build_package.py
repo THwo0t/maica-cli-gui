@@ -37,7 +37,7 @@ def main():
                         str(ROOT / 'maica gui/maica_gui.spec')], cwd=ROOT, env=environment, check=True)
     target = args.output.resolve() / 'maica-gui'
     shutil.copyfile(ROOT / 'maica gui/docs/BINARY_QUICKSTART.txt', target / 'README.txt')
-    findings = audit(target) + audit_runtime_files(target)
+    findings = audit(target) + audit_runtime_files(target, require_quickstart=True)
     if findings:
         raise SystemExit('Package audit failed:\n' + '\n'.join(findings))
     executable = target / ('maica-gui.exe' if sys.platform == 'win32' else 'maica-gui')

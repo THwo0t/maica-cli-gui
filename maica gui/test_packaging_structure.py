@@ -16,12 +16,22 @@ from unittest.mock import patch, Mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'maica gui'), str(ROOT / 'maica cli')]
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from package_audit import is_blocked_path, has_secret_like_content
+from package_audit import is_blocked_path, has_secret_like_content, audit_runtime_files
 from package_manifest import resource_digest, validate_manifest
 from source_inventory import maintained_files, python_sources
 
 
 class PackagingTests(unittest.TestCase):
+    def test_quickstart_is_required_for_a_package_but_not_a_source_tree(self):
+        self.assertEqual(audit_runtime_files(ROOT), [])
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            expected = 'missing packaged runtime file: README.txt'
+            self.assertNotIn(expected, audit_runtime_files(base))
+            self.assertIn(expected, audit_runtime_files(base, require_quickstart=True))
+            (base / 'README.txt').write_text('MAICA quick start', encoding='utf-8')
+            self.assertNotIn(expected, audit_runtime_files(base, require_quickstart=True))
+
     def test_ci_actions_are_reviewed_immutable_revisions(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
         expected = {

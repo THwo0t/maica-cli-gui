@@ -40,7 +40,6 @@ SECRET_PATTERNS = [
 SECRET_PREFIXES = [(b'sk-',), (b'cosyvoice-v3.5-plus-bailian-',),
                    (b'gho_', b'ghp_', b'ghu_', b'ghs_', b'ghr_'), (b'github_pat_',)]
 REQUIRED_RUNTIME_SUFFIXES = {
-    'README.txt',
     'maica gui/live2d_web/dist/index.html',
     'maica gui/live2d_expression_map.json',
     'maica gui/live2d_web/THIRD_PARTY_NOTICES.md',
@@ -126,14 +125,15 @@ def audit(root: Path) -> list[str]:
     return findings
 
 
-def audit_runtime_files(root: Path) -> list[str]:
+def audit_runtime_files(root: Path, *, require_quickstart: bool = False) -> list[str]:
     files = {
         path.relative_to(root).as_posix()
         for path in root.rglob('*')
         if path.is_file()
     }
     findings: list[str] = []
-    for suffix in sorted(REQUIRED_RUNTIME_SUFFIXES):
+    required = REQUIRED_RUNTIME_SUFFIXES | ({'README.txt'} if require_quickstart else set())
+    for suffix in sorted(required):
         if not any(path == suffix or path.endswith('/' + suffix) for path in files):
             findings.append(f'missing packaged runtime file: {suffix}')
     if not any('/maica gui/live2d_web/dist/assets/' in '/' + path and path.endswith('.js') for path in files):
@@ -149,7 +149,7 @@ def main() -> int:
     root = Path(args.path).resolve()
     findings = audit(root)
     if args.require_runtime:
-        findings.extend(audit_runtime_files(root))
+        findings.extend(audit_runtime_files(root, require_quickstart=True))
     if findings:
         print('package audit failed:')
         for finding in findings:

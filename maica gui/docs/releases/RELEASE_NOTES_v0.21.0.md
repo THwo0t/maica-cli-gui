@@ -15,9 +15,12 @@
   pattern checks. All 211 runtime manifest entries validate.
 - 97 relative Markdown links resolve. The Stage/day and Split/night screenshots
   use the actual offscreen application, fictional dialogue and temporary state.
-- Packaging regression: 19 passed, two Windows/PowerShell checks skipped locally.
+- Packaging regression: 20 passed, two Windows/PowerShell checks skipped locally.
 - The Linux light directory package builds, passes the output audit and boots
   with temporary state; its owned embedding-service handshake also passes.
+- The first integration smoke check caught a package-only README requirement
+  leaking into source checks. A dedicated regression now separates the two;
+  the clean-copy smoke suite passes after the correction.
 - Complete committed-source regression and hosted Windows results are bound to
   their tested commit in the development checkpoint and Actions run.
 
