@@ -21,6 +21,8 @@
 - The first integration smoke check caught a package-only README requirement
   leaking into source checks. A dedicated regression now separates the two;
   the clean-copy smoke suite passes after the correction.
+- Synthetic activity windows retain Qt slot/thread affinity and clean up even
+  after initialization fails; this covers a hosted Qt 6.12 integration failure.
 - Complete committed-source regression and hosted Windows results are bound to
   their tested commit in the development checkpoint and Actions run.
 

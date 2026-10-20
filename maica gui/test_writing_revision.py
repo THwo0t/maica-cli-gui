@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'maica cli'), str(ROOT / 'maica gui')]
-from PySide6.QtCore import QEvent, QItemSelectionModel, QSignalBlocker, Qt
+from PySide6.QtCore import QEvent, QItemSelectionModel, QMetaObject, QSignalBlocker, QThread, Qt, Slot
 from PySide6.QtGui import QInputMethodEvent
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
@@ -20,6 +20,7 @@ from config_defaults import DEFAULT_CONFIG
 from creative_writing import format_work, writing_prompt
 from data_portability import export_user_data, import_user_data
 from engine import MaicaEngine
+from engine_worker import GuiEngineWorker
 from image_attachments import ImageAttachment
 from pressed_page import PressedPage
 from return_threads import snapshot, validate_fields
@@ -32,6 +33,27 @@ MIXED = 'A\u00a0player\r\nwaits\u2028[window]\u2029Last line'
 ORIGINAL = [dict(author='you', text=MIXED, edited=False),
             dict(author='monika', text='Her ' + MIXED, edited=True),
             dict(author='you', text='Untouched ' + MIXED, edited=False)]
+
+
+class SyntheticRevisionWorker(GuiEngineWorker):
+    @Slot()
+    def initialize(self):
+        self.initialization_thread = QThread.currentThread()
+        try:
+            config = dict(DEFAULT_CONFIG, jsonl_logs_enabled=False, auto_backup_enabled=False,
+                          metadata_extract_enabled=False, embedding_enabled=False, memory_embedding_enabled=False,
+                          embedding_service_enabled=False, style_enabled=False, example_bank_enabled=False,
+                          agent_tools_enabled=False, streaming_enabled=False, language='en',
+                          auto_memory_summary_enabled=False, special_events=[])
+            self.engine = MaicaEngine(config=config, db_path=self.db_path, app_dir=self.app_dir)
+            self.engine.client = Mock()
+            self.ready.emit(dict(ok=True))
+        except Exception as exc:
+            self.ready.emit(dict(ok=False, error=f'{type(exc).__name__}: {exc}'))
+
+    @Slot()
+    def data_snapshot(self):
+        pass
 
 
 class RevisionTests(unittest.TestCase):
@@ -446,26 +468,21 @@ class RevisionWindowTests(unittest.TestCase):
     @contextmanager
     def window(self, path):
         from gui_app import MainWindow
-        holder = {}
-        def initialize(worker):
-            config = dict(DEFAULT_CONFIG, jsonl_logs_enabled=False, auto_backup_enabled=False,
-                          metadata_extract_enabled=False, embedding_enabled=False, memory_embedding_enabled=False,
-                          embedding_service_enabled=False, style_enabled=False, example_bank_enabled=False,
-                          agent_tools_enabled=False, streaming_enabled=False, language='en',
-                          auto_memory_summary_enabled=False, special_events=[])
-            engine = worker.engine = MaicaEngine(config=config, db_path=path, app_dir=path.parent)
-            engine.client = Mock()
-            holder['engine'] = engine
-            worker.ready.emit(dict(ok=True))
-        with (patch('gui_app.GuiEngineWorker.initialize', autospec=True, side_effect=initialize),
-              patch('gui_app.GuiEngineWorker.data_snapshot', autospec=True),
+        with (patch('gui_app.GuiEngineWorker', SyntheticRevisionWorker),
               patch('urllib.request.urlopen', side_effect=AssertionError('No actual provider in revision tests'))):
             window = MainWindow(db_path=path, safe_test_mode=True)
-            window.show()
-            self.wait(lambda: window.backend_ready_result is not None)
-            window.tts_enabled = False
             try:
-                yield window, holder['engine']
+                # Keep synthetic initialization on its QObject's owning thread.
+                window.thread.started.disconnect(window.worker.initialize)
+                self.assertTrue(QMetaObject.invokeMethod(
+                    window.worker, 'initialize', Qt.ConnectionType.QueuedConnection))
+                window.show()
+                self.wait(lambda: window.backend_ready_result is not None)
+                self.assertTrue(window.backend_ready_result.get('ok'), window.backend_ready_result)
+                self.assertEqual(window.worker.initialization_thread, window.thread)
+                self.assertNotEqual(window.worker.initialization_thread, APP.thread())
+                window.tts_enabled = False
+                yield window, window.worker.engine
             finally:
                 if window.reading_dialog:
                     window.reading_dialog.writing.confirmed_discard = Mock(return_value=True)
@@ -474,6 +491,24 @@ class RevisionWindowTests(unittest.TestCase):
                 self.wait(lambda: not window.thread.isRunning())
                 window.deleteLater()
                 APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    def test_failed_fixture_initialization_still_finishes_its_worker_thread(self):
+        from gui_app import MainWindow
+        finished = []
+
+        def capture_window(*args, **kwargs):
+            window = MainWindow(*args, **kwargs)
+            finished.append(QSignalSpy(window.thread.finished))
+            return window
+
+        with (tempfile.TemporaryDirectory(prefix='maica-fixture-failure-') as tmp,
+              patch('gui_app.MainWindow', side_effect=capture_window),
+              patch(__name__ + '.MaicaEngine', side_effect=RuntimeError('Synthetic startup failure'))):
+            with self.assertRaisesRegex(AssertionError, 'Synthetic startup failure'):
+                with self.window(Path(tmp) / 'test.db'):
+                    self.fail('Failed initialization must not yield a usable window')
+        self.assertEqual(len(finished), 1)
+        self.assertEqual(finished[0].count(), 1)
 
     def test_two_worker_engine_rewrites_roundtrip_and_explicit_continuation(self):
         with tempfile.TemporaryDirectory(prefix='maica-rewrite-') as tmp:
