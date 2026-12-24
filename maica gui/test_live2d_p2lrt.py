@@ -217,6 +217,25 @@ class P2LRTQtTests(unittest.TestCase):
         controller.stop()
         stack.close()
 
+    def test_avatar_visibility_dispose_suppresses_late_refresh(self) -> None:
+        from PySide6.QtCore import QEvent
+        from avatar_updates import AvatarVisibility
+
+        app = QApplication.instance() or QApplication([])
+        window = QStackedWidget()
+        view = QLabel(window)
+        window.addWidget(view)
+        seen: list[bool] = []
+        visibility = AvatarVisibility(view, seen.append)
+        window.show()
+        app.processEvents()
+        visibility.dispose()
+        view.deleteLater()
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+        visibility.refresh()
+        window.close()
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -3,6 +3,15 @@ from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication, QWidget
 
 
+def _is_webengine_descendant(widget):
+    cur = widget
+    while cur is not None:
+        if any(('WebEngine' in cls.__name__ or 'Quick' in cls.__name__) for cls in type(cur).__mro__):
+            return True
+        cur = cur.parentWidget()
+    return False
+
+
 class HoldToTalk(QObject):
     changed = Signal()
 
@@ -14,11 +23,39 @@ class HoldToTalk(QObject):
         self.generation = None
         self.source = ''
         self.closed = False
+        self._watched: set[QWidget] = set()
         button.clicked.disconnect(click)
         button.clicked.connect(self._clicked)
         button.pressed.connect(self._pressed)
         button.released.connect(lambda: self.release('button'))
-        QApplication.instance().installEventFilter(self)
+        # Avoid QApplication.installEventFilter: PySide6 6.12 crashes wrapping
+        # internal QtQuick/Chromium objects inside sendThroughApplicationEventFilters.
+        self._watch(self.owner)
+        self._watch(self.button)
+        self._watch(getattr(self.owner, 'input_box', None))
+        app = QApplication.instance()
+        if app is not None:
+            focused = app.focusWidget()
+            if isinstance(focused, QWidget) and focused.window() is self.owner:
+                self._watch(focused)
+            app.focusChanged.connect(self._on_focus_changed)
+            app.applicationStateChanged.connect(self._on_app_state_changed)
+
+    def _watch(self, widget):
+        if (self.closed or not isinstance(widget, QWidget)
+                or widget in self._watched or _is_webengine_descendant(widget)):
+            return
+        self._watched.add(widget)
+        widget.installEventFilter(self)
+        widget.destroyed.connect(lambda *_args, w=widget: self._watched.discard(w))
+
+    def _on_focus_changed(self, _old, new):
+        if not self.closed and isinstance(new, QWidget) and new.window() is self.owner:
+            self._watch(new)
+
+    def _on_app_state_changed(self, state):
+        if state != Qt.ApplicationState.ApplicationActive:
+            self.abandon()
 
     @property
     def held(self):
@@ -91,4 +128,19 @@ class HoldToTalk(QObject):
     def close(self):
         self.closed = True
         self.abandon()
-        QApplication.instance().removeEventFilter(self)
+        app = QApplication.instance()
+        if app is not None:
+            for signal, slot in (
+                (app.focusChanged, self._on_focus_changed),
+                (app.applicationStateChanged, self._on_app_state_changed),
+            ):
+                try:
+                    signal.disconnect(slot)
+                except (RuntimeError, TypeError):
+                    pass
+        for widget in list(self._watched):
+            try:
+                widget.removeEventFilter(self)
+            except RuntimeError:
+                pass
+        self._watched.clear()

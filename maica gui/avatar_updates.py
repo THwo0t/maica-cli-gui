@@ -36,18 +36,46 @@ class AvatarVisibility(QObject):
     def __init__(self, view, changed: Callable[[bool], None]):
         super().__init__(view)
         self.view = view
+        self._window = view.window()
         self.changed = changed
         self.last: bool | None = None
+        self._disposed = False
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(0)
+        self._timer.timeout.connect(self.refresh)
         view.installEventFilter(self)
-        view.window().installEventFilter(self)
+        if self._window is not None and self._window is not view:
+            self._window.installEventFilter(self)
 
     def eventFilter(self, _watched, event):
+        if self._disposed:
+            return False
         if event.type() in {QEvent.Type.Show, QEvent.Type.Hide, QEvent.Type.WindowStateChange}:
-            QTimer.singleShot(0, self.refresh)
+            self._timer.start()
         return False
 
     def refresh(self) -> None:
-        visible = self.view.isVisible() and not self.view.window().isMinimized()
+        if self._disposed:
+            return
+        try:
+            window = self.view.window()
+            visible = self.view.isVisible() and (window is None or not window.isMinimized())
+        except RuntimeError:
+            self.dispose()
+            return
         if visible != self.last:
             self.last = visible
             self.changed(visible)
+
+    def dispose(self) -> None:
+        if self._disposed:
+            return
+        self._disposed = True
+        self._timer.stop()
+        for target in (self.view, self._window):
+            if target is not None:
+                try:
+                    target.removeEventFilter(self)
+                except RuntimeError:
+                    pass

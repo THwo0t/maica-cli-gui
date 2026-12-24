@@ -221,6 +221,7 @@ class EmbeddedLive2DDriver:
 
     def dispose(self) -> None:
         self._disposed = True
+        self._visibility.dispose()
         self.stop()
         self.stack.removeWidget(self.view)
         self.page.deleteLater()
