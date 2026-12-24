@@ -17,7 +17,6 @@ from client import OpenAICompatibleClient, IncompleteResponse
 from config_defaults import DEFAULT_CONFIG
 from config_io import load_json
 from example_bank import replace_player_placeholder, replace_player_word
-from embedding_index import build_memory_vector_index
 from embedding_service_client import build_service_memory_index
 from mfocus import build_messages, build_spire_messages
 from image_attachments import ImageAttachment, attach_to_messages, image_user_text, validate_images

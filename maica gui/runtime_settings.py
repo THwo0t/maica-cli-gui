@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 from typing import Any
-from pathlib import Path
 import sys
 
 from PySide6.QtCore import QObject, Signal

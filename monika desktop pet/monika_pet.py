@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 
-from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QIcon, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -29,7 +29,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QInputDialog,
-    QLabel,
     QMenu,
     QMessageBox,
     QPushButton,
@@ -43,6 +42,7 @@ APP_VERSION = '0.1.0'
 BASE_DIR = Path(__file__).resolve().parent
 if getattr(sys, 'frozen', False):
     BASE_DIR = Path(sys._MEIPASS) / 'monika desktop pet'
+CHIBI_DIR = BASE_DIR / 'assets' / 'chibi'
 RUNTIME_DIR = BASE_DIR / 'assets' / 'runtime'
 MANIFEST_PATH = RUNTIME_DIR / 'manifest.json'
 CONFIG_PATH = BASE_DIR / 'pet_config.json'
@@ -178,13 +178,20 @@ def alpha_bounding_rect(image: QImage, padding: int = 12) -> QRect:
 
 
 class PetAssets:
-    def __init__(self, manifest_path: Path) -> None:
-        if not manifest_path.exists():
-            raise FileNotFoundError(f'Missing pet asset manifest: {manifest_path}')
-        self.root = manifest_path.parent
-        self.project_root = manifest_path.parents[2]
-        self.chibi_root = self.project_root / 'assets' / 'chibi'
-        self.manifest = load_json(manifest_path, {})
+    def __init__(self, manifest_path: Path | None = None) -> None:
+        if manifest_path is not None and Path(manifest_path).exists():
+            manifest_file = Path(manifest_path)
+            self.root = manifest_file.parent
+            self.project_root = manifest_file.parents[2]
+            self.chibi_root = self.project_root / 'assets' / 'chibi'
+            self.manifest = load_json(manifest_file, {})
+        else:
+            self.root = RUNTIME_DIR
+            self.project_root = BASE_DIR
+            self.chibi_root = CHIBI_DIR
+            self.manifest = {}
+        if not self.chibi_root.is_dir() and not self.manifest:
+            raise FileNotFoundError(f'Missing pet chibi assets directory: {self.chibi_root}')
         self.assets = self.manifest.get('assets', {}) if isinstance(self.manifest.get('assets'), dict) else {}
         self._pixmaps: dict[str, QPixmap] = {}
         self._avatars: dict[str, QPixmap] = {}

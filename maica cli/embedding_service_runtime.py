@@ -2,7 +2,6 @@
 """Own one embedding subprocess, bootstrap over pipes, never discover by port."""
 import json
 import os
-from pathlib import Path
 import queue
 import secrets
 import subprocess

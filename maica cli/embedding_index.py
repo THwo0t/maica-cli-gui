@@ -139,8 +139,14 @@ def _example_paths(config: dict[str, Any]) -> list[Path]:
     core_paths = _paths_for_language(config, "example_bank_core_paths_by_language", "example_bank_core_paths", language)
     extra_paths = _paths_for_language(config, "example_bank_paths_by_language", "example_bank_paths", language)
     if not extra_paths:
-        extra_paths = ["data/dialogue_examples_maica_cleaned.jsonl"]
-    return [resolve_app_path(path) for path in [*core_paths, *extra_paths]]
+        extra_paths = ["data/dialogue_examples_en.jsonl"] if language == "en" else ["data/dialogue_examples_zh.jsonl"]
+    resolved: list[Path] = []
+    for path in [*core_paths, *extra_paths]:
+        candidate = resolve_app_path(path)
+        if not candidate.exists() and candidate.name == "dialogue_examples_maica_cleaned.jsonl":
+            candidate = candidate.with_name("dialogue_examples_zh.jsonl")
+        resolved.append(candidate)
+    return resolved
 
 
 def _load_examples_for_index(config: dict[str, Any]) -> list[dict[str, Any]]:

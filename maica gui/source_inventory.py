@@ -5,16 +5,18 @@ import subprocess
 MAINTAINED = {'maica cli', 'maica gui', 'monika desktop pet', 'maica gui assets', '.github'}
 EXCLUDED = {'node_modules', '__pycache__', 'logs', 'backups', '.safe_test', '.tts_cache',
             '.live2d_models', 'mas_raw', 'results', 'chibi_raw'}
-PRIVATE_NAMES = {'config.json', 'pet_config.json', 'pet_state.json'}
-TEXT_SUFFIXES = {'.py', '.spec', '.md', '.txt', '.json', '.jsonl', '.js', '.html', '.ps1', '.sh', '.yml'}
+PRIVATE_NAMES = {'config.json', 'pet_config.json', 'pet_state.json',
+                 'config.json.tmp', 'pet_config.json.tmp', 'pet_state.json.tmp'}
+TEXT_SUFFIXES = {'.py', '.spec', '.md', '.txt', '.json', '.jsonl', '.js', '.css', '.html', '.ps1', '.sh', '.yml'}
 
 
 def is_maintained(name: str) -> bool:
     path = Path(name)
     return (bool(path.parts) and (path.parts[0] in MAINTAINED or len(path.parts) == 1)
             and not (set(path.parts) & EXCLUDED) and path.name not in PRIVATE_NAMES
+            and '.broken-' not in path.name
             and not any(part.endswith('.faiss.generations') for part in path.parts)
-            and not path.name.endswith(('_meta.jsonl', '-wal', '-shm'))
+            and not path.name.endswith(('_meta.jsonl', '-wal', '-shm', '-journal'))
             and (path.suffix not in {'.db', '.sqlite', '.sqlite3', '.bak', '.faiss', '.safetensors'}
                  or name == 'maica cli/data/style.db'))
 

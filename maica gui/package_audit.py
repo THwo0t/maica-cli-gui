@@ -77,8 +77,12 @@ def is_blocked_path(path: Path, root: Path) -> str:
         return f'blocked path part: {sorted(overlap)[0]}'
     if path.name.endswith('_meta.jsonl'):
         return 'blocked vector metadata'
-    if path.name.endswith(('-wal', '-shm')):
+    if path.name.endswith(('-wal', '-shm', '-journal')):
         return 'blocked SQLite sidecar'
+    if '.broken-' in path.name:
+        return 'blocked quarantined config file'
+    if path.name in {'config.json.tmp', 'pet_config.json.tmp', 'pet_state.json.tmp'}:
+        return 'blocked temporary config file'
     if any(part.endswith('.faiss.generations') for part in rel_parts):
         return 'blocked derived memory index generation'
     return ''

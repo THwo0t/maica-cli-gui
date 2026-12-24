@@ -1,4 +1,7 @@
 pet_config.json
+pet_config.json.tmp
 pet_state.json
+pet_state.json.tmp
+assets/chibi_raw/
 __pycache__/
 *.pyc

@@ -92,7 +92,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "language_enforce_rewrite": True,
     "example_bank_enabled": True,
     "example_bank_core_paths": ["data/dialogue_examples_core.jsonl"],
-    "example_bank_paths": ["data/dialogue_examples_maica_cleaned.jsonl"],
+    "example_bank_paths": ["data/dialogue_examples_zh.jsonl"],
     "example_bank_core_paths_by_language": {
         "en": ["data/dialogue_examples_core.jsonl"],
         "zh": ["data/dialogue_examples_core.jsonl"]

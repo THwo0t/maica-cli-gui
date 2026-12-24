@@ -9,9 +9,15 @@ It is intentionally independent from `maica cli` and `maica gui`:
 - no API key
 - no database access
 - local JSON config/state only
-- bundled runtime PNG assets under `assets/runtime`
+- bundled chibi expression PNG assets under `assets/chibi`
 
 ## Run
+
+```bash
+bash "monika desktop pet/run_pet.sh"
+```
+
+or directly:
 
 ```bash
 python "monika desktop pet/monika_pet.py"
@@ -30,8 +36,7 @@ py -3.13 "monika desktop pet\monika_pet.py"
 - Click / double click interactions.
 - Right-click context menu.
 - System tray menu when available.
-- Layered Monika sprite rendering with front hair above head.
-- Alpha cropping, soft shadow, breathing animation, bounce/wiggle/nod actions.
+- Chibi Monika expression sprites with alpha cropping, soft shadow, breathing animation, bounce/wiggle/nod actions.
 - Speech bubble with local scripted lines.
 - Startup greeting with simple holiday/event awareness.
 - Idle proactive lines.

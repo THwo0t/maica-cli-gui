@@ -155,6 +155,8 @@ def load_dialogue_examples(paths: list[str | Path]) -> list[dict[str, Any]]:
     examples: list[dict[str, Any]] = []
     for raw_path in paths:
         path = resolve_app_path(raw_path)
+        if not path.exists() and path.name == 'dialogue_examples_maica_cleaned.jsonl':
+            path = path.with_name('dialogue_examples_zh.jsonl')
         if not path.exists():
             continue
         mtime = path.stat().st_mtime

@@ -288,7 +288,7 @@ def dedupe_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def clean_maica_dataset(
     source_root: str | Path = "../MAICA_ds_basis",
-    output_path: str | Path = "data/dialogue_examples_maica_cleaned.jsonl",
+    output_path: str | Path = "data/dialogue_examples_zh.jsonl",
     sources: list[str] | None = None,
     language: str = "zh",
 ) -> dict[str, Any]:

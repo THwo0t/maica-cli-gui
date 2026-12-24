@@ -9,7 +9,6 @@ import sys
 import threading
 import time
 import traceback
-import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
