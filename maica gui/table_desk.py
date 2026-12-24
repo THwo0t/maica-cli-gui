@@ -4,7 +4,7 @@ import math
 from PySide6.QtCore import QEvent, QRectF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QLinearGradient
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
+    QComboBox, QDialog, QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QPushButton, QToolButton, QVBoxLayout, QWidget,
 )
 
 from table_scene import table_prompt
@@ -107,6 +107,7 @@ class TableDeskDialog(QDialog):
     discuss_requested = Signal()
     stop_requested = Signal()
     dictate_requested = Signal()
+    discard_dictation_requested = Signal()
     page_requested = Signal(object)
     hidden = Signal()
 
@@ -161,7 +162,14 @@ class TableDeskDialog(QDialog):
         hint = QLabel('Dictation sends audio to your configured STT (possibly cloud). Text stays a draft until Invite.')
         hint.setWordWrap(True)
         voice.addWidget(hint, 1)
-        self.dictate_button = QPushButton('Dictate thought')
+        self.dictate_button = QToolButton()
+        self.dictate_button.setObjectName('tableDictation')
+        self.dictate_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.dictate_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.dictation_menu = QMenu(self.dictate_button)
+        self.discard_dictation_action = self.dictation_menu.addAction(
+            'Discard waiting dictation', self.discard_dictation_requested.emit)
+        self.dictate_button.setMenu(self.dictation_menu)
         self.dictate_button.clicked.connect(self.dictate_requested)
         voice.addWidget(self.dictate_button)
         layout.addLayout(voice)
@@ -319,6 +327,8 @@ class TableDeskDialog(QDialog):
                                    else 'Finish dictation' if capturing
                                    else 'Insert dictation' if self.dictation_phase == 'pending'
                                    else 'Dictate thought')
+        self.discard_dictation_action.setEnabled(self.dictation_phase == 'pending')
+        self.dictate_button.setMenu(self.dictation_menu if self.dictation_phase == 'pending' else None)
 
     def hideEvent(self, event):
         self.hidden.emit()

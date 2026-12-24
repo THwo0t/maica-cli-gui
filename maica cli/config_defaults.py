@@ -63,6 +63,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "player_placeholder": "[player]",
     "mfocus_mode": "rule",
     "mfocus_enabled": True,
+    "context_translation_enabled": True,
     "context_translation_max_items": 24,
     "context_translation_max_chars": 6000,
     "mtrigger_mode": "rule",

@@ -294,8 +294,8 @@ class CompanionShell(QWidget):
     def toggle_history(self):
         self.history_open = not self.history_open
         if self.mode == 'split' and not self.history_open:
-            self.mode = 'stage'
             self.owner.apply_local_appearance({'gui_layout_mode': 'stage'})
+            return
         self._layout_history(animate=True)
 
     def toggle_layout(self):
@@ -330,11 +330,11 @@ class CompanionShell(QWidget):
 
     def _layout_history(self, animate=False, preserve_animation=False):
         show = self.history_open or self.mode == 'split'
-        wide = self.width() >= 1100
+        wide = self.width() >= 960
         self._wide = wide
         self.history_button.setChecked(show)
         self.stage.setVisible(wide or not show)
-        target = max(340, round(self.width() * .36)) if wide and show else 0
+        target = min(max(320, round(self.width() * .36)), max(300, self.width() - 480)) if wide and show else 0
         if not wide and show:
             target = max(300, self.width() - 40)
         if target != self._target_width and self._scroll_restore is None:
@@ -377,8 +377,10 @@ class CompanionShell(QWidget):
             self._scroll_restore = None
 
     def _place_latest(self):
-        width = min(1000, self.stage.width() - 40)
-        height = min(178, max(120, round(self.stage.height() * .26)))
+        width = min(1000, max(120, self.stage.width() - 40))
+        stage_h = max(120, self.stage.height())
+        max_h = min(178, max(72, round(stage_h * 0.36)))
+        height = min(max_h, max(72, round(stage_h * 0.26)))
         offset = round(6 * (1 - self._reveal_progress)) if self.motion == 'subtle' else 0
         self.latest.setGeometry((self.stage.width() - width) // 2,
                                 self.stage.height() - height - 16 + offset, width, height)
@@ -433,7 +435,9 @@ class CompanionShell(QWidget):
         self._elide_notice()
         self.notice_label.setToolTip(text)
         important = any(term in text.lower() for term in ('error', 'failed', 'denied', 'permission', 'approval', 'disabled'))
-        self.notice_label.setStyleSheet('color: #aa314e; font-weight: 600;' if important else '')
+        dark_bg = bool(self._theme and (self._theme[1] or self._theme[0] == 'classic'))
+        notice_color = '#f497ad' if dark_bg else '#aa314e'
+        self.notice_label.setStyleSheet(f'color: {notice_color}; font-weight: 600;' if important else '')
         self.notifications_button.setText('Notifications' + (' !' if important else ''))
 
     def _elide_notice(self):

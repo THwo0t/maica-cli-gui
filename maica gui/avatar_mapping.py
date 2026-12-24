@@ -31,11 +31,11 @@ def load_avatar_mapping(
     mapping = _load_mapping_file(DEFAULT_MAPPING_PATH)
     sources = [str(DEFAULT_MAPPING_PATH)]
     candidates: list[Path] = []
-    if configured_path and str(configured_path).strip():
-        candidates.append(Path(configured_path).expanduser())
     if model_entry and str(model_entry).strip():
         entry = Path(model_entry).expanduser()
         candidates.append(entry.parent / 'maica_avatar_map.json')
+    if configured_path and str(configured_path).strip():
+        candidates.append(Path(configured_path).expanduser())
     for candidate in candidates:
         if not candidate.is_file():
             continue

@@ -66,6 +66,8 @@ class AvatarController(QObject):
         signature = (
             backend,
             str(config.get('vts_url') or ''),
+            str(config.get('vts_plugin_name') or 'MAICA CLI GUI'),
+            str(config.get('vts_plugin_developer') or 'THwo0t'),
             str(config.get('vts_auth_token') or ''),
             str(config.get('vts_parameter_prefix') or 'Maica'),
             str(config.get('live2d_model_path') or ''),
@@ -83,6 +85,7 @@ class AvatarController(QObject):
         self.backend = backend
         self._signature = signature
         self.png.start()
+        self.png.refresh()
         if backend in {'embedded_live2d', 'auto'} and self._start_embedded(config):
             return
         if backend in {'vtube_studio', 'auto'}:

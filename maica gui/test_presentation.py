@@ -237,8 +237,10 @@ class LayoutTests(unittest.TestCase):
                 for button in (shell.send_button, shell.listen_button, shell.history_button):
                     self.assertGreaterEqual(button.width(), button.fontMetrics().horizontalAdvance(button.text()) + 16)
                 self.assertGreater(shell.input_box.width(), 300)
-                if width < 1100 and mode == 'split':
-                    self.assertFalse(shell.stage.isVisible())
+                if width >= 960 and mode == 'split':
+                    self.assertTrue(shell.stage.isVisible())
+                    self.assertTrue(shell.history_panel.isVisible())
+                    self.assertGreaterEqual(shell.stage.width(), 450)
         self.assertIs(self.window.centralWidget(), shell)
 
     def test_stream_final_body_and_ime_commit(self):

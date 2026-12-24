@@ -345,7 +345,7 @@ class MainWindow(QMainWindow):
             self.assets,
             self.avatar_label,
             stack=self.avatar_stack,
-            config=self.current_config,
+            config={'avatar_backend': 'png'},
             on_status=self._handle_avatar_status,
             on_token=self._handle_vts_token,
             on_hit=self._handle_avatar_hit,
@@ -421,15 +421,19 @@ class MainWindow(QMainWindow):
         ):
             setattr(self, name, getattr(self.root_widget, name))
         self.root_widget.stage.avatar_resized.connect(self._refresh_avatar_geometry)
+        self.chat_log.cleared.connect(self._on_chat_log_cleared)
         self.image_composer.changed.connect(self._attachments_changed)
         self.hold_to_talk = HoldToTalk(self, self.listen_button, self._begin_hold_to_talk,
                                       self._finish_hold_to_talk, self._cancel_hold_to_talk,
                                       self.listen_once)
         self.hold_to_talk.changed.connect(self._refresh_voice_status)
 
+    def _on_chat_log_cleared(self) -> None:
+        self._stream_bubble = None
+
     def _refresh_avatar_geometry(self):
         if self.avatar_controller is not None and not self._shutdown_started:
-            self.avatar_controller.set_emotion(self.current_emotion)
+            self.avatar_controller.refresh()
 
     def eventFilter(self, watched: QObject, event: Any) -> bool:
         if watched is getattr(self, 'input_box', None) and event.type() == QEvent.Type.KeyPress:
@@ -549,9 +553,14 @@ class MainWindow(QMainWindow):
         if not text:
             return
         self.streaming_text += text
-        if self._stream_bubble is not None:
+        if self._stream_bubble is None:
+            self._stream_bubble = self.chat_log.start_stream()
+        try:
             self._stream_bubble.set_body(self.streaming_text)
-            self.chat_log._scroll_to_bottom()
+        except RuntimeError:
+            self._stream_bubble = self.chat_log.start_stream()
+            self._stream_bubble.set_body(self.streaming_text)
+        self.chat_log._scroll_to_bottom()
 
     def _handle_runtime_event(self, event: dict[str, Any]) -> None:
         """Compatibility entrypoint used by tests and external GUI adapters."""
@@ -658,9 +667,14 @@ class MainWindow(QMainWindow):
             # rewritten it (e.g. language enforcement) or cleaned markers, so
             # the authoritative final_text wins when provided.
             body = final_text if final_text is not None else self.streaming_text
-            if body is not None:
-                self._stream_bubble.set_body(body)
-            self._stream_bubble.set_meta(self._meta_text(emotion, response_time))
+            if body == '':
+                body = '[Cancelled]'
+            try:
+                if body is not None:
+                    self._stream_bubble.set_body(body)
+                self._stream_bubble.set_meta(self._meta_text(emotion, response_time))
+            except RuntimeError:
+                pass
         self.streaming_active = False
         self.streaming_text = ''
         self._stream_bubble = None
@@ -945,6 +959,7 @@ class MainWindow(QMainWindow):
 
     def toggle_tts(self) -> None:
         self.tts_enabled = not self.tts_enabled
+        self.current_config['tts_enabled'] = self.tts_enabled
         self.root_widget.set_voice(self.tts_enabled)
         self.tts_button.setText('TTS: on' if self.tts_enabled else 'TTS: off')
         if not self.tts_enabled:

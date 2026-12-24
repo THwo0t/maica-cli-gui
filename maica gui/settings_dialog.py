@@ -52,7 +52,11 @@ class SettingsDialog(QDialog):
         super().__init__(owner)
         self.owner = owner
         self.setWindowTitle('MAICA Settings')
-        self.resize(560, 520)
+        self.resize(680, 560)
+        self._tested_avatar_keys: set[str] = set()
+        self._cached_audio_outputs: list[str] = []
+        self._cached_audio_inputs: list[str] = []
+        self._cached_audio_input_error = ''
         self._build_ui()
         self.audio_devices_ready.connect(self._render_audio_outputs)
         self.input_devices_ready.connect(self._render_audio_inputs)
@@ -252,7 +256,7 @@ class SettingsDialog(QDialog):
         model_form.addRow('Response output', self.response_output_mode)
 
         # --- Tools, sandbox & vision ---
-        tools_form = add_tab('Tools & Vision')
+        tools_form = add_tab('Tools && Vision')
         tools_form.addRow('', self.agent_tools_enabled)
         tools_form.addRow('', self.file_tools_enabled)
         tools_form.addRow('', self.vision_enabled)
@@ -300,7 +304,7 @@ class SettingsDialog(QDialog):
         memory_form.addRow('', self.gui_disable_thread_embeddings)
 
         # --- Presence & GUI ---
-        gui_form = add_tab('Presence & GUI')
+        gui_form = add_tab('Presence && GUI')
         gui_form.addRow('Background mode', self.gui_background_mode)
         gui_form.addRow('Layout', self.gui_layout_mode)
         gui_form.addRow('Visual theme', self.gui_visual_theme)
@@ -319,9 +323,12 @@ class SettingsDialog(QDialog):
         avatar_form = add_tab('Avatar')
         avatar_form.addRow('Avatar backend', self.avatar_backend)
         model_box = QWidget()
-        model_row = QHBoxLayout(model_box)
+        model_col = QVBoxLayout(model_box)
+        model_col.setContentsMargins(0, 0, 0, 0)
+        model_col.setSpacing(6)
+        model_col.addWidget(self.live2d_model_path)
+        model_row = QHBoxLayout()
         model_row.setContentsMargins(0, 0, 0, 0)
-        model_row.addWidget(self.live2d_model_path, 1)
         model_builtin = QPushButton('Use Built-in')
         model_builtin.clicked.connect(self._use_builtin_live2d_model)
         model_row.addWidget(model_builtin)
@@ -331,6 +338,8 @@ class SettingsDialog(QDialog):
         model_import = QPushButton('Import ZIP')
         model_import.clicked.connect(self._import_live2d_model_zip)
         model_row.addWidget(model_import)
+        model_row.addStretch(1)
+        model_col.addLayout(model_row)
         avatar_form.addRow('Live2D model', model_box)
         core_box = QWidget()
         core_row = QHBoxLayout(core_box)
@@ -368,6 +377,7 @@ class SettingsDialog(QDialog):
         voice_form.addRow('TTS playback', self.tts_playback_backend)
         voice_form.addRow('Bailian instruction', self.tts_instruction)
         voice_form.addRow('', self.speech_streaming_enabled)
+        voice_form.addRow('Streaming audio', self.speech_pcm_streaming_enabled)
         voice_form.addRow('Speech queue', self.speech_queue_behavior)
         voice_form.addRow('Synthesis workers', self.speech_max_concurrency)
         voice_form.addRow('Lip-sync sensitivity', self.lip_sync_sensitivity)
@@ -378,7 +388,6 @@ class SettingsDialog(QDialog):
         audio_row.addWidget(self.audio_output_refresh)
         voice_form.addRow('Audio output', audio_box)
         voice_form.addRow('STT provider', self.stt_provider)
-        voice_form.addRow('Streaming audio', self.speech_pcm_streaming_enabled)
         voice_form.addRow('STT language', self.stt_language)
         voice_form.addRow('STT timeout', self.stt_timeout)
         input_row = QHBoxLayout()
@@ -421,7 +430,7 @@ class SettingsDialog(QDialog):
             if config.get('api_key')
             else 'no key set — paste one to enable'
         )
-        self._set_combo(self.llm_call_mode, str(config.get('llm_call_mode') or 'split'))
+        self._set_combo(self.llm_call_mode, str(config.get('llm_call_mode') or 'unified'))
         self.agent_api_base.setText(str(config.get('agent_api_base') or ''))
         self.agent_model.setText(str(config.get('agent_model') or ''))
         self.agent_api_key.setText('')
@@ -437,11 +446,11 @@ class SettingsDialog(QDialog):
         allow = config.get('sandbox_readonly_allowlist') or []
         self.sandbox_allowlist.setPlainText('\n'.join(str(x) for x in allow) if isinstance(allow, list) else str(allow))
         self._set_combo(self.language, str(config.get('language') or 'en'))
-        self.temperature.setValue(float(config.get('temperature', 0.22)))
-        self.top_p.setValue(float(config.get('top_p', 0.7)))
+        self.temperature.setValue(float(config.get('temperature', 0.75)))
+        self.top_p.setValue(float(config.get('top_p', 0.95)))
         self.max_tokens.setValue(int(config.get('max_tokens', 900)))
-        self.frequency_penalty.setValue(float(config.get('frequency_penalty', 0.0)))
-        self.presence_penalty.setValue(float(config.get('presence_penalty', 0.0)))
+        self.frequency_penalty.setValue(float(config.get('frequency_penalty', 0.12)))
+        self.presence_penalty.setValue(float(config.get('presence_penalty', 0.08)))
         self.streaming_enabled.setChecked(bool(config.get('streaming_enabled', False)))
         self._set_combo(self.response_output_mode, str(config.get('response_output_mode') or 'dual'))
         self.metadata_extract_enabled.setChecked(bool(config.get('metadata_extract_enabled', True)))
@@ -494,12 +503,12 @@ class SettingsDialog(QDialog):
         self._set_combo(self.speech_queue_behavior, str(config.get('speech_queue_behavior') or 'replace'))
         self.speech_max_concurrency.setValue(int(config.get('speech_max_concurrency', 2)))
         self.lip_sync_sensitivity.setValue(float(config.get('lip_sync_sensitivity', 1.0)))
-        self._render_audio_outputs([], str(config.get('audio_output_device') or ''))
+        self._render_audio_outputs(self._cached_audio_outputs, str(config.get('audio_output_device') or ''))
         self._set_combo(self.stt_provider, str(config.get('stt_provider') or 'auto'))
         self._set_combo(self.stt_language, str(config.get('stt_language') or config.get('language') or 'en'))
         self.stt_timeout.setValue(int(config.get('stt_timeout', 8)))
         self.speech_pcm_streaming_enabled.setChecked(bool(config.get('speech_pcm_streaming_enabled', True)))
-        self._render_audio_inputs([], str(config.get('audio_input_device') or ''), '')
+        self._render_audio_inputs(self._cached_audio_inputs, str(config.get('audio_input_device') or ''), self._cached_audio_input_error)
         self.stt_auto_finish.setChecked(bool(config.get('stt_auto_finish', True)))
         self.stt_silence_ms.setValue(int(config.get('stt_silence_ms', 1000)))
         self.stt_energy_threshold.setValue(float(config.get('stt_energy_threshold', .012)))
@@ -519,6 +528,7 @@ class SettingsDialog(QDialog):
             'live2d_transparent_background': self.live2d_transparent_background.isChecked(),
             'live2d_expression_map_path': self.live2d_expression_map_path.text().strip(),
         }
+        self._tested_avatar_keys.update(updates)
         self.owner.reconnect_avatar_backend(updates, force=True)
         self.avatar_status.setText(f'avatar: {self.owner.avatar_status_text()}')
 
@@ -556,7 +566,7 @@ class SettingsDialog(QDialog):
             QMessageBox.warning(self, 'Live2D import failed', str(exc))
             return
         self.live2d_model_path.setText(report.entry_point)
-        QMessageBox.information(self, 'Live2D model imported', f'Imported {report.model_name}. Click Save settings to apply it.')
+        QMessageBox.information(self, 'Live2D model imported', f'Imported {report.model_name}. Click Apply to use it.')
 
     def _pick_live2d_core(self) -> None:
         selected, _filter = QFileDialog.getOpenFileName(
@@ -756,8 +766,12 @@ class SettingsDialog(QDialog):
         new_agent_key = self.agent_api_key.text().strip()
         if new_agent_key:
             updates['agent_api_key'] = new_agent_key
+        tested = set(self._tested_avatar_keys)
+        self._tested_avatar_keys.clear()
         updates = {key: value for key, value in updates.items()
-                   if getattr(self.owner, 'current_config', {}).get(key) != value}
+                   if key in tested
+                   or key in {'api_key', 'agent_api_key'}
+                   or getattr(self.owner, 'current_config', {}).get(key) != value}
         self.owner.config_save_requested.emit(updates)
 
     def _refresh_audio_outputs_async(self) -> None:
@@ -787,6 +801,8 @@ class SettingsDialog(QDialog):
         threading.Thread(target=run, name='maica-input-devices', daemon=True).start()
 
     def _render_audio_inputs(self, names, selected, error):
+        self._cached_audio_inputs = list(names)
+        self._cached_audio_input_error = str(error or '')
         self.audio_input_device.clear()
         self.audio_input_device.addItem('System default', '')
         for name in names:
@@ -800,6 +816,7 @@ class SettingsDialog(QDialog):
                                                   if names else 'Press Refresh to list available microphones.'))
 
     def _render_audio_outputs(self, names: list[str], selected: str) -> None:
+        self._cached_audio_outputs = list(names)
         self.audio_output_device.clear()
         self.audio_output_device.addItem('System default', '')
         for name in names:

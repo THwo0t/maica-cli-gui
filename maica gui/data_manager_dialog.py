@@ -167,13 +167,16 @@ class DataManagerDialog(QDialog):
 
     def render(self, snapshot: dict[str, Any]) -> None:
         self.snapshot = snapshot
+        self._rendered_profile: dict[str, str] = {}
         profile = snapshot.get('profile') if isinstance(snapshot.get('profile'), dict) else {}
         nicknames = snapshot.get('nicknames') if isinstance(snapshot.get('nicknames'), list) else []
         for key, field in self.profile_inputs.items():
             if key == 'nicknames':
-                field.setText(', '.join(str(item) for item in nicknames))
+                value = ', '.join(str(item) for item in nicknames)
             else:
-                field.setText(str(profile.get(key, '')))
+                value = str(profile.get(key, ''))
+            field.setText(value)
+            self._rendered_profile[key] = value.strip()
         self._render_memories(snapshot.get('memories') if isinstance(snapshot.get('memories'), list) else [])
         self._render_facts(snapshot.get('facts') if isinstance(snapshot.get('facts'), list) else [])
         self._render_debug(snapshot)
@@ -215,9 +218,22 @@ class DataManagerDialog(QDialog):
         self.debug_view.setPlainText(json.dumps(public_snapshot, ensure_ascii=False, indent=2, default=str))
 
     def save_profile(self) -> None:
+        rendered = getattr(self, '_rendered_profile', {})
+        changed = []
         for key, field in self.profile_inputs.items():
-            self.owner.profile_set_requested.emit(key, field.text().strip())
-        self.owner.add_system_message('Profile update requested.')
+            value = field.text().strip()
+            if key == 'affection' and not value:
+                continue
+            if value == rendered.get(key, ''):
+                continue
+            self.owner.profile_set_requested.emit(key, value)
+            rendered[key] = value
+            changed.append(key)
+        self._rendered_profile = rendered
+        if changed:
+            self.owner.add_system_message(f'Profile update requested ({", ".join(changed)}).')
+        else:
+            self.owner.add_system_message('No profile changes to save.')
 
     def add_memory(self) -> None:
         text = self.memory_text.toPlainText().strip()

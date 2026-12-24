@@ -2,21 +2,21 @@
 
 ## Current delivery
 
-v0.22.0 integrates MAICA's first built-in original Monika Live2D avatar
-(`monika_master_a.p2lrt`) using the MIT-licensed PSD2Live `p2l-runtime`
-WebAssembly renderer. `embedded_live2d` is now the preferred default backend,
-with zero Cubism Core requirement for `.p2lrt` models; classic MAS PNG sprites
-remain active as automatic fallback and manual switch, and Cubism 4
-`.model3.json` user-model support stays intact.
+v0.22.1 fixes GUI occlusion, theme contrast (`classic` and day `rose_gold`),
+PNG avatar rescaling, startup double-WebEngine initialization, mid-stream clear
+crashes, Settings persistence/UX, custom Live2D mapping precedence, `TableDeskDialog`
+dictation discard, and early Live2D command buffering on top of the v0.22.0
+built-in MIT `p2l-runtime` Monika avatar.
 
-The [v0.22.0 plan](docs/plans/v0.22.0_PLAN.md) covers bundled `.p2lrt`
-assets, dual-format web/Python integration, allowlist updates, Settings UI, and
-regressions. Verification results and pending PySide6/CI checks belong in the
+The [v0.22.1 plan](docs/plans/v0.22.1_PLAN.md) and
+[release notes](docs/releases/RELEASE_NOTES_v0.22.1.md) record the offscreen
+fixes and verification. Next planned increment: v0.22.2 (engine, sandbox,
+data-integrity, `.gitignore`, and desktop-pet bug fixes), followed by v0.22.3
+(repository hygiene and redundant asset cleanup).
+
+Previous baseline: v0.22.0 (`91e913c`) and v0.21.0 (`c4549be`).
+See [v0.22.0 plan](docs/plans/v0.22.0_PLAN.md) and
 [release notes](docs/releases/RELEASE_NOTES_v0.22.0.md).
-
-Previous baseline: v0.21.0 (`c4549be`, on top of v0.20.11 `842cd28`).
-See [v0.21.0 plan](docs/plans/v0.21.0_PLAN.md) and
-[release notes](docs/releases/RELEASE_NOTES_v0.21.0.md).
 
 ## Next: character dialogue quality
 

@@ -20,6 +20,8 @@ let emotionGeneration = 0
 let visible = true
 let resizePending = false
 let frameCount = 0
+let ready = false
+const pendingCommands = []
 
 function reportCapabilities() {
   if (p2lSession) {
@@ -166,6 +168,12 @@ function handleCommand(raw) {
   }
   const kind = String(command?.kind || '')
   const payload = command?.payload || {}
+  if (!ready) {
+    if (kind === 'visible')
+      visible = Boolean(payload.value)
+    pendingCommands.push(raw)
+    return
+  }
   if (p2lSession) {
     if (kind === 'visible')
       visible = Boolean(payload.value)
@@ -196,17 +204,25 @@ function handleCommand(raw) {
     reportCapabilities()
 }
 
+function drainPendingCommands() {
+  ready = true
+  while (pendingCommands.length) {
+    handleCommand(pendingCommands.shift())
+  }
+}
+
 async function start(initialState) {
   state = initialState
   visible = state.visible !== false
   if (String(state?.modelFormat || '').toLowerCase() === 'p2lrt') {
     p2lSession = await createP2LSession({
       canvas,
-      state,
+      state: { ...state, visible },
       bridge,
       onStatus: status,
       onFail: fail,
     })
+    drainPendingCommands()
     return
   }
   status('core.loading')
@@ -257,8 +273,8 @@ async function start(initialState) {
   currentEmotion = String(state.emotion || 'neutral')
   await applyEmotion(currentEmotion)
   status('model.loaded')
-  visible = state.visible !== false
   updateVisibility()
+  drainPendingCommands()
   reportCapabilities()
 }
 

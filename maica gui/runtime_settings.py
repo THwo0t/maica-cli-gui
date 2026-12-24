@@ -52,7 +52,8 @@ def merge_runtime_config(target: dict[str, Any], updates: dict[str, Any]) -> set
     changed: set[str] = set()
     for key, value in updates.items():
         if is_secret_config_key(key) and str(value or '') in HIDDEN_SECRET_VALUES:
-            continue
+            if target.get(key):
+                continue
         if key not in target or target.get(key) != value:
             target[key] = value
             changed.add(key)

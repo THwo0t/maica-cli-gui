@@ -39,9 +39,11 @@ def atelier_style_sheet(night: bool = False, *, classic: bool = False) -> str:
     })
     if classic:
         t.update({key: THEME[key] for key in ('bg', 'cream', 'input_bg', 'ink', 'soft', 'title', 'muted')})
+    dialog_ink = t['soft'] if classic else t['ink']
+    dialog_muted = '#c6aeb5' if classic else t['muted']
     card = 'rgba(54, 39, 47, 239)' if night and not classic else 'rgba(255, 249, 245, 244)'
     return _build_style_sheet(t) + f'''
-QLabel {{ color: {t['ink']}; }}
+QLabel {{ color: {dialog_ink}; }}
 QLabel#atelierTitle {{ font-family: "Noto Serif Display", "Noto Serif", Georgia, serif;
     font-size: 30px; font-weight: 500; color: {t['title']}; }}
 QLabel#atelierSubtitle {{ font-size: 10px; letter-spacing: 1px; color: {t['muted']}; }}
@@ -49,6 +51,9 @@ QLabel#presenceStatus {{ font-size: 12px; color: {t['muted']}; padding: 4px 12px
 QFrame#historyPanel, QFrame#latestCard {{ background: {card}; border: 1px solid #cfa89b;
     border-radius: 18px; }}
 QFrame#latestCard {{ border-left: 3px solid #c38993; }}
+QFrame#latestCard QLabel, QFrame#historyPanel QLabel {{ color: {t['ink']}; }}
+QFrame#bubbleUser QLabel#bubbleName {{ color: rgba(255, 247, 245, 0.85); }}
+QFrame#bubbleUser QLabel#bubbleBody {{ color: #fff7f5; }}
 QLabel#sectionTitle {{ font-family: "Noto Serif", Georgia, serif; font-size: 20px;
     color: {t['ink']}; padding-bottom: 6px; }}
 QLabel#latestUser {{ color: {t['muted']}; font-size: 12px; }}
@@ -57,17 +62,26 @@ QTextEdit#latestReply {{ background: transparent; border: none; color: {t['ink']
 QScrollArea#chatLog {{ background: transparent; }}
 QFrame#bubbleMonika {{ background: {t['cream']}; }}
 QLabel#notificationStatus {{ color: {t['muted']}; font-size: 11px; }}
-QPushButton, QToolButton#writingSave, QToolButton#writingDictation, QToolButton#listeningDictation, QToolButton#readingDictation, QToolButton#threadDictation {{ color: {t['soft']}; background: rgba(192, 135, 148, 18);
+QLabel#contextLabel {{ color: #f1dde3; background: rgba(26, 16, 25, 0.72); }}
+QPlainTextEdit#debugPanel, QDialog QPlainTextEdit#debugPanel {{
+    background: rgba(26, 16, 25, 0.90); color: #f1dde3; }}
+QPushButton, QToolButton#writingSave, QToolButton#writingDictation, QToolButton#listeningDictation, QToolButton#readingDictation, QToolButton#threadDictation, QToolButton#tableDictation {{ color: {t['soft']}; background: rgba(192, 135, 148, 18);
     border: 1px solid rgba(178, 128, 127, 70); font-size: 13px; padding: 8px 14px; }}
-QPushButton:hover, QToolButton#writingSave:hover, QToolButton#writingDictation:hover, QToolButton#listeningDictation:hover, QToolButton#readingDictation:hover, QToolButton#threadDictation:hover {{ background: rgba(192, 135, 148, 45); }}
+QPushButton:hover, QToolButton#writingSave:hover, QToolButton#writingDictation:hover, QToolButton#listeningDictation:hover, QToolButton#readingDictation:hover, QToolButton#threadDictation:hover, QToolButton#tableDictation:hover {{ background: rgba(192, 135, 148, 45); }}
+QFrame#latestCard QPushButton, QFrame#historyPanel QPushButton {{
+    color: {t['ink']}; background: rgba(192, 135, 148, 28);
+    border: 1px solid rgba(178, 128, 127, 90); }}
+QFrame#latestCard QPushButton:hover, QFrame#historyPanel QPushButton:hover {{
+    background: rgba(192, 135, 148, 56); }}
 QPushButton:checked {{ background: #e4c0bd; color: #533f47; }}
 QMenu {{ background: {t['input_bg']}; color: {t['ink']}; border: 1px solid #cfa89b;
     padding: 8px; }}
 QMenu::item {{ padding: 7px 28px 7px 14px; }}
 QMenu::item:selected {{ background: #d9abb2; color: #302028; }}
 QToolTip {{ background: {t['input_bg']}; color: {t['ink']}; border: 1px solid #cfa89b; }}
-QDialog {{ background: {t['bg']}; color: {t['ink']}; }}
-QDialog QLabel, QDialog QCheckBox {{ color: {t['ink']}; }}
+QDialog {{ background: {t['bg']}; color: {dialog_ink}; }}
+QDialog QLabel, QDialog QCheckBox {{ color: {dialog_ink}; }}
+QDialog QLabel#sectionTitle {{ color: {dialog_ink}; }}
 QDialog QScrollArea, QDialog QScrollArea > QWidget > QWidget,
 QDialog QTabWidget::pane {{ background: {t['bg']}; border: none; }}
 QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QDoubleSpinBox,
@@ -75,7 +89,7 @@ QDialog QPlainTextEdit, QDialog QTextEdit, QDialog QListWidget {{
     background: {t['input_bg']}; color: {t['ink']}; border: 1px solid #cfa89b;
     border-radius: 6px; padding: 5px; selection-background-color: #c38993; }}
 QDialog QComboBox QAbstractItemView {{ background: {t['input_bg']}; color: {t['ink']}; }}
-QDialog QTabBar::tab {{ background: {t['bg']}; color: {t['muted']}; padding: 8px 12px; }}
+QDialog QTabBar::tab {{ background: {t['bg']}; color: {dialog_muted}; padding: 8px 12px; }}
 QDialog QTabBar::tab:selected {{ background: {t['input_bg']}; color: {t['ink']}; }}
 QListWidget#momentCards::item {{ padding: 12px; margin: 4px;
     border: 1px solid #cfa89b; border-radius: 8px; }}
@@ -199,7 +213,7 @@ QPlainTextEdit#debugPanel {{
     font-family: {t['mono_stack']};
     font-size: 12px;
 }}
-QPushButton, QToolButton#writingSave, QToolButton#writingDictation, QToolButton#listeningDictation, QToolButton#readingDictation, QToolButton#threadDictation {{
+QPushButton, QToolButton#writingSave, QToolButton#writingDictation, QToolButton#listeningDictation, QToolButton#readingDictation, QToolButton#threadDictation, QToolButton#tableDictation {{
     background: rgba(255, 255, 255, 0.10);
     color: {t['soft']};
     border: none;
@@ -207,14 +221,14 @@ QPushButton, QToolButton#writingSave, QToolButton#writingDictation, QToolButton#
     padding: 9px 14px;
     font-size: 14px;
 }}
-QPushButton:hover, QToolButton#writingSave:hover, QToolButton#writingDictation:hover, QToolButton#listeningDictation:hover, QToolButton#readingDictation:hover, QToolButton#threadDictation:hover {{
+QPushButton:hover, QToolButton#writingSave:hover, QToolButton#writingDictation:hover, QToolButton#listeningDictation:hover, QToolButton#readingDictation:hover, QToolButton#threadDictation:hover, QToolButton#tableDictation:hover {{
     background: rgba(255, 255, 255, 0.18);
 }}
-QPushButton:disabled, QToolButton#writingSave:disabled, QToolButton#writingDictation:disabled, QToolButton#listeningDictation:disabled, QToolButton#readingDictation:disabled, QToolButton#threadDictation:disabled {{
+QPushButton:disabled, QToolButton#writingSave:disabled, QToolButton#writingDictation:disabled, QToolButton#listeningDictation:disabled, QToolButton#readingDictation:disabled, QToolButton#threadDictation:disabled, QToolButton#tableDictation:disabled {{
     background: rgba(255, 255, 255, 0.06);
     color: {t['muted']};
 }}
-QToolButton#writingDictation::menu-button, QToolButton#listeningDictation::menu-button, QToolButton#readingDictation::menu-button, QToolButton#threadDictation::menu-button {{
+QToolButton#writingDictation::menu-button, QToolButton#listeningDictation::menu-button, QToolButton#readingDictation::menu-button, QToolButton#threadDictation::menu-button, QToolButton#tableDictation::menu-button {{
     background: transparent;
     border-left: 1px solid rgba(178, 128, 127, 70);
     width: 16px;
