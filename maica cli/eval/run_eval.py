@@ -107,6 +107,9 @@ def build_base_config(offline: bool) -> dict[str, Any]:
                 "embedding_enabled": False,
                 "memory_embedding_enabled": False,
                 "embedding_service_enabled": False,
+                "agent_tools_enabled": False,
+                "file_tools_enabled": False,
+                "vision_enabled": False,
             }
         )
         return config
@@ -115,7 +118,13 @@ def build_base_config(offline: bool) -> dict[str, Any]:
     config = load_json(config_path, DEFAULT_CONFIG)
     # Keep eval runs from mutating the user's real working state.
     config = dict(config)
-    config.update({"jsonl_logs_enabled": False, "auto_backup_enabled": False})
+    config.update({
+        "jsonl_logs_enabled": False,
+        "auto_backup_enabled": False,
+        "agent_tools_enabled": False,
+        "file_tools_enabled": False,
+        "vision_enabled": False,
+    })
     return config
 
 

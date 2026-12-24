@@ -145,6 +145,7 @@ def load_json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
 
 
 def save_json(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + '.tmp')
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
     tmp.replace(path)
@@ -397,6 +398,7 @@ class PetWindow(QWidget):
         self.bubble_until = dt.datetime.min
         self.drag_press_pos: QPoint | None = None
         self.drag_active = False
+        self._suppress_next_click = False
         self.breath = 0.0
         self.action = 'idle'
         self.action_until = dt.datetime.min
@@ -426,6 +428,10 @@ class PetWindow(QWidget):
         self.logic_timer.timeout.connect(self.logic_tick)
         self.logic_timer.start()
 
+        self._pos_save_timer = QTimer(self)
+        self._pos_save_timer.setSingleShot(True)
+        self._pos_save_timer.timeout.connect(self.save_window_position)
+
         self.brain = None
         self.brain_ok = False
         self.link = None
@@ -442,6 +448,9 @@ class PetWindow(QWidget):
             self.assets.compose(remaining[0])
             QTimer.singleShot(30, self._prewarm_next_expression)
 
+    def _on_link_connected_changed(self, connected: bool) -> None:
+        self.brain_ok = bool(connected)
+
     def toggle_main_link(self, enabled):
         if self.link is None and enabled:
             if str(GUI_DIR) not in sys.path:
@@ -450,9 +459,11 @@ class PetWindow(QWidget):
             self.link = PetLinkClient(self)
             self.link.said.connect(self.show_line)
             self.link.status.connect(lambda text: self.say(text, 'thinking'))
+            self.link.connected_changed.connect(self._on_link_connected_changed)
+        if not enabled:
+            self.brain_ok = False
         if self.link is not None:
             self.link.set_enabled(enabled)
-        self.brain_ok = bool(enabled)
 
     def _maybe_autopin_kde(self) -> None:
         # On KDE Wayland the window flag can't force stay-on-top; install a KWin
@@ -528,7 +539,23 @@ class PetWindow(QWidget):
         self.tray.activated.connect(lambda reason: self.show_normal() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
 
+    def _ensure_timers_running(self) -> None:
+        if hasattr(self, 'frame_timer') and not self.frame_timer.isActive():
+            self.frame_timer.start()
+        if hasattr(self, 'logic_timer') and not self.logic_timer.isActive():
+            self.logic_timer.start()
+
+    def showEvent(self, event: Any) -> None:
+        self._ensure_timers_running()
+        super().showEvent(event)
+
+    def moveEvent(self, event: Any) -> None:
+        if self.isVisible() and hasattr(self, '_pos_save_timer'):
+            self._pos_save_timer.start(400)
+        super().moveEvent(event)
+
     def show_normal(self) -> None:
+        self._ensure_timers_running()
         self.show()
         self.raise_()
         self.activateWindow()
@@ -622,12 +649,59 @@ class PetWindow(QWidget):
             self.draw_bubble(painter, self.bubble_text)
         painter.end()
 
+    def _wrap_text_metrics(self, text: str, fm: Any, inner_max: int) -> list[str]:
+        import re
+        lines: list[str] = []
+        for paragraph in str(text or '').splitlines() or ['']:
+            if not paragraph:
+                lines.append('')
+                continue
+            tokens = re.findall(r'[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+|\s+', paragraph)
+            current = ''
+            for token in tokens:
+                candidate = current + token
+                if not current and token.isspace():
+                    continue
+                if fm.horizontalAdvance(candidate) <= inner_max:
+                    current = candidate
+                    continue
+                if current:
+                    lines.append(current.rstrip())
+                    current = ''
+                if token.isspace():
+                    continue
+                if fm.horizontalAdvance(token) <= inner_max:
+                    current = token
+                else:
+                    chunk = ''
+                    for ch in token:
+                        if chunk and fm.horizontalAdvance(chunk + ch) > inner_max:
+                            lines.append(chunk)
+                            chunk = ch
+                        else:
+                            chunk += ch
+                    current = chunk
+            if current.rstrip():
+                lines.append(current.rstrip())
+        return lines or ['...']
+
     def draw_bubble(self, painter: QPainter, text: str) -> None:
+        fm = painter.fontMetrics()
         max_width = max(220, self.width() - 36)
-        lines = self.wrap_text(text, 32)
-        line_height = 20
-        bubble_h = 26 + line_height * len(lines)
-        bubble_w = min(max_width, max(220, max(len(line) for line in lines) * 8 + 34))
+        inner_max = max(180, max_width - 32)
+        lines = self._wrap_text_metrics(text, fm, inner_max)
+        line_height = max(20, fm.lineSpacing() + 2)
+        pix_h = int(self.assets.compose(self.expression).height() * float(self.config.get('scale', 0.42)))
+        max_bubble_h = max(68, self.height() - pix_h - 28)
+        max_lines = max(2, (max_bubble_h - 26) // line_height)
+        if len(lines) > max_lines:
+            lines = lines[:max_lines]
+            last = lines[-1]
+            while last and fm.horizontalAdvance(last + '…') > inner_max:
+                last = last[:-1]
+            lines[-1] = last.rstrip() + '…'
+        bubble_h = 24 + line_height * len(lines)
+        bubble_w = min(max_width, max(160, max(fm.horizontalAdvance(line) for line in lines) + 34))
         rect = QRect((self.width() - bubble_w) // 2, 10, bubble_w, bubble_h)
         path = QPainterPath()
         path.addRoundedRect(rect, 18, 18)
@@ -641,23 +715,54 @@ class PetWindow(QWidget):
         painter.drawPath(path)
         painter.setPen(QColor(50, 40, 58))
         for index, line in enumerate(lines):
-            painter.drawText(rect.adjusted(16, 15 + index * line_height, -16, 0), Qt.AlignmentFlag.AlignLeft, line)
+            painter.drawText(rect.adjusted(16, 12 + index * line_height, -16, 0), Qt.AlignmentFlag.AlignLeft, line)
+
+    @staticmethod
+    def _char_display_width(ch: str) -> int:
+        if ('\u2e80' <= ch <= '\u9fff') or ('\uf900' <= ch <= '\ufaff') or ('\uff00' <= ch <= '\uffef'):
+            return 2
+        return 1
 
     def wrap_text(self, text: str, width: int) -> list[str]:
         import re
-        words = re.findall(r'[\u3400-\u9fff]|[^\s\u3400-\u9fff]+|\s+', str(text))
+        limit = max(1, int(width))
         lines: list[str] = []
-        current = ''
-        for word in words:
-            candidate = current + word
-            if len(candidate) <= width:
-                current = candidate
-            else:
+        for paragraph in str(text).splitlines() or ['']:
+            if not paragraph:
+                lines.append('')
+                continue
+            words = re.findall(r'[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+|\s+', paragraph)
+            current = ''
+            current_w = 0
+            for word in words:
+                word_w = sum(self._char_display_width(ch) for ch in word)
+                if not current and word.isspace():
+                    continue
+                if current_w + word_w <= limit:
+                    current += word
+                    current_w += word_w
+                    continue
                 if current:
-                    lines.append(current)
-                current = word
-        if current:
-            lines.append(current)
+                    lines.append(current.rstrip())
+                    current = ''
+                    current_w = 0
+                if word.isspace():
+                    continue
+                if word_w <= limit:
+                    current = word
+                    current_w = word_w
+                else:
+                    for ch in word:
+                        ch_w = self._char_display_width(ch)
+                        if current and current_w + ch_w > limit:
+                            lines.append(current)
+                            current = ch
+                            current_w = ch_w
+                        else:
+                            current += ch
+                            current_w += ch_w
+            if current.rstrip():
+                lines.append(current.rstrip())
         return lines or ['...']
 
     def say(self, text: str, expression: str = 'smile', seconds: float | None = None) -> None:
@@ -788,9 +893,9 @@ class PetWindow(QWidget):
 
     def mousePressEvent(self, event: Any) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
+            self.drag_active = False
             if self.config.get('drag_enabled', True):
                 self.drag_press_pos = event.globalPosition().toPoint()
-                self.drag_active = False
                 self.setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
         elif event.button() == Qt.MouseButton.RightButton:
@@ -815,17 +920,24 @@ class PetWindow(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             pressed = self.drag_press_pos is not None
             was_drag = self.drag_active
+            suppress = self._suppress_next_click
+            self._suppress_next_click = False
             self.drag_press_pos = None
             self.drag_active = False
             self.refresh_cursor()
+            if was_drag:
+                self.save_window_position()
             # A press that never crossed the dead zone (so never handed to the
-            # compositor) counts as a click.
-            if not was_drag and (pressed or not self.config.get('drag_enabled', True)):
+            # compositor) counts as a click, unless it follows a double-click.
+            elif not suppress and (pressed or not self.config.get('drag_enabled', True)):
                 self.interact_click()
             event.accept()
 
     def mouseDoubleClickEvent(self, event: Any) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
+            self._suppress_next_click = True
+            self.drag_press_pos = None
+            self.drag_active = False
             self.say('Double attention? Now I am definitely blushing.', 'shy')
             event.accept()
 
@@ -879,6 +991,7 @@ class PetWindow(QWidget):
     def toggle_dragging(self, checked: bool) -> None:
         self.config['drag_enabled'] = bool(checked)
         self.drag_press_pos = None
+        self.drag_active = False
         self.apply_config()
         self.say('You can drag me around now.' if checked else 'Okay, I will stay put.', 'smile', seconds=3)
 
@@ -928,10 +1041,14 @@ class PetWindow(QWidget):
         )
 
     def closeEvent(self, event: Any) -> None:
+        if hasattr(self, '_pos_save_timer'):
+            self._pos_save_timer.stop()
         if self.link is not None:
             self.link.close()
         self.frame_timer.stop()
         self.logic_timer.stop()
+        self.state['window_x'] = str(self.x())
+        self.state['window_y'] = str(self.y())
         save_json(CONFIG_PATH, self.config)
         save_json(STATE_PATH, self.state)
         if getattr(self, 'brain', None) is not None:
@@ -950,6 +1067,7 @@ def main() -> int:
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName('Monika Desktop Pet')
     window = PetWindow()
+    app.setQuitOnLastWindowClosed(window.tray is None or not window.tray.isVisible())
     window.show()
     return app.exec()
 

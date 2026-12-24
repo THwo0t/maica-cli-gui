@@ -66,8 +66,23 @@ class OpenAICompatibleClient:
             body.update(overrides)
         return body
 
+    def _resolve_api_key(self) -> str:
+        configured = str(self.config.get("api_key") or "").strip()
+        if configured:
+            return configured
+        if self.config.get("_allow_env_api_key", True):
+            return str(os.environ.get("MAICA_CLI_API_KEY") or "").strip()
+        return ""
+
+    def _redact_secrets(self) -> tuple[str, ...]:
+        return (
+            self._resolve_api_key(),
+            str(self.config.get("api_key") or ""),
+            str(os.environ.get("MAICA_CLI_API_KEY") or ""),
+        )
+
     def _headers(self) -> dict[str, str]:
-        api_key = os.environ.get("MAICA_CLI_API_KEY") or str(self.config.get("api_key") or "")
+        api_key = self._resolve_api_key()
         if not api_key and bool(self.config.get("api_key_required", True)):
             raise RuntimeError("api_key is empty. Edit config.json or set MAICA_CLI_API_KEY.")
         headers = {"Content-Type": "application/json"}
@@ -101,8 +116,7 @@ class OpenAICompatibleClient:
                               'and that the provider is available. Images were not saved; reattach to retry.')
             else:
                 detail = exc.read().decode('utf-8', 'replace')
-                api_key = os.environ.get('MAICA_CLI_API_KEY') or str(self.config.get('api_key') or '')
-                detail = redact_secret(detail, api_key)
+                detail = redact_secret(detail, *self._redact_secrets())
         finally:
             exc.close()
         return RuntimeError(f'HTTP {exc.code}: {detail}')
@@ -116,7 +130,7 @@ class OpenAICompatibleClient:
         )
         timeout = int(self.config.get("request_timeout", 120))
         attempts = max(1, int(self.config.get("request_retries", 3)))
-        api_key = os.environ.get("MAICA_CLI_API_KEY") or str(self.config.get("api_key") or "")
+        secrets = self._redact_secrets()
         last_exc: Exception | None = None
         for attempt in range(attempts):
             try:
@@ -141,16 +155,18 @@ class OpenAICompatibleClient:
                 last_exc = exc
                 if attempt < attempts - 1:
                     time.sleep(0.8 * (attempt + 1))
-        raise RuntimeError(redact_secret(f"network error after {attempts} attempts: {last_exc}", api_key))
+        raise RuntimeError(redact_secret(f"network error after {attempts} attempts: {last_exc}", *secrets))
 
     def chat_with_usage(self, messages: list[dict[str, Any]], overrides: dict[str, Any] | None = None) -> dict[str, Any]:
         body = self._body(messages, overrides)
         payload = self._request(body)
-        choice = (payload.get('choices') or [{}])[0]
+        choices = payload.get('choices') if isinstance(payload, dict) else None
+        choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
         if choice.get('finish_reason') != 'stop':
             raise IncompleteResponse('Model reply is incomplete: ' + str(choice.get('finish_reason', 'missing completion status')))
+        message = choice.get('message') if isinstance(choice.get('message'), dict) else {}
         return {
-            "content": str(payload["choices"][0]["message"].get("content") or '').strip(),
+            "content": str(message.get("content") or '').strip(),
             "usage": payload.get("usage") if isinstance(payload.get("usage"), dict) else {},
             "model": str(payload.get("model") or body.get("model") or ""),
             "raw": payload,
@@ -173,7 +189,8 @@ class OpenAICompatibleClient:
         if tools:
             body["tools"] = tools
         payload = self._request(body)
-        choice = (payload.get("choices") or [{}])[0]
+        choices = payload.get("choices") if isinstance(payload, dict) else None
+        choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
         if choice.get('finish_reason') not in {'stop', 'tool_calls'}:
             raise IncompleteResponse('Tool response is incomplete')
         return {
@@ -222,12 +239,12 @@ class OpenAICompatibleClient:
                             raise IncompleteResponse('Provider reported a streaming error')
                         if isinstance(payload.get('usage'), dict):
                             self.last_stream_status['usage'] = payload['usage']
-                        choices = payload.get("choices") or []
-                        if not choices:
+                        choices = payload.get("choices") if isinstance(payload, dict) else None
+                        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
                             continue
                         if choices[0].get('finish_reason') is not None:
                             self.last_stream_status['finish_reason'] = choices[0]['finish_reason']
-                        delta = choices[0].get("delta") or {}
+                        delta = choices[0].get("delta") if isinstance(choices[0].get("delta"), dict) else {}
                         content = delta.get("content")
                         if content:
                             yield str(content)

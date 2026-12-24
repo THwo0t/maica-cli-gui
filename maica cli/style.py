@@ -332,13 +332,16 @@ def build_style_context(config: dict[str, Any], user_input: str) -> tuple[str, d
             f'- 语气: {STYLE_TONES_ZH.get(category, STYLE_TONES_ZH["daily"])}',
             f'- 建议长度: 通常约 {policy["max_sentences"]} 句，除非用户明显需要更多。',
         ]
+    db = None
     try:
         db = StyleStore(style_db_path(config), readonly=True)
         enabled = config.get('example_bank_weight', 0.65) != 0 and config.get('example_limit', config.get('example_bank_limit', 3)) != 0
         examples = db.search(user_input, category, int(config.get('style_example_limit', 3)) if enabled else 0, 'en' if english else 'zh')
-        db.close()
     except Exception:
         examples = []
+    finally:
+        if db is not None:
+            db.close()
     if english:
         # CJK examples cannot demonstrate English wording; skip them instead
         # of emitting empty placeholder lines.

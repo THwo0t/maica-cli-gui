@@ -3,6 +3,7 @@
 Each entry links to the preserved detailed release notes. Preview and platform
 acceptance status are stated in those notes.
 
+- [v0.22.2 - Engine, sandbox, data-integrity, and desktop pet fixes](releases/RELEASE_NOTES_v0.22.2.md)
 - [v0.22.1 - GUI occlusion, readability, and interaction fixes](releases/RELEASE_NOTES_v0.22.1.md)
 - [v0.22.0 - Built-in Monika Live2D via MIT p2l-runtime](releases/RELEASE_NOTES_v0.22.0.md)
 - [v0.21.0 - A usable starting point (delivery preview)](releases/RELEASE_NOTES_v0.21.0.md)

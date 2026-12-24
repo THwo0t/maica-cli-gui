@@ -25,7 +25,8 @@ from pathlib import Path
 from typing import Any
 
 from client import OpenAICompatibleClient
-from text_utils import redact_secret
+from runtime_events import TurnCancelled
+from text_utils import config_secrets, redact_secret
 
 DEFAULT_VISION_MODEL = "qwen/qwen3.6-flash"
 DEFAULT_PROMPT = (
@@ -86,12 +87,12 @@ if ($w -le 0 -or $ht -le 0) { exit 1 }
 $bmp = New-Object System.Drawing.Bitmap $w, $ht
 $g = [System.Drawing.Graphics]::FromImage($bmp)
 $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
-$bmp.Save("__OUT__", [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Save('__OUT__', [System.Drawing.Imaging.ImageFormat]::Png)
 """
 
 
 def _capture_windows(out: Path) -> bool:
-    script = _WINDOWS_CAPTURE_PS.replace("__OUT__", str(out).replace("\\", "\\\\"))
+    script = _WINDOWS_CAPTURE_PS.replace("__OUT__", str(out).replace("'", "''"))
     fd, name = tempfile.mkstemp(prefix='maica-vision-', suffix='.ps1')
     ps1 = Path(name)
     try:
@@ -141,7 +142,7 @@ def vision_provider(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def describe_screen(config: dict[str, Any], prompt: str | None = None) -> dict[str, Any]:
+def describe_screen(config: dict[str, Any], prompt: str | None = None, cancel_token: Any | None = None) -> dict[str, Any]:
     image = capture_active_window()
     if image is None:
         return {"ok": False, "error": "screen capture is not available on this platform/session yet"}
@@ -153,10 +154,16 @@ def describe_screen(config: dict[str, Any], prompt: str | None = None) -> dict[s
         except Exception:
             pass
     provider = vision_provider(config)
-    if not provider.get("api_key"):
+    same_as_main = (not provider.get("api_base")) or (provider.get("api_base") == config.get("api_base"))
+    api_key = str(provider.get("api_key") or "").strip()
+    if not api_key and same_as_main:
+        api_key = str(os.environ.get("MAICA_CLI_API_KEY") or "").strip()
+    if not api_key and bool(config.get("api_key_required", True)):
         return {"ok": False, "error": "no vision API key configured"}
     b64 = base64.b64encode(data).decode("ascii")
-    client = OpenAICompatibleClient({**config, **provider, "streaming_enabled": False})
+    client = OpenAICompatibleClient({**config, **provider, "api_key": api_key,
+                                     "_allow_env_api_key": same_as_main, "streaming_enabled": False})
+    client.set_cancel_token(cancel_token)
     messages = [{
         "role": "user",
         "content": [
@@ -167,5 +174,7 @@ def describe_screen(config: dict[str, Any], prompt: str | None = None) -> dict[s
     try:
         out = client.chat_with_usage(messages, overrides={"max_tokens": int(config.get("vision_max_tokens", 300))})
         return {"ok": True, "description": str(out.get("content") or "").strip()}
+    except TurnCancelled:
+        raise
     except Exception as exc:
-        return {"ok": False, "error": redact_secret(str(exc), provider.get("api_key", ""))}
+        return {"ok": False, "error": redact_secret(str(exc), *config_secrets(config), api_key)}

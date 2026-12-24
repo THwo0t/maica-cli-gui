@@ -99,6 +99,7 @@ def translate_context_items(
         item = dict(raw_item)
         source_kind = str(item.get('source_kind') or 'context')
         source_id = int(item.get('source_id') or _row_id(item) or 0)
+        item['source_id'] = source_id
         if conforms_to_language(text, language):
             item['translated'] = False
             item['cache_hit'] = False

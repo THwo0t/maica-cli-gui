@@ -3,6 +3,10 @@ __pycache__/
 config.json
 maica_cli.db
 *.db-journal
+*.db-wal
+*.db-shm
+config.json.tmp
+config.json.broken-*
 logs/
 data/example_vectors.faiss
 data/example_vectors_meta.jsonl

@@ -504,6 +504,11 @@ class GuiEngineWorker(QObject):
                     }
                 )
         finally:
+            try:
+                if self.engine is not None and self.engine.store is not None:
+                    self.engine.store.close_current_thread()
+            except Exception:
+                pass
             with self._request_lock:
                 if self._active_turn_id == turn_id:
                     self._active_token = None

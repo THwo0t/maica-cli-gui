@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 from contextlib import closing
 import json
+import math
 import os
 import sqlite3
 import stat
@@ -340,7 +341,10 @@ class Store(DatabaseRuntime):
 
     @atomic
     def set_affection(self, value: float, minimum: float = -100.0, maximum: float = 10_000.0) -> float:
-        value = max(float(minimum), min(float(maximum), float(value)))
+        numeric = float(value)
+        if not math.isfinite(numeric):
+            raise ValueError('Affection must be a finite number')
+        value = max(float(minimum), min(float(maximum), numeric))
         self.set_profile_value('affection', f'{value:.2f}'.rstrip('0').rstrip('.'))
         self.set_profile_value('relationship_stage', relationship_stage(value))
         self.add_event('affection', {'value': value})
@@ -412,9 +416,10 @@ class Store(DatabaseRuntime):
 
     @atomic
     def update_memory_text(self, memory_id: int, text: str) -> bool:
+        cleaned = text.strip()
         cur = self.conn.execute(
-            'UPDATE memories SET text = ?, updated_at = ? WHERE id = ?',
-            (text.strip(), self.now(), memory_id),
+            'UPDATE memories SET text = ?, language = ?, updated_at = ? WHERE id = ?',
+            (cleaned, text_language(cleaned), self.now(), memory_id),
         )
         self._commit()
         updated = cur.rowcount > 0
@@ -452,6 +457,7 @@ class Store(DatabaseRuntime):
 
     @atomic
     def clear_memories(self) -> int:
+        self.bump_revision(invalidate=True)
         cur = self.conn.execute('DELETE FROM memories')
         self.conn.execute("DELETE FROM sqlite_sequence WHERE name = 'memories'")
         self._commit()
@@ -489,9 +495,10 @@ class Store(DatabaseRuntime):
 
     @atomic
     def update_fact_text(self, fact_id: int, text: str) -> bool:
+        cleaned = text.strip()
         cur = self.conn.execute(
-            'UPDATE facts SET text = ?, updated_at = ? WHERE id = ?',
-            (text.strip(), self.now(), fact_id),
+            'UPDATE facts SET text = ?, language = ?, updated_at = ? WHERE id = ?',
+            (cleaned, text_language(cleaned), self.now(), fact_id),
         )
         self._commit()
         updated = cur.rowcount > 0
@@ -510,6 +517,7 @@ class Store(DatabaseRuntime):
 
     @atomic
     def clear_facts(self) -> int:
+        self.bump_revision(invalidate=True)
         cur = self.conn.execute('DELETE FROM facts')
         self.conn.execute("DELETE FROM sqlite_sequence WHERE name = 'facts'")
         self._commit()
@@ -635,6 +643,7 @@ class Store(DatabaseRuntime):
 
     @atomic
     def clear_events(self) -> int:
+        self.bump_revision(invalidate=True)
         cur = self.conn.execute('DELETE FROM events')
         self.conn.execute("DELETE FROM sqlite_sequence WHERE name = 'events'")
         self._commit()

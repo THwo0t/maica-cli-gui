@@ -153,7 +153,7 @@ def resolve_llm_provider(config: dict[str, Any], role: str = "chat") -> dict[str
         "api_key": str(config.get("api_key") or ""),
         "model": str(config.get("model") or ""),
     }
-    mode = str(config.get("llm_call_mode") or "split").lower()
+    mode = str(config.get("llm_call_mode") or "unified").lower()
     if role != "agent" or mode == "unified":
         return main
     agent = {
@@ -327,7 +327,9 @@ class MaicaEngine:
     def _tool_look_at_screen(self, _args: dict[str, Any]) -> dict[str, Any]:
         from screen_vision import describe_screen
 
-        result = describe_screen(self.config)
+        runtime = getattr(self, "_runtime", None)
+        token = runtime.token if runtime is not None else None
+        result = describe_screen(self.config, cancel_token=token)
         try:  # transparency: log every glance in the sandbox audit trail
             import sandbox
 
@@ -356,7 +358,8 @@ class MaicaEngine:
         if getattr(self, "_agent_client_override", None) is not None:
             return self._agent_client_override
         provider = resolve_llm_provider(self.config, "agent")
-        return OpenAICompatibleClient({**self.config, **provider})
+        same_as_main = (not provider.get("api_base")) or (provider.get("api_base") == str(self.config.get("api_base") or ""))
+        return OpenAICompatibleClient({**self.config, **provider, "_allow_env_api_key": same_as_main})
 
     def _run_agent_loop(
         self,
@@ -398,6 +401,8 @@ class MaicaEngine:
         })
         trace: list[dict[str, Any]] = []
         usage_total: dict[str, Any] = {}
+        last_model = ""
+        self._last_agent_model = ""
         max_steps = max(1, int(self.config.get("agent_max_steps", 5)))
         # Reasoning models spend tokens thinking before answering; give the loop
         # enough headroom or the reply comes back empty.
@@ -412,6 +417,9 @@ class MaicaEngine:
                 raise IncompleteResponse('Tool response was incomplete')
             if runtime is not None:
                 runtime.check()
+            if result.get("model"):
+                last_model = str(result["model"])
+                self._last_agent_model = last_model
             self._accumulate_usage(usage_total, result.get("usage"))
             message = result.get("message") or {}
             tool_calls = message.get("tool_calls") or []
@@ -473,6 +481,9 @@ class MaicaEngine:
             raise IncompleteResponse('Final tool response was incomplete')
         if runtime is not None:
             runtime.check()
+        if final.get("model"):
+            last_model = str(final["model"])
+            self._last_agent_model = last_model
         self._accumulate_usage(usage_total, final.get("usage"))
         return str((final.get("message") or {}).get("content") or ""), usage_total, trace
 
@@ -537,7 +548,13 @@ class MaicaEngine:
                     messages, runtime, client_override=self.client if images else None)
                 streamed = False
                 mfocus_plan["agent_trace"] = agent_trace
-                self._record_usage('chat_agent', {'usage': usage})
+                agent_model = (
+                    getattr(self, '_last_agent_model', '')
+                    or (self.config.get('model') if images else resolve_llm_provider(self.config, 'agent').get('model'))
+                    or self.config.get('model')
+                    or ''
+                )
+                self._record_usage('chat_agent', {'usage': usage, 'model': agent_model})
             else:
                 raw_reply, usage, streamed = self._call_chat(messages, "chat", stream_callback, runtime,
                                                              preserve_text=literary)
@@ -663,7 +680,13 @@ class MaicaEngine:
                 raw_reply, usage, agent_trace = self._run_agent_loop(messages, runtime)
                 streamed = False
                 mfocus_plan["agent_trace"] = agent_trace
-                self._record_usage('spire_agent', {'usage': usage})
+                agent_model = (
+                    getattr(self, '_last_agent_model', '')
+                    or resolve_llm_provider(self.config, 'agent').get('model')
+                    or self.config.get('model')
+                    or ''
+                )
+                self._record_usage('spire_agent', {'usage': usage, 'model': agent_model})
             else:
                 raw_reply, usage, streamed = self._call_chat(messages, "spire", stream_callback, runtime)
             runtime.check()
@@ -853,6 +876,8 @@ class MaicaEngine:
                 parsed["emotion"] = meta["emotion"]
             if meta.get("action"):
                 parsed["action"] = meta["action"]
+        except TurnCancelled:
+            raise
         except Exception:
             pass
         return parsed
@@ -876,7 +901,7 @@ class MaicaEngine:
                     {"role": "user", "content": reply},
                 ],
                 "language_rewrite",
-                overrides={"temperature": 0.1, "max_tokens": min(700, int(self.config.get("max_tokens", 900)))},
+                overrides={"temperature": 0.1, "max_tokens": max(700, int(self.config.get("max_tokens", 900) or 900))},
             )
             parsed = parse_creative_response(rewritten) if creative else parse_assistant_response(rewritten)
             text = str(parsed.get('text') or rewritten)
@@ -889,6 +914,8 @@ class MaicaEngine:
                 best = _more_conformant_to_language(reply, text, language)
                 info["rewritten"] = best != reply
                 return best, info
+        except TurnCancelled:
+            raise
         except Exception as exc:
             info["error"] = self._safe_error(exc)
         return reply, info

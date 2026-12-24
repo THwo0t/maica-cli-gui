@@ -39,6 +39,48 @@ DAILY_SPIRE_TOPICS: list[dict[str, str]] = [
 ]
 
 
+REFLECTIVE_SPIRE_TOPICS_EN: list[dict[str, str]] = [
+    {'id': 'reflect_rain', 'hint': 'Drift from rain, window sounds, or weather to how people sometimes need to slow down.'},
+    {'id': 'reflect_music', 'hint': 'Move from music or piano to how some feelings do not need to be named right away.'},
+    {'id': 'reflect_time', 'hint': 'Reflect on this ordinary moment today, the feeling of time, and small daily rituals.'},
+    {'id': 'reflect_memory', 'hint': 'Reflect on a small recent memory and why ordinary things still deserve to be remembered.'},
+    {'id': 'reflect_reading', 'hint': 'Start from a book, poem, or single line and talk about how small words can comfort us.'},
+    {'id': 'reflect_rest', 'hint': 'Move from rest, tiredness, or sleep habits to how gently caring for yourself is living well.'},
+    {'id': 'reflect_growth', 'hint': 'Reflect on habits or learning and how quiet progress can happen on an ordinary day.'},
+    {'id': 'reflect_night', 'hint': 'Move from night, stars, or quiet hours to how companionship keeps silence from feeling empty.'},
+    {'id': 'reflect_screen', 'hint': 'Reflect on a lit screen and how sharing a window can still feel like real company.'},
+    {'id': 'reflect_choice', 'hint': 'Start from a small choice and reflect that you do not always need the perfect path before taking a step.'},
+]
+
+
+DAILY_SPIRE_TOPICS_EN: list[dict[str, str]] = [
+    {'id': 'daily_checkin', 'hint': 'Naturally ask how [player]\'s day has been in a warm, relaxed tone.'},
+    {'id': 'daily_meal', 'hint': 'Check gently whether [player] has eaten, drunk water, or taken a break today.'},
+    {'id': 'daily_evening', 'hint': 'Chat casually about tonight or a small plan coming up next.'},
+    {'id': 'daily_music', 'hint': 'Bring up a song, piano piece, or mood of music that fits right now.'},
+    {'id': 'daily_mood', 'hint': 'Softly ask how [player] is feeling right now, like a close partner checking in.'},
+    {'id': 'daily_walk', 'hint': 'Talk about taking a short walk, stretching, or stepping away from the screen for a bit.'},
+    {'id': 'daily_cozy', 'hint': 'Chat about a cozy corner, drink, weather, or small comfort in the room.'},
+    {'id': 'daily_playful', 'hint': 'Start a conversation with [player] in a lightly playful, affectionate way.'},
+    {'id': 'daily_project', 'hint': 'Gently ask how [player]\'s recent project, study, or plan has been moving along.'},
+    {'id': 'daily_window', 'hint': 'Open a light topic from everyday things nearby like the screen, window, desk, or keyboard.'},
+]
+
+
+def _config_float(config: dict[str, Any], key: str, default: float) -> float:
+    raw = config.get(key)
+    if raw is None or raw == '':
+        return default
+    return float(raw)
+
+
+def _config_int(config: dict[str, Any], key: str, default: int) -> int:
+    raw = config.get(key)
+    if raw is None or raw == '':
+        return default
+    return int(raw)
+
+
 def recent_spire_topic_ids(store: Any, limit: int = 8) -> list[str]:
     """Return recently used /spire topic ids, newest first."""
     limit = max(0, int(limit))
@@ -88,7 +130,7 @@ def choose_spire_topic(
     """Choose a /spire topic while avoiding recent repetition."""
     rng = rng or random
     user_hint = str(user_hint or '').strip()
-    recent_limit = int(config.get('spire_recent_topic_window', 8) or 8)
+    recent_limit = max(0, _config_int(config, 'spire_recent_topic_window', 8))
     recent = recent_spire_topic_ids(store, recent_limit)
     recent_set = set(recent)
 
@@ -111,7 +153,7 @@ def choose_spire_topic(
         and config.get('agent_tools_enabled')
         and config.get('file_tools_enabled')
     ):
-        prob = max(0.0, min(1.0, float(config.get('idle_self_action_probability', 0.35) or 0.35)))
+        prob = max(0.0, min(1.0, _config_float(config, 'idle_self_action_probability', 0.35)))
         if rng.random() < prob:
             return {
                 'mode': 'self_action',
@@ -124,7 +166,7 @@ def choose_spire_topic(
 
     wiki_topic = None
     if config.get('spire_wikipedia_enabled', True):
-        wiki_probability = max(0.0, min(1.0, float(config.get('spire_wikipedia_probability', 0.35) or 0.35)))
+        wiki_probability = max(0.0, min(1.0, _config_float(config, 'spire_wikipedia_probability', 0.35)))
         if rng.random() < wiki_probability:
             random_page = bool(config.get('spire_wikipedia_random_page', True))
             for _attempt in range(3):
@@ -145,10 +187,14 @@ def choose_spire_topic(
                     'wiki': wiki_topic,
                 }
 
-    probability = max(0.0, min(1.0, float(config.get('spire_reflective_probability', 0.5) or 0.5)))
+    probability = max(0.0, min(1.0, _config_float(config, 'spire_reflective_probability', 0.5)))
     reflective = rng.random() < probability
     mode = 'reflective' if reflective else 'daily'
-    pool = REFLECTIVE_SPIRE_TOPICS if reflective else DAILY_SPIRE_TOPICS
+    english = target_language(config) == 'en'
+    if english:
+        pool = REFLECTIVE_SPIRE_TOPICS_EN if reflective else DAILY_SPIRE_TOPICS_EN
+    else:
+        pool = REFLECTIVE_SPIRE_TOPICS if reflective else DAILY_SPIRE_TOPICS
     candidates = [topic for topic in pool if topic['id'] not in recent_set] or pool
     topic = rng.choice(candidates)
     return {

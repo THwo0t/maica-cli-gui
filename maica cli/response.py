@@ -7,10 +7,9 @@ as JSON or as natural text with a lightweight emotion marker.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
-
-from text_utils import extract_json_object
 
 
 DEFAULT_EMOTION = 'neutral'
@@ -193,9 +192,48 @@ def _parse_segments(data: dict[str, Any]) -> tuple[str, str, dict[str, Any], lis
     return '\n'.join(texts), first_emotion, action, removed
 
 
+_RESPONSE_ENVELOPE_KEYS = frozenset({'segments', 'text', 'dialogue', 'emotion', 'action'})
+_ABBREVIATIONS = frozenset({'mr', 'mrs', 'ms', 'dr', 'prof', 'sr', 'jr', 'st', 'vs', 'etc', 'e.g', 'i.e'})
+_CLOSING_CHARS = frozenset('"\'”’）)』」')
+
+
+def _extract_response_json(raw_reply: str) -> dict[str, Any] | None:
+    text = str(raw_reply or '').strip()
+    if text.startswith('```') and text.endswith('```'):
+        inner = re.sub(r'^```(?:json)?\s*', '', text, flags=re.I)
+        inner = re.sub(r'\s*```$', '', inner).strip()
+        if inner:
+            text = inner
+    if not (text.startswith('{') and text.endswith('}')):
+        return None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict) or not (_RESPONSE_ENVELOPE_KEYS & data.keys()):
+        return None
+    return data
+
+
+def _is_cjk(ch: str) -> bool:
+    return '\u4e00' <= ch <= '\u9fff'
+
+
+def _is_abbreviation(text: str, dot_index: int) -> bool:
+    start = dot_index
+    while start > 0 and (text[start - 1].isalpha() or text[start - 1] == '.'):
+        start -= 1
+    token = text[start:dot_index].lower()
+    if token in _ABBREVIATIONS:
+        return True
+    if len(token) == 1 and token.isalpha() and (start == 0 or text[start - 1].isspace()):
+        return True
+    return False
+
+
 def parse_assistant_response(raw_reply: str) -> dict[str, Any]:
     """Return {text, emotion, action, raw, removed_markers}."""
-    data = extract_json_object(raw_reply)
+    data = _extract_response_json(raw_reply)
     if data:
         segment_text, segment_emotion, segment_action, segment_removed = _parse_segments(data)
         if segment_text:
@@ -211,7 +249,9 @@ def parse_assistant_response(raw_reply: str) -> dict[str, Any]:
         action = data.get('action') if isinstance(data.get('action'), dict) else {}
         clean_text, removed = clean_dialogue_text(text)
         if not clean_text:
-            clean_text, removed_fallback = _extract_leading_marker(raw_reply)[0::2]
+            clean_text, fallback_emotion, removed_fallback = _extract_leading_marker(raw_reply)
+            if emotion == DEFAULT_EMOTION and fallback_emotion != DEFAULT_EMOTION:
+                emotion = fallback_emotion
             removed.extend(removed_fallback)
         return {
             'text': clean_text,
@@ -233,11 +273,58 @@ def parse_assistant_response(raw_reply: str) -> dict[str, Any]:
 
 def limit_dialogue_sentences(text: str, max_sentences: int) -> str:
     max_sentences = max(1, int(max_sentences))
-    parts = re.findall(r'[^。！？.!?]+[。！？.!?]?', str(text or ''))
-    parts = [part.strip() for part in parts if part.strip()]
-    if len(parts) <= max_sentences:
-        return str(text or '').strip()
-    return ''.join(parts[:max_sentences]).strip()
+    s = str(text or '').strip()
+    if not s:
+        return ''
+    boundaries: list[int] = []
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch in '。！？':
+            i += 1
+            while i < n and (s[i] in '。！？!?~' or s[i] in _CLOSING_CHARS):
+                i += 1
+            boundaries.append(i)
+            continue
+        if ch in '!?':
+            end = i + 1
+            while end < n and (s[end] in '!?。！？~' or s[end] in _CLOSING_CHARS):
+                end += 1
+            if end == n or s[end].isspace() or _is_cjk(s[end]):
+                boundaries.append(end)
+            i = end
+            continue
+        if ch == '.':
+            run_end = i + 1
+            while run_end < n and s[run_end] == '.':
+                run_end += 1
+            if run_end - i >= 2:
+                i = run_end
+                continue
+            prev_ch = s[i - 1] if i > 0 else ''
+            next_ch = s[i + 1] if i + 1 < n else ''
+            if prev_ch.isdigit() and next_ch.isdigit():
+                i += 1
+                continue
+            if next_ch and not (next_ch.isspace() or next_ch in _CLOSING_CHARS or _is_cjk(next_ch)):
+                i += 1
+                continue
+            if _is_abbreviation(s, i):
+                i += 1
+                continue
+            end = i + 1
+            while end < n and s[end] in _CLOSING_CHARS:
+                end += 1
+            boundaries.append(end)
+            i = end
+            continue
+        i += 1
+    trailing = bool(s[boundaries[-1]:].strip()) if boundaries else bool(s)
+    total = len(boundaries) + (1 if trailing else 0)
+    if total <= max_sentences:
+        return s
+    return s[:boundaries[max_sentences - 1]].rstrip()
 
 
 def response_format_instruction(language: str = 'zh', mode: str = 'dual') -> str:

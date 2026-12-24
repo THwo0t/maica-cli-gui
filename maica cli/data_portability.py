@@ -98,6 +98,14 @@ def _record(table: str, raw: Any) -> dict:
     return item
 
 
+def _read_member_bytes(archive: zipfile.ZipFile, name: str, limit: int) -> bytes:
+    with archive.open(name) as member:
+        data = member.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f'{name} exceeds the allowed size limit')
+    return data
+
+
 @contextmanager
 def _stage(source: str | Path, expected_fingerprint: str = ''):
     """Stream ZIP rows to an ephemeral SQLite staging DB; never extract paths."""
@@ -123,7 +131,7 @@ def _stage(source: str | Path, expected_fingerprint: str = ''):
                 raise ValueError('Encrypted members and symbolic links are not allowed')
             if 'manifest.json' not in names or archive.getinfo('manifest.json').file_size > MAX_RECORD:
                 raise ValueError('Missing or oversized manifest')
-            manifest = json.loads(archive.read('manifest.json').decode('utf-8'))
+            manifest = json.loads(_read_member_bytes(archive, 'manifest.json', MAX_RECORD).decode('utf-8'))
             if not isinstance(manifest, dict) or manifest.get('format') != FORMAT or manifest.get('version') not in (1, 2):
                 raise ValueError('Unsupported package format or version')
 
@@ -137,8 +145,8 @@ def _stage(source: str | Path, expected_fingerprint: str = ''):
             if manifest['version'] == 1:
                 if set(names) != {'manifest.json', 'user_data.json'} or archive.getinfo('user_data.json').file_size > MAX_LEGACY:
                     raise ValueError('Legacy packages are limited to 32 MiB; re-export larger data as v2')
-                payload = json.loads(archive.read('user_data.json').decode('utf-8'))
-                if payload.get('format') != FORMAT or payload.get('version') != 1:
+                payload = json.loads(_read_member_bytes(archive, 'user_data.json', MAX_LEGACY).decode('utf-8'))
+                if not isinstance(payload, dict) or payload.get('format') != FORMAT or payload.get('version') != 1:
                     raise ValueError('Legacy manifest and payload disagree')
                 tables = payload.get('tables')
                 if not isinstance(tables, dict) or set(tables) - set(EXPORT_TABLES):
@@ -356,7 +364,7 @@ def import_user_data(store: Store, source_zip: str | Path, replace: bool = False
             if expected_state and store.database_state() != expected_state:
                 raise ValueError('Database changed after preview; no import performed')
             if replace:
-                for table in (*EXPORT_TABLES, 'messages', 'maintenance_state', 'import_records'):
+                for table in (*EXPORT_TABLES, 'messages', 'token_usage', 'maintenance_state', 'import_records'):
                     store.conn.execute(f'DELETE FROM {table}')
                 for key, value in PROFILE_DEFAULTS.items():
                     store.conn.execute('INSERT INTO profile VALUES (?,?)', (key, value))

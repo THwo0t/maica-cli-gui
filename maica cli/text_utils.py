@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -67,18 +68,25 @@ def is_secret_key(key: str) -> bool:
     return bool(re.search(r'(?:^|_)(?:key|token|secret|password|authorization|credential)$|api_?key$', str(key), re.I))
 
 
-def config_secrets(config: Any) -> tuple[str, ...]:
-    values: list[str] = []
+def _collect_config_secrets(config: Any, values: list[str]) -> None:
     if isinstance(config, dict):
         for key, value in config.items():
             if is_secret_key(key) and isinstance(value, str) and value:
                 values.append(value)
             elif isinstance(value, (dict, list)):
-                values.extend(config_secrets(value))
+                _collect_config_secrets(value, values)
     elif isinstance(config, list):
         for value in config:
-            values.extend(config_secrets(value))
-    return tuple(values)
+            _collect_config_secrets(value, values)
+
+
+def config_secrets(config: Any) -> tuple[str, ...]:
+    values: list[str] = []
+    _collect_config_secrets(config, values)
+    env_key = os.environ.get('MAICA_CLI_API_KEY', '').strip()
+    if env_key:
+        values.append(env_key)
+    return tuple(dict.fromkeys(values))
 
 
 def redact_data(value: Any, *secrets: str) -> Any:

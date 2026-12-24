@@ -40,6 +40,7 @@ class PetLinkServer(QObject):
         self.clients.discard(client)
         if self.pending is client:
             self.pending = None
+            self.expected_turn = ''
         try:
             client.deleteLater()
         except RuntimeError:
@@ -91,6 +92,7 @@ class PetLinkServer(QObject):
 class PetLinkClient(QObject):
     said = Signal(str, str)
     status = Signal(str)
+    connected_changed = Signal(bool)
 
     def __init__(self, parent=None, name=NAME):
         super().__init__(parent)
@@ -100,12 +102,21 @@ class PetLinkClient(QObject):
         self.socket = QLocalSocket(self)
         self.socket.connected.connect(lambda: self._send('hello'))
         self.socket.readyRead.connect(self._read)
-        self.socket.errorOccurred.connect(lambda _: self.status.emit('Start the MAICA GUI, then enable the link again.'))
+        self.socket.errorOccurred.connect(self._on_error)
         self.socket.disconnected.connect(self._disconnected)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.close)
         self.socket.setReadBufferSize(131073)
+
+    def _on_error(self, _err):
+        was_enabled = self.enabled
+        self.enabled = False
+        self.busy = False
+        self.timer.stop()
+        self.connected_changed.emit(False)
+        if was_enabled:
+            self.status.emit('Start the MAICA GUI, then enable the link again.')
 
     def set_enabled(self, enabled):
         self.close()
@@ -137,6 +148,7 @@ class PetLinkClient(QObject):
                 self.close()
                 return
             if result.get('kind') == 'ready':
+                self.connected_changed.emit(True)
                 self.status.emit('Linked to the running GUI. No separate engine is created.')
                 continue
             self.busy = False
@@ -147,11 +159,17 @@ class PetLinkClient(QObject):
                 self.status.emit('The main GUI is busy or the request was cancelled.')
 
     def _disconnected(self):
+        was_enabled = self.enabled
+        self.enabled = False
         self.busy = False
         self.timer.stop()
+        self.connected_changed.emit(False)
+        if was_enabled:
+            self.status.emit('Disconnected from MAICA GUI; switched back to offline mode.')
 
     def close(self):
         self.enabled = False
         self.busy = False
         self.timer.stop()
+        self.connected_changed.emit(False)
         self.socket.abort()

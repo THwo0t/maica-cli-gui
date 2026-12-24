@@ -22,7 +22,7 @@ from system_time import local_timestamp
 DEFAULT_SUBDIRS = ('letters', 'diary', 'notes')
 AUDIT_FILE = 'file-tools.jsonl'
 _LOCK = threading.RLock()
-_STATUS: tuple[float, dict] = (0.0, {})
+_STATUS: tuple[float, dict] | None = None
 from app_paths import CLI_DIR
 WORKER = CLI_DIR / 'file_worker.py'
 MAX_REQUEST = 1_048_576
@@ -158,6 +158,21 @@ def resolve_readable(config: dict, user_path: str) -> Path:
         raise
 
 
+def _system_lib_args() -> list[str]:
+    args: list[str] = []
+    for mount in ('/lib', '/lib64'):
+        path = Path(mount)
+        if path.is_symlink():
+            real = os.path.realpath(mount)
+            if real == '/usr' or real.startswith('/usr/'):
+                args.extend(['--symlink', real.lstrip('/'), mount])
+            elif Path(real).is_dir():
+                args.extend(['--ro-bind', mount, mount])
+        elif path.is_dir():
+            args.extend(['--ro-bind', mount, mount])
+    return args
+
+
 def _run(root: Path, readonly: list[Path], request: dict) -> dict:
     if not sys.platform.startswith('linux') or not shutil.which('bwrap'):
         raise PermissionError('System filesystem isolation is unavailable')
@@ -175,7 +190,7 @@ def _run(root: Path, readonly: list[Path], request: dict) -> dict:
         command = [shutil.which('bwrap'), '--unshare-all', '--die-with-parent', '--new-session',
                    '--cap-drop', 'ALL', '--clearenv', '--setenv', 'PATH', '/usr/bin',
                    '--setenv', 'LANG', 'C.UTF-8', '--ro-bind', '/usr', '/usr',
-                   '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64',
+                   *_system_lib_args(),
                    '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
                    '--ro-bind', f'/proc/self/fd/{worker_fd}', '/app/file_worker.py',
                    '--bind', f'/proc/self/fd/{root_fd}', '/sandbox']
@@ -196,7 +211,7 @@ def _run(root: Path, readonly: list[Path], request: dict) -> dict:
 def isolation_status(refresh: bool = False) -> dict:
     global _STATUS
     with _LOCK:
-        if not refresh and time.monotonic() - _STATUS[0] < 30:
+        if not refresh and _STATUS is not None and time.monotonic() - _STATUS[0] < 30:
             return dict(_STATUS[1])
         result = {'available': False, 'backend': 'bubblewrap', 'error': 'System isolation is unavailable; file tools are disabled'}
         try:
@@ -213,12 +228,16 @@ def isolation_status(refresh: bool = False) -> dict:
 
 def permission_info(config: dict[str, Any]) -> dict[str, Any]:
     status = isolation_status()
+    writable_root = ''
+    ro_roots: list[str] = []
     try:
+        writable_root = str(sandbox_root(config))
+        ro_roots = [str(path) for path in readonly_roots(config)]
         validate_roots(config)
     except (ValueError, PermissionError) as exc:
         status = {**status, 'available': False, 'error': str(exc)}
-    return {'logical_root': 'sandbox://', 'writable_root': str(sandbox_root(config)),
-            'readonly_roots': [str(path) for path in readonly_roots(config)],
+    return {'logical_root': 'sandbox://', 'writable_root': writable_root,
+            'readonly_roots': ro_roots,
             'write_policy': 'sandbox_only', 'external_read_policy': 'explicit_allowlist_only',
             'external_write_allowed': False, 'default_folders': list(DEFAULT_SUBDIRS),
             'max_read_bytes': 100_000, 'max_write_characters': 200_000, **status}
@@ -238,19 +257,22 @@ def invoke(config: dict, tool: str, args: dict) -> dict:
             root = ensure_sandbox(config)
             readonly = readonly_roots(config)
             mount, relative = '/sandbox', None
+            target_readonly: Path | None = None
             if 'path' in args:
                 resolved, index, relative = _resolve(config, args['path'], tool not in {'read_user_file', 'list_user_dir'})
                 if index:
-                    mount = f'/readonly/{index - 1}'
+                    target_readonly = readonly[index - 1]
+                    mount = '/readonly/0'
                 metadata['path'] = relative
             parameters = dict(args)
             if relative is not None:
                 parameters['path'] = relative
-            output = _run(root, readonly, {'tool': tool, 'args': parameters, 'mount': mount})
+            mounted_readonly = [target_readonly] if target_readonly is not None else []
+            output = _run(root, mounted_readonly, {'tool': tool, 'args': parameters, 'mount': mount})
             if not output.get('ok'):
                 raise PermissionError(str(output.get('error') or 'File operation rejected'))
             if 'path' in output:
-                actual = (root if mount == '/sandbox' else readonly[int(mount.rsplit('/', 1)[1])]) / output['path']
+                actual = (root if target_readonly is None else target_readonly) / output['path']
                 output.update({'resolved_path': str(actual), 'logical_path':
                                'sandbox://' + output['path'] if mount == '/sandbox' else str(actual)})
         except Exception:

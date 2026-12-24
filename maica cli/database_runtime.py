@@ -5,6 +5,7 @@ from functools import wraps
 from pathlib import Path
 import sqlite3
 import threading
+import weakref
 
 _LOCKS: dict[str, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -38,13 +39,35 @@ class DatabaseRuntime:
             self._write_lock = _LOCKS.setdefault(str(self.path), threading.RLock())
         self._local = threading.local()
         self._connections: list[sqlite3.Connection] = []
+        self._thread_connections: list[tuple[weakref.ReferenceType[threading.Thread], sqlite3.Connection]] = []
         self._closed = False
+
+    def _prune_dead_connections(self) -> None:
+        alive: list[tuple[weakref.ReferenceType[threading.Thread], sqlite3.Connection]] = []
+        dead: list[sqlite3.Connection] = []
+        for ref, connection in self._thread_connections:
+            owner = ref()
+            if owner is None or not owner.is_alive():
+                dead.append(connection)
+            else:
+                alive.append((ref, connection))
+        if not dead:
+            return
+        self._thread_connections = alive
+        dead_ids = {id(c) for c in dead}
+        self._connections = [c for c in self._connections if id(c) not in dead_ids]
+        for connection in dead:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
     @property
     def conn(self) -> sqlite3.Connection:
         with self._write_lock:
             if self._closed:
                 raise RuntimeError('Database is closed')
+            self._prune_dead_connections()
             connection = getattr(self._local, 'connection', None)
             if connection is None:
                 uri = self.path.as_uri() + ('?mode=ro' if self.readonly else '?mode=rwc')
@@ -57,7 +80,22 @@ class DatabaseRuntime:
                 self._local.connection = connection
                 self._local.depth = 0
                 self._connections.append(connection)
+                self._thread_connections.append((weakref.ref(threading.current_thread()), connection))
             return connection
+
+    def close_current_thread(self) -> None:
+        with self._write_lock:
+            connection = getattr(self._local, 'connection', None)
+            if connection is None:
+                return
+            self._local.connection = None
+            self._local.depth = 0
+            self._thread_connections = [(ref, c) for ref, c in self._thread_connections if c is not connection]
+            self._connections = [c for c in self._connections if c is not connection]
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
     @contextmanager
     def mutation_guard(self, check):
@@ -120,4 +158,7 @@ class DatabaseRuntime:
             for connection in self._connections:
                 connection.close()
             self._connections.clear()
+            self._thread_connections.clear()
+            self._local.connection = None
+            self._local.depth = 0
             self._closed = True

@@ -228,7 +228,6 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
     }
 
     if config.get('mfocus_sfe_enabled', True) and plan.get('use_profile', True):
-        facts.append('Stable local facts:' if english else '稳定本地事实:')
         sfe_items = [
             {'source_kind': 'sfe_fact', 'source_id': 0, 'text': fact}
             for fact in build_sfe_facts(store, config, user_input)
@@ -282,7 +281,6 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
         context_items.extend(summary_items)
 
     if plan.get('use_events', False) and events:
-        facts.append('Today has relevant special events:' if english else '今天有相关特殊事件:')
         for event in events:
             context_items.append({'source_kind': 'event_context', 'source_id': 0,
                                   'text': f'{event["name"]}: {event["description"]}'})
@@ -301,10 +299,38 @@ def build_mfocus_context(store: Store, config: dict[str, Any], user_input: str, 
     # One budgeted translation batch for all retrieved sources, memories first.
     context_items.extend({'source_kind': 'context', 'source_id': 0, 'text': text} for text in facts)
     translated, translation_debug = translate_context_items(store, client, config, context_items, language)
-    facts = []
+    grouped: dict[str, list[dict[str, Any]]] = {
+        'memory': [],
+        'sfe_fact': [],
+        'context': [],
+        'summary': [],
+        'event_context': [],
+    }
     for item in translated:
+        kind = str(item.get('source_kind') or 'context')
+        grouped.setdefault(kind, []).append(item)
+    facts = []
+    for item in grouped['memory']:
         label = ('Translated memory: ' if english else '已翻译记忆: ') if item.get('translated') else ''
         facts.append(label + item['target_text'])
+    if grouped['sfe_fact']:
+        facts.append('Stable local facts:' if english else '稳定本地事实:')
+        for item in grouped['sfe_fact']:
+            label = ('Translated fact: ' if english else '已翻译事实: ') if item.get('translated') else ''
+            facts.append(label + item['target_text'])
+    for item in grouped['context']:
+        facts.append(item['target_text'])
+    for item in grouped['summary']:
+        label = ('Translated summary: ' if english else '已翻译摘要: ') if item.get('translated') else ''
+        facts.append(label + item['target_text'])
+    if grouped['event_context']:
+        facts.append('Today has relevant special events:' if english else '今天有相关特殊事件:')
+        for item in grouped['event_context']:
+            facts.append(item['target_text'])
+    for kind, items in grouped.items():
+        if kind not in {'memory', 'sfe_fact', 'context', 'summary', 'event_context'}:
+            for item in items:
+                facts.append(item['target_text'])
 
     plan['context_translation'] = translation_debug
 

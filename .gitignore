@@ -23,6 +23,11 @@
 maica cli/config.json
 maica cli/maica_cli.db
 maica cli/*.db
+maica cli/*.db-wal
+maica cli/*.db-shm
+maica cli/*.db-journal
+maica cli/config.json.tmp
+maica cli/config.json.broken-*
 maica cli/logs/
 maica cli/backups/
 maica cli/__pycache__/
@@ -37,6 +42,9 @@ maica cli/eval/results/
 !maica gui/
 !maica gui/**
 maica gui/*.db
+maica gui/*.db-wal
+maica gui/*.db-shm
+maica gui/*.db-journal
 maica gui/__pycache__/
 maica gui/**/__pycache__/
 maica gui/.tts_cache/
@@ -63,6 +71,8 @@ maica gui assets/mas_raw/
 monika desktop pet/assets/chibi_raw/
 monika desktop pet/pet_config.json
 monika desktop pet/pet_state.json
+monika desktop pet/pet_config.json.tmp
+monika desktop pet/pet_state.json.tmp
 monika desktop pet/__pycache__/
 monika desktop pet/**/__pycache__/
 
