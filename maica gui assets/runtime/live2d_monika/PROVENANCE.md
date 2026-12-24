@@ -1,0 +1,38 @@
+# Original Monika Live2D Avatar (`monika_master_a.p2lrt`)
+
+This bundled runtime asset provides MAICA's preferred embedded Live2D avatar
+without requiring Live2D Cubism Core or any external model download. The
+classic MAS PNG sprite renderer remains intact as an automatic fallback (for
+example, in offscreen environments or if WebGL fails) and as a manual backend
+option in Settings -> Avatar.
+
+## Source
+
+- **Artwork**: Original Master A Monika concept illustration (`832 x 1248`,
+  front symmetrical knees-up A-pose) developed collaboratively for this project
+  and decomposed into a 38-layer RGBA Live2D kit aligned to the approved master
+  (`blush_r`/`blush_l`, cleaned bangs, smooth anatomical neck, upper-only
+  eyelashes, open mouth/teeth/tongue, and closed eyelids).
+- **Rigging and Export**: Rigged with PSD2Live v4.0.0 (`modern-standard`
+  preset) with tuned side-profile/upward deformation, calibrated 3D nose
+  parallax across 24 non-neutral `(AngleX, AngleY, BodyLean)` keyforms, 21
+  physics chains, 2 live cloth simulations, 5 expressions (`smile`, `sad`,
+  `angry`, `surprised`, `shy`), 5 motion clips (`Idle`, `Blink`, `Nod`,
+  `Shake`, `Talk`), and 2 hit areas (`HitAreaHead`, `HitAreaBody`). Exported
+  losslessly to `monika_master_a.p2lrt` (`1664 x 2496` canvas, 69 parameters).
+- **Runtime**: Played locally by the MIT-licensed `p2l-runtime` WebAssembly
+  module and player (`maica gui/live2d_web/src/p2l.js` and
+  `maica gui/live2d_web/public/p2l_runtime.wasm`).
+- **Mapping**: `maica_avatar_map.json` maps all 10 MAICA standard emotions and
+  4 standard actions onto this rig's verified expressions, clips, and
+  parameters.
+
+## Separation and Licensing Notes
+
+- No proprietary Live2D Cubism Core (`live2dcubismcore*.js`), `.moc3`, or
+  `.model3.json` files are included here or in the packaged renderer.
+- Existing upstream MAS PNG sprites remain untouched as fallback artwork.
+- The earlier paused authoring checkpoint in `maica gui/model_art/` remains
+  untouched.
+- All files in this directory are hash-pinned in
+  `maica gui/package_manifest.json`.

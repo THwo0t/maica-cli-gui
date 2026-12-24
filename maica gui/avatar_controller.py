@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, Callable
 
 from PySide6.QtCore import QObject, Qt, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QLabel, QStackedWidget
 
 from assets import AssetManager, normalize_emotion
@@ -58,9 +60,9 @@ class AvatarController(QObject):
 
     def configure(self, config: dict[str, Any], force: bool = False) -> None:
         self._config = dict(config)
-        backend = str(config.get('avatar_backend') or 'png').strip().lower()
+        backend = str(config.get('avatar_backend') or 'embedded_live2d').strip().lower()
         if backend not in {'png', 'vtube_studio', 'embedded_live2d', 'auto'}:
-            backend = 'png'
+            backend = 'embedded_live2d'
         signature = (
             backend,
             str(config.get('vts_url') or ''),
@@ -106,6 +108,14 @@ class AvatarController(QObject):
             self.embedded = None
 
     def _start_embedded(self, config: dict[str, Any]) -> bool:
+        app = QGuiApplication.instance()
+        is_offscreen = (
+            os.environ.get('QT_QPA_PLATFORM', '').strip().lower() == 'offscreen'
+            or (app is not None and app.platformName().lower() == 'offscreen')
+        )
+        if is_offscreen and os.environ.get('MAICA_ALLOW_OFFSCREEN_LIVE2D') != '1':
+            self._set_status('fallback to png (offscreen display)')
+            return False
         if EmbeddedLive2DDriver is None or self.stack is None:
             self._set_status('embedded Live2D unavailable')
             return False

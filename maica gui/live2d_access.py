@@ -9,18 +9,25 @@ from live2d_model import _collect_references, _resolve_reference
 
 
 class Live2DResourcePolicy:
-    def __init__(self, web_root, entry, core):
+    def __init__(self, web_root, entry, core=None):
         root = Path(web_root).resolve()
         model = Path(entry).resolve()
-        core = Path(core).expanduser().resolve()
-        settings = json.loads(model.read_text(encoding='utf-8-sig'))
-        self.files = {model, core}
-        self.scripts = {core}
+        self.files = {model}
+        self.scripts = set()
         for item in root.rglob('*'):
             if item.is_file() and not item.is_symlink() and item.resolve().is_relative_to(root):
-                self.files.add(item.resolve())
+                resolved = item.resolve()
+                self.files.add(resolved)
                 if item.suffix == '.js':
-                    self.scripts.add(item.resolve())
+                    self.scripts.add(resolved)
+        if model.suffix.lower() == '.p2lrt':
+            return
+        if not core:
+            raise ValueError('Cubism Core path is required for .model3.json models')
+        core_path = Path(core).expanduser().resolve()
+        self.files.add(core_path)
+        self.scripts.add(core_path)
+        settings = json.loads(model.read_text(encoding='utf-8-sig'))
         for _kind, ref in _collect_references(settings.get('FileReferences')):
             self.files.add(_resolve_reference(model.parent, model.parent, ref))
 

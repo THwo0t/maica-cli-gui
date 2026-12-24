@@ -161,10 +161,17 @@ def private_resource_snapshot() -> dict[str, Any]:
     core_text = str(config.get('live2d_core_path') or '').strip()
     model_path = Path(model_text).expanduser() if model_text else None
     core_path = Path(core_text).expanduser() if core_text else None
+    try:
+        from live2d_model import builtin_live2d_model_path
+        builtin_available = builtin_live2d_model_path() is not None
+    except Exception:
+        builtin_available = False
     return {
         'live2d_model_configured': bool(model_text),
         'live2d_model_exists': bool(model_path and model_path.exists()),
         'live2d_model_is_model3': bool(model_path and model_path.name.lower().endswith('.model3.json')),
+        'live2d_model_is_p2lrt': bool(model_path and model_path.name.lower().endswith('.p2lrt')),
+        'live2d_using_builtin': not bool(model_text) and builtin_available,
         'cubism_core_configured': bool(core_text),
         'cubism_core_exists': bool(core_path and core_path.is_file()),
         'cubism_core_is_javascript': bool(core_path and core_path.suffix.lower() == '.js'),

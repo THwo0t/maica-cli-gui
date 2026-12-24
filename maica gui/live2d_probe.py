@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QStackedWidget
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtGui import QImage
 from avatar_live2d import EmbeddedLive2DDriver
+from live2d_model import builtin_live2d_model_path
 
 
 def pump(app, seconds):
@@ -30,13 +31,18 @@ def has_visual_content(image: QImage) -> bool:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--model', required=True, type=Path)
-    parser.add_argument('--core', required=True, type=Path)
+    parser.add_argument('--model', type=Path, help='Defaults to the bundled Monika .p2lrt model')
+    parser.add_argument('--core', type=Path, help='Required only for Cubism 4 (.model3.json) models')
     parser.add_argument('--mapping', type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--load-only', action='store_true',
                         help='Check compiled source compatibility, not motion bindings or a finished rig')
     args = parser.parse_args()
+    model_path = args.model.resolve() if args.model else builtin_live2d_model_path()
+    if model_path is None:
+        raise RuntimeError('No Live2D model supplied and built-in Monika .p2lrt is missing')
+    if model_path.suffix.lower() != '.p2lrt' and args.core is None:
+        parser.error('--core is required for Cubism 4 (.model3.json) models')
     app = QApplication.instance() or QApplication([])
     stack = QStackedWidget()
     stack.resize(600, 760)
@@ -45,8 +51,8 @@ def main():
     statuses = []
     driver = EmbeddedLive2DDriver({
         'avatar_backend': 'embedded_live2d',
-        'live2d_model_path': str(args.model.resolve()),
-        'live2d_core_path': str(args.core.resolve()),
+        'live2d_model_path': str(model_path),
+        'live2d_core_path': str(args.core.resolve()) if args.core else '',
         'live2d_expression_map_path': str(args.mapping.resolve()) if args.mapping else '',
     }, stack, png, on_status=statuses.append)
     stack.show()

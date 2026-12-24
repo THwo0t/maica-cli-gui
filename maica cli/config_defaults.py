@@ -171,7 +171,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "gui_motion_level": "subtle",
     "gui_romantic_effects_enabled": True,
     "gui_seasonal_decor_enabled": True,
-    "avatar_backend": "png",
+    "avatar_backend": "embedded_live2d",
     "vts_url": "ws://127.0.0.1:8001",
     "vts_plugin_name": "MAICA CLI GUI",
     "vts_plugin_developer": "THwo0t",

@@ -1,0 +1,217 @@
+# -*- coding: utf-8 -*-
+"""Regressions for MIT p2l-runtime (.p2lrt) models, fallback defaults, and allowlists."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+GUI_DIR = ROOT / 'maica gui'
+CLI_DIR = ROOT / 'maica cli'
+for _entry in (str(GUI_DIR), str(CLI_DIR)):
+    if _entry not in sys.path:
+        sys.path.insert(0, _entry)
+
+from avatar_mapping import STANDARD_ACTIONS, STANDARD_EMOTIONS, load_avatar_mapping
+from config_defaults import DEFAULT_CONFIG
+from gui_options import AVATAR_BACKENDS
+from live2d_model import (
+    Live2DModelError,
+    P2LRT_MAGIC,
+    builtin_live2d_model_path,
+    import_live2d_zip,
+    resolve_live2d_model_source,
+    validate_live2d_model,
+)
+from package_audit import audit_runtime_files, has_secret_like_content, is_blocked_path
+from package_manifest import validate_manifest
+
+try:
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    from PySide6.QtCore import QUrl
+    from PySide6.QtWidgets import QApplication, QLabel, QStackedWidget
+    HAS_PYSIDE6 = True
+except Exception:
+    HAS_PYSIDE6 = False
+
+
+class P2LRTModelAndConfigTests(unittest.TestCase):
+    def test_builtin_monika_p2lrt_is_present_and_valid(self) -> None:
+        builtin = builtin_live2d_model_path()
+        self.assertIsNotNone(builtin)
+        assert builtin is not None
+        self.assertTrue(builtin.is_file())
+        self.assertEqual(builtin.read_bytes()[:len(P2LRT_MAGIC)], P2LRT_MAGIC)
+        report = validate_live2d_model(builtin)
+        self.assertTrue(report.ok, report.errors)
+        self.assertEqual(report.model_format, 'p2lrt')
+        self.assertEqual(report.entry_point, str(builtin))
+        self.assertEqual(resolve_live2d_model_source(''), str(builtin))
+        self.assertEqual(resolve_live2d_model_source('/custom/model.p2lrt'), '/custom/model.p2lrt')
+
+    def test_validate_p2lrt_and_cubism4_backward_compatibility(self) -> None:
+        self.assertFalse(validate_live2d_model('').ok)
+        with tempfile.TemporaryDirectory(prefix='maica-p2lrt-test-') as temp_dir:
+            root = Path(temp_dir)
+            good = root / 'good.p2lrt'
+            good.write_bytes(P2LRT_MAGIC + b'\x02\x00\x00\x00' + b'\x00' * 16)
+            report = validate_live2d_model(good)
+            self.assertTrue(report.ok, report.errors)
+            self.assertEqual(report.model_format, 'p2lrt')
+            self.assertEqual(report.model_name, 'good')
+
+            folder_report = validate_live2d_model(root)
+            self.assertTrue(folder_report.ok, folder_report.errors)
+            self.assertEqual(folder_report.model_format, 'p2lrt')
+            self.assertEqual(Path(folder_report.entry_point), good.resolve())
+
+            bad_magic = root / 'bad.p2lrt'
+            bad_magic.write_bytes(b'NOTP2LRT' + b'\x00' * 16)
+            self.assertFalse(validate_live2d_model(bad_magic).ok)
+
+            tiny = root / 'tiny.p2lrt'
+            tiny.write_bytes(P2LRT_MAGIC)
+            self.assertFalse(validate_live2d_model(tiny).ok)
+
+            cubism_dir = root / 'cubism'
+            cubism_dir.mkdir()
+            (cubism_dir / 'avatar.moc3').write_bytes(b'MOC3\x03test')
+            (cubism_dir / 'texture.png').write_bytes(b'png')
+            (cubism_dir / 'avatar.model3.json').write_text(
+                json.dumps({
+                    'Version': 3,
+                    'FileReferences': {'Moc': 'avatar.moc3', 'Textures': ['texture.png']},
+                }),
+                encoding='utf-8',
+            )
+            cubism_report = validate_live2d_model(cubism_dir)
+            self.assertTrue(cubism_report.ok, cubism_report.errors)
+            self.assertEqual(cubism_report.model_format, 'cubism4')
+
+    def test_import_p2lrt_zip_and_reject_unsafe_entries(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='maica-p2lrt-zip-') as temp_dir:
+            root = Path(temp_dir)
+            archive = root / 'monika.zip'
+            with zipfile.ZipFile(archive, 'w') as package:
+                package.writestr('avatar/monika.p2lrt', P2LRT_MAGIC + b'\x02\x00\x00\x00' + b'\x00' * 32)
+                package.writestr(
+                    'avatar/maica_avatar_map.json',
+                    json.dumps({'version': 1, 'emotions': {}, 'actions': {}}),
+                )
+            imported = import_live2d_zip(archive, root / 'library')
+            self.assertTrue(imported.ok, imported.errors)
+            self.assertEqual(imported.model_format, 'p2lrt')
+            self.assertTrue((Path(imported.entry_point).parent / 'maica_avatar_map.json').is_file())
+
+            traversal = root / 'traversal.zip'
+            with zipfile.ZipFile(traversal, 'w') as package:
+                package.writestr('../escape.p2lrt', P2LRT_MAGIC + b'\x00' * 16)
+            with self.assertRaises(Live2DModelError):
+                import_live2d_zip(traversal, root / 'library')
+
+            symlink = root / 'symlink.zip'
+            with zipfile.ZipFile(symlink, 'w') as package:
+                entry = zipfile.ZipInfo('avatar/link.p2lrt')
+                entry.create_system = 3
+                entry.external_attr = 0o120777 << 16
+                package.writestr(entry, 'target')
+            with self.assertRaises(Live2DModelError):
+                import_live2d_zip(symlink, root / 'library')
+
+    def test_builtin_avatar_mapping_covers_standard_emotions_and_actions(self) -> None:
+        builtin = builtin_live2d_model_path()
+        self.assertIsNotNone(builtin)
+        mapping, sources = load_avatar_mapping(None, builtin)
+        self.assertTrue(STANDARD_EMOTIONS.issubset(mapping['emotions']))
+        self.assertTrue(STANDARD_ACTIONS.issubset(mapping['actions']))
+        self.assertTrue(any(Path(src).name == 'maica_avatar_map.json' for src in sources))
+
+    def test_defaults_prefer_live2d_with_png_option(self) -> None:
+        self.assertEqual(DEFAULT_CONFIG['avatar_backend'], 'embedded_live2d')
+        self.assertEqual(DEFAULT_CONFIG['live2d_model_path'], '')
+        example = json.loads((CLI_DIR / 'config.example.json').read_text(encoding='utf-8'))
+        self.assertEqual(example['avatar_backend'], 'embedded_live2d')
+        self.assertEqual(example['live2d_model_path'], '')
+        self.assertEqual(AVATAR_BACKENDS[0], 'embedded_live2d')
+        self.assertIn('png', AVATAR_BACKENDS)
+
+    def test_package_audit_and_manifest_allow_p2lrt_and_block_cubism_artifacts(self) -> None:
+        asset_dir = ROOT / 'maica gui assets' / 'runtime' / 'live2d_monika'
+        for name in ('monika_master_a.p2lrt', 'maica_avatar_map.json', 'PROVENANCE.md'):
+            path = asset_dir / name
+            self.assertEqual(is_blocked_path(path, ROOT), '')
+            self.assertEqual(has_secret_like_content(path), '')
+        wasm = GUI_DIR / 'live2d_web' / 'dist' / 'p2l_runtime.wasm'
+        self.assertTrue(wasm.is_file())
+        self.assertEqual(is_blocked_path(wasm, ROOT), '')
+        self.assertEqual(has_secret_like_content(wasm), '')
+        for blocked in ('avatar.moc3', 'avatar.model3.json', 'live2dcubismcore.min.js'):
+            self.assertTrue(is_blocked_path(ROOT / blocked, ROOT))
+        self.assertEqual(audit_runtime_files(ROOT), [])
+        self.assertGreater(len(validate_manifest(ROOT)), 80)
+
+
+@unittest.skipUnless(HAS_PYSIDE6, 'PySide6 not installed')
+class P2LRTQtTests(unittest.TestCase):
+    def test_resource_policy_allows_p2lrt_and_wasm_without_core(self) -> None:
+        from live2d_access import Live2DResourcePolicy
+
+        with tempfile.TemporaryDirectory(prefix='maica-p2lrt-policy-') as tmp:
+            root = Path(tmp)
+            web = root / 'web'
+            web.mkdir()
+            index = web / 'index.html'
+            index.write_text('ok', encoding='utf-8')
+            wasm = web / 'p2l_runtime.wasm'
+            wasm.write_bytes(b'\x00asm\x01\x00\x00\x00')
+            model = root / 'monika.p2lrt'
+            model.write_bytes(P2LRT_MAGIC + b'\x00' * 16)
+            private = root / 'private.txt'
+            private.write_text('secret', encoding='utf-8')
+            policy = Live2DResourcePolicy(web, model, None)
+            self.assertTrue(policy.allows(QUrl.fromLocalFile(str(index))))
+            self.assertTrue(policy.allows(QUrl.fromLocalFile(str(wasm))))
+            self.assertTrue(policy.allows(QUrl.fromLocalFile(str(model))))
+            self.assertFalse(policy.allows(QUrl.fromLocalFile(str(wasm)), script=True))
+            self.assertFalse(policy.allows(QUrl.fromLocalFile(str(model)), script=True))
+            self.assertFalse(policy.allows(QUrl.fromLocalFile(str(private))))
+            self.assertFalse(policy.allows(QUrl('https://example.com')))
+            model.unlink()
+            model.symlink_to(private)
+            self.assertFalse(policy.allows(QUrl.fromLocalFile(str(model))))
+
+    def test_driver_validation_and_offscreen_png_fallback(self) -> None:
+        from assets import AssetManager
+        from avatar_controller import AvatarController
+        from avatar_live2d import EmbeddedLive2DDriver
+
+        builtin = builtin_live2d_model_path()
+        self.assertIsNotNone(builtin)
+        ok, error, entry = EmbeddedLive2DDriver.validate_config({
+            'live2d_model_path': '',
+            'live2d_core_path': '',
+        })
+        self.assertTrue(ok, error)
+        self.assertEqual(entry, str(builtin))
+
+        QApplication.instance() or QApplication([])
+        stack = QStackedWidget()
+        label = QLabel(stack)
+        stack.addWidget(label)
+        controller = AvatarController(AssetManager(), label, stack=stack, config={'avatar_backend': 'embedded_live2d'})
+        self.assertIsNone(controller.embedded)
+        self.assertIn('offscreen', controller.status_text())
+        controller.configure({'avatar_backend': 'png'})
+        self.assertEqual(controller.status_text(), 'png')
+        controller.stop()
+        stack.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

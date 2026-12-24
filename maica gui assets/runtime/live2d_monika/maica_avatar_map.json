@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "emotions": {
+    "neutral": {
+      "expressions": [],
+      "parameters": {}
+    },
+    "smile": {
+      "expressions": ["smile"],
+      "parameters": {
+        "ParamCheek": 0.25
+      }
+    },
+    "happy": {
+      "expressions": ["smile"],
+      "parameters": {
+        "ParamCheek": 0.45,
+        "ParamMouthForm": 0.85,
+        "ParamBrowLY": 0.25,
+        "ParamBrowRY": 0.25
+      }
+    },
+    "gentle": {
+      "expressions": ["smile"],
+      "parameters": {
+        "ParamCheek": 0.2,
+        "ParamMouthForm": 0.55,
+        "ParamEyeLOpen": 0.88,
+        "ParamEyeROpen": 0.88,
+        "ParamAngleZ": 4.0
+      }
+    },
+    "shy": {
+      "expressions": ["shy"],
+      "parameters": {
+        "ParamCheek": 0.85,
+        "ParamAngleZ": -5.0
+      }
+    },
+    "playful": {
+      "expressions": ["smile"],
+      "parameters": {
+        "ParamCheek": 0.35,
+        "ParamMouthForm": 0.75,
+        "ParamBrowLY": 0.3,
+        "ParamBrowRY": -0.1,
+        "ParamAngleZ": 6.0
+      }
+    },
+    "thinking": {
+      "expressions": [],
+      "parameters": {
+        "ParamBrowLY": 0.2,
+        "ParamBrowRY": -0.2,
+        "ParamMouthForm": -0.1,
+        "ParamAngleZ": 6.0,
+        "ParamAngleY": 4.0
+      }
+    },
+    "concerned": {
+      "expressions": ["sad"],
+      "parameters": {
+        "ParamBrowLY": -0.35,
+        "ParamBrowRY": -0.35,
+        "ParamMouthForm": -0.3
+      }
+    },
+    "sad": {
+      "expressions": ["sad"],
+      "parameters": {
+        "ParamAngleY": -4.0
+      }
+    },
+    "surprised": {
+      "expressions": ["surprised"],
+      "parameters": {}
+    }
+  },
+  "actions": {
+    "wave": {
+      "motions": ["Talk", "Idle"],
+      "fallback_emotion": "happy"
+    },
+    "nod": {
+      "motions": ["Nod"],
+      "fallback_emotion": "smile"
+    },
+    "surprise": {
+      "motions": ["Shake", "Blink"],
+      "fallback_emotion": "surprised"
+    },
+    "pout": {
+      "motions": ["Shake"],
+      "fallback_emotion": "concerned"
+    }
+  }
+}

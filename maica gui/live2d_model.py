@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Safe Cubism 4 model validation and ZIP import helpers."""
+"""Safe Live2D (.p2lrt and Cubism 4) model validation and ZIP import helpers."""
 
 from __future__ import annotations
 
@@ -18,6 +18,9 @@ from typing import Any, Iterable
 
 MAX_ARCHIVE_FILES = 4096
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+P2LRT_MAGIC = b'P2LRT\x00\x00\x00'
+P2LRT_MIN_BYTES = 16
+BUILTIN_MONIKA_MODEL_RELATIVE = Path('maica gui assets') / 'runtime' / 'live2d_monika' / 'monika_master_a.p2lrt'
 
 
 class Live2DModelError(ValueError):
@@ -34,9 +37,29 @@ class Live2DModelReport:
     referenced_files: int = 0
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    model_format: str = 'cubism4'
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def builtin_live2d_model_path() -> Path | None:
+    try:
+        from desktop_paths import ROOT_DIR
+    except ImportError:
+        ROOT_DIR = Path(__file__).resolve().parents[1]
+    candidate = (ROOT_DIR / BUILTIN_MONIKA_MODEL_RELATIVE).resolve(strict=False)
+    if candidate.is_file():
+        return candidate
+    return None
+
+
+def resolve_live2d_model_source(configured: str | Path | None) -> str:
+    text = str(configured or '').strip()
+    if text:
+        return text
+    builtin = builtin_live2d_model_path()
+    return str(builtin) if builtin is not None else ''
 
 
 def default_model_library() -> Path:
@@ -64,24 +87,81 @@ def validate_cubism_core(path: str | Path | None) -> tuple[bool, str]:
     return True, ''
 
 
+def _validate_p2lrt_file(
+    entry: Path,
+    root: Path,
+    file_count: int,
+    warnings: list[str] | None = None,
+) -> Live2DModelReport:
+    report = Live2DModelReport(
+        ok=False,
+        root=str(root),
+        entry_point=str(entry),
+        model_name=entry.stem,
+        file_count=file_count,
+        referenced_files=1,
+        warnings=list(warnings or []),
+        model_format='p2lrt',
+    )
+    try:
+        size = entry.stat().st_size
+    except OSError as exc:
+        report.errors.append(f'The .p2lrt file cannot be inspected: {exc}')
+        return report
+    if size < P2LRT_MIN_BYTES:
+        report.errors.append('The .p2lrt file is empty or truncated')
+        return report
+    try:
+        with entry.open('rb') as handle:
+            header = handle.read(len(P2LRT_MAGIC))
+    except OSError as exc:
+        report.errors.append(f'The .p2lrt file cannot be read: {exc}')
+        return report
+    if header != P2LRT_MAGIC:
+        report.errors.append('The .p2lrt file has an invalid P2LRT header')
+        return report
+    report.ok = True
+    return report
+
+
 def validate_live2d_model(source: str | Path) -> Live2DModelReport:
+    if not str(source or '').strip():
+        return Live2DModelReport(False, errors=['Model directory, .p2lrt file, or .model3.json file was not found'])
     source_path = Path(source).expanduser().resolve(strict=False)
+    if source_path.is_file() and source_path.name.lower().endswith('.p2lrt'):
+        root = source_path.parent
+        file_count = sum(1 for item in root.rglob('*') if item.is_file())
+        return _validate_p2lrt_file(source_path, root, file_count)
     if source_path.is_file() and source_path.name.lower().endswith('.model3.json'):
         root = source_path.parent
         entries = [source_path]
+        dir_warnings: list[str] = []
     elif source_path.is_dir():
         root = source_path
-        entries = sorted(source_path.rglob('*.model3.json'))
+        p2lrt_entries = sorted(source_path.rglob('*.p2lrt'))
+        model3_entries = sorted(source_path.rglob('*.model3.json'))
+        file_count = sum(1 for item in root.rglob('*') if item.is_file())
+        if p2lrt_entries:
+            dir_warnings = []
+            if len(p2lrt_entries) > 1:
+                dir_warnings.append(f'Multiple .p2lrt entry points found; using {p2lrt_entries[0].name}')
+            if model3_entries:
+                dir_warnings.append(f'Both .p2lrt and .model3.json found; preferring {p2lrt_entries[0].name}')
+            return _validate_p2lrt_file(p2lrt_entries[0], root, file_count, dir_warnings)
+        entries = model3_entries
+        dir_warnings = []
     else:
-        return Live2DModelReport(False, errors=['Model directory or .model3.json file was not found'])
+        return Live2DModelReport(False, errors=['Model directory, .p2lrt file, or .model3.json file was not found'])
 
     report = Live2DModelReport(
         ok=False,
         root=str(root),
         file_count=sum(1 for item in root.rglob('*') if item.is_file()),
+        warnings=dir_warnings,
+        model_format='cubism4',
     )
     if not entries:
-        report.errors.append('No .model3.json entry point was found')
+        report.errors.append('No .p2lrt or .model3.json entry point was found')
         return report
     if len(entries) > 1:
         report.warnings.append(f'Multiple model entry points found; using {entries[0].name}')

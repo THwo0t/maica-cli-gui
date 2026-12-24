@@ -35,7 +35,12 @@ from PySide6.QtWidgets import (
 import threading
 from gui_options import *
 from avatar_mapping_dialog import AvatarMappingDialog
-from live2d_model import Live2DModelError, import_live2d_zip, validate_live2d_model
+from live2d_model import (
+    Live2DModelError,
+    import_live2d_zip,
+    resolve_live2d_model_source,
+    validate_live2d_model,
+)
 from speech import available_audio_output_names
 from voice_input import available_microphones
 
@@ -154,7 +159,9 @@ class SettingsDialog(QDialog):
         self.vts_plugin_developer = QLineEdit()
         self.vts_parameter_prefix = QLineEdit()
         self.live2d_model_path = QLineEdit()
+        self.live2d_model_path.setPlaceholderText('Built-in Monika (.p2lrt) — leave blank to use default')
         self.live2d_core_path = QLineEdit()
+        self.live2d_core_path.setPlaceholderText('Optional — only required for Cubism 4 (.model3.json)')
         self.live2d_render_fps = QSpinBox()
         self.live2d_render_fps.setRange(15, 120)
         self.live2d_eye_tracking = QCheckBox('Enable mouse eye tracking')
@@ -315,6 +322,9 @@ class SettingsDialog(QDialog):
         model_row = QHBoxLayout(model_box)
         model_row.setContentsMargins(0, 0, 0, 0)
         model_row.addWidget(self.live2d_model_path, 1)
+        model_builtin = QPushButton('Use Built-in')
+        model_builtin.clicked.connect(self._use_builtin_live2d_model)
+        model_row.addWidget(model_builtin)
         model_browse = QPushButton('Browse')
         model_browse.clicked.connect(self._pick_live2d_model)
         model_row.addWidget(model_browse)
@@ -454,7 +464,7 @@ class SettingsDialog(QDialog):
         self._set_combo(self.gui_motion_level, str(config.get('gui_motion_level', 'subtle')))
         self.gui_romantic_effects_enabled.setChecked(bool(config.get('gui_romantic_effects_enabled', True)))
         self.gui_seasonal_decor_enabled.setChecked(bool(config.get('gui_seasonal_decor_enabled', True)))
-        self._set_combo(self.avatar_backend, str(config.get('avatar_backend') or 'png'))
+        self._set_combo(self.avatar_backend, str(config.get('avatar_backend') or 'embedded_live2d'))
         self.vts_url.setText(str(config.get('vts_url') or 'ws://127.0.0.1:8001'))
         self.vts_plugin_name.setText(str(config.get('vts_plugin_name') or 'MAICA CLI GUI'))
         self.vts_plugin_developer.setText(str(config.get('vts_plugin_developer') or 'THwo0t'))
@@ -512,8 +522,17 @@ class SettingsDialog(QDialog):
         self.owner.reconnect_avatar_backend(updates, force=True)
         self.avatar_status.setText(f'avatar: {self.owner.avatar_status_text()}')
 
+    def _use_builtin_live2d_model(self) -> None:
+        self.live2d_model_path.clear()
+        self._set_combo(self.avatar_backend, 'embedded_live2d')
+
     def _pick_live2d_model(self) -> None:
-        selected = QFileDialog.getExistingDirectory(self, 'Select Cubism 4 model directory')
+        selected, _filter = QFileDialog.getOpenFileName(
+            self,
+            'Select Live2D model (.p2lrt or .model3.json)',
+            str(Path.home()),
+            'Live2D models (*.p2lrt *.model3.json);;All files (*)',
+        )
         if not selected:
             return
         report = validate_live2d_model(selected)
@@ -525,7 +544,7 @@ class SettingsDialog(QDialog):
     def _import_live2d_model_zip(self) -> None:
         selected, _filter = QFileDialog.getOpenFileName(
             self,
-            'Import Cubism 4 model ZIP',
+            'Import Live2D model ZIP (.p2lrt or Cubism 4)',
             str(Path.home()),
             'ZIP archives (*.zip)',
         )
@@ -552,7 +571,7 @@ class SettingsDialog(QDialog):
     def _open_live2d_mapping(self) -> None:
         dialog = AvatarMappingDialog(
             self.live2d_expression_map_path.text().strip(),
-            self.live2d_model_path.text().strip(),
+            resolve_live2d_model_source(self.live2d_model_path.text().strip()),
             self,
         )
         dialog.saved.connect(self.live2d_expression_map_path.setText)
@@ -581,7 +600,7 @@ class SettingsDialog(QDialog):
             network_bits.append('agent API')
         if vision_on:
             network_bits.append('vision API')
-        if str(config.get('avatar_backend') or 'png') in {'vtube_studio', 'auto'}:
+        if str(config.get('avatar_backend') or 'embedded_live2d') in {'vtube_studio', 'auto'}:
             network_bits.append('local VTube Studio WebSocket')
         if config.get('tts_enabled') and str(config.get('tts_provider') or '').lower() in {'bailian_cosyvoice', 'aliyun_bailian', 'cosyvoice'}:
             network_bits.append('Bailian TTS')

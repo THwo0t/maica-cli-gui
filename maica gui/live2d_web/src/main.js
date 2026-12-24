@@ -1,5 +1,6 @@
 import * as PIXI from 'pixi.js'
 import { ModelPerformance, attachPerformance, expressionMatch } from './performance.js'
+import { createP2LSession } from './p2l_adapter.js'
 
 window.PIXI = PIXI
 
@@ -8,6 +9,7 @@ let app = null
 let bridge = null
 let model = null
 let state = null
+let p2lSession = null
 let modelNaturalWidth = 1
 let modelNaturalHeight = 1
 let currentEmotion = 'neutral'
@@ -20,6 +22,10 @@ let resizePending = false
 let frameCount = 0
 
 function reportCapabilities() {
+  if (p2lSession) {
+    p2lSession.reportCapabilities()
+    return
+  }
   if (!bridge || !performanceController)
     return
   const core = model.internalModel.coreModel
@@ -60,6 +66,10 @@ function loadScript(url) {
 }
 
 function fitModel() {
+  if (p2lSession) {
+    p2lSession.fitModel()
+    return
+  }
   if (!model || !app)
     return
   app.resize()
@@ -134,6 +144,10 @@ async function applyAction(value) {
 }
 
 function updateVisibility() {
+  if (p2lSession) {
+    p2lSession.updateVisibility(visible)
+    return
+  }
   if (!app)
     return
   if (visible && !document.hidden)
@@ -152,6 +166,12 @@ function handleCommand(raw) {
   }
   const kind = String(command?.kind || '')
   const payload = command?.payload || {}
+  if (p2lSession) {
+    if (kind === 'visible')
+      visible = Boolean(payload.value)
+    p2lSession.handleCommand(kind, payload)
+    return
+  }
   if (kind === 'mouth') {
     mouthTarget = Math.max(0, Math.min(1, Number(payload.value) || 0))
     performanceController?.setMouth(mouthTarget)
@@ -178,6 +198,17 @@ function handleCommand(raw) {
 
 async function start(initialState) {
   state = initialState
+  visible = state.visible !== false
+  if (String(state?.modelFormat || '').toLowerCase() === 'p2lrt') {
+    p2lSession = await createP2LSession({
+      canvas,
+      state,
+      bridge,
+      onStatus: status,
+      onFail: fail,
+    })
+    return
+  }
   status('core.loading')
   await loadScript(state.coreUrl)
   if (!window.Live2DCubismCore)

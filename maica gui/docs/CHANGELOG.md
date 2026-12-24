@@ -3,6 +3,7 @@
 Each entry links to the preserved detailed release notes. Preview and platform
 acceptance status are stated in those notes.
 
+- [v0.22.0 - Built-in Monika Live2D via MIT p2l-runtime](releases/RELEASE_NOTES_v0.22.0.md)
 - [v0.21.0 - A usable starting point (delivery preview)](releases/RELEASE_NOTES_v0.21.0.md)
 - [v0.20.11 - Complete words, explicit dismissals](releases/RELEASE_NOTES_v0.20.11.md)
 - [v0.20.10 - Only your own words, and "not" means not (local preview)](releases/RELEASE_NOTES_v0.20.10.md)

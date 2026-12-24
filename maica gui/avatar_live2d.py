@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Embedded Cubism 4 avatar driver backed by a restricted QWebEngineView."""
+"""Embedded Live2D (.p2lrt via MIT p2l-runtime or Cubism 4) avatar driver."""
 
 from __future__ import annotations
 
@@ -16,13 +16,14 @@ from PySide6.QtWidgets import QLabel, QStackedWidget
 
 from avatar_mapping import AvatarMappingError, load_avatar_mapping
 from avatar_updates import AvatarVisibility, MouthUpdates
-from live2d_model import validate_cubism_core, validate_live2d_model
+from live2d_model import resolve_live2d_model_source, validate_cubism_core, validate_live2d_model
 from live2d_access import Live2DResourcePolicy, Live2DRequestInterceptor
 
 
 from desktop_paths import GUI_DIR
 WEB_ROOT = GUI_DIR / 'live2d_web' / 'dist'
 WEB_ENTRY = WEB_ROOT / 'index.html'
+WASM_ENTRY = WEB_ROOT / 'p2l_runtime.wasm'
 StatusCallback = Callable[[str], None]
 HitCallback = Callable[[str], None]
 
@@ -77,13 +78,20 @@ class EmbeddedLive2DDriver:
     def validate_config(config: dict[str, Any]) -> tuple[bool, str, str]:
         if not WEB_ENTRY.is_file():
             return False, 'Live2D web assets are missing', ''
-        report = validate_live2d_model(str(config.get('live2d_model_path') or ''))
+        source = resolve_live2d_model_source(config.get('live2d_model_path'))
+        if not source:
+            return False, 'Live2D model path is empty', ''
+        report = validate_live2d_model(source)
         if not report.ok:
             error = report.errors[0] if report.errors else 'Live2D model is invalid'
             return False, error, ''
-        core_ok, core_error = validate_cubism_core(config.get('live2d_core_path'))
-        if not core_ok:
-            return False, core_error, ''
+        if report.model_format == 'p2lrt':
+            if not WASM_ENTRY.is_file():
+                return False, 'p2l_runtime.wasm is missing', ''
+        else:
+            core_ok, core_error = validate_cubism_core(config.get('live2d_core_path'))
+            if not core_ok:
+                return False, core_error, ''
         try:
             load_avatar_mapping(config.get('live2d_expression_map_path'), report.entry_point)
         except AvatarMappingError as exc:
@@ -159,7 +167,12 @@ class EmbeddedLive2DDriver:
         self.bridge = None
         self._set_status('loading')
         self.stack.setCurrentWidget(self.png_widget)
-        policy = Live2DResourcePolicy(WEB_ROOT, self._entry_point, self.config['live2d_core_path'])
+        is_p2lrt = Path(self._entry_point).suffix.lower() == '.p2lrt'
+        policy = Live2DResourcePolicy(
+            WEB_ROOT,
+            self._entry_point,
+            None if is_p2lrt else self.config['live2d_core_path'],
+        )
         self.interceptor = Live2DRequestInterceptor(policy, self.profile)
         self.profile.setUrlRequestInterceptor(self.interceptor)
         settings = self.page.settings()
@@ -172,8 +185,10 @@ class EmbeddedLive2DDriver:
             self._entry_point,
         )
         initial_state = {
+            'modelFormat': 'p2lrt' if is_p2lrt else 'cubism4',
             'modelUrl': QUrl.fromLocalFile(self._entry_point).toString(),
-            'coreUrl': QUrl.fromLocalFile(str(Path(self.config['live2d_core_path']).expanduser().resolve())).toString(),
+            'wasmUrl': QUrl.fromLocalFile(str(WASM_ENTRY.resolve())).toString() if is_p2lrt else '',
+            'coreUrl': '' if is_p2lrt else QUrl.fromLocalFile(str(Path(self.config['live2d_core_path']).expanduser().resolve())).toString(),
             'renderFps': max(15, min(120, int(self.config.get('live2d_render_fps', 60) or 60))),
             'eyeTracking': bool(self.config.get('live2d_eye_tracking', True)),
             'transparent': bool(self.config.get('live2d_transparent_background', True)),
@@ -300,8 +315,9 @@ class EmbeddedLive2DDriver:
         self._load_renderer()
 
     def _hit_area(self, area: str) -> None:
-        if self._running and not self._disposed and self.on_hit and area in {'Head', 'Body', 'head', 'body'}:
-            self.on_hit(area[:80])
+        normalized = {'hitareahead': 'Head', 'hitareabody': 'Body'}.get(area.strip().lower(), area.strip())
+        if self._running and not self._disposed and self.on_hit and normalized in {'Head', 'Body', 'head', 'body'}:
+            self.on_hit(normalized[:80])
 
     def _set_status(self, status: str) -> None:
         self._status = status
