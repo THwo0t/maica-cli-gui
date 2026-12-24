@@ -204,7 +204,12 @@ class P2LRTQtTests(unittest.TestCase):
         stack = QStackedWidget()
         label = QLabel(stack)
         stack.addWidget(label)
-        controller = AvatarController(AssetManager(), label, stack=stack, config={'avatar_backend': 'embedded_live2d'})
+        controller = AvatarController(
+            AssetManager(ROOT / 'maica gui assets' / 'runtime' / 'manifest.json'),
+            label,
+            stack=stack,
+            config={'avatar_backend': 'embedded_live2d'},
+        )
         self.assertIsNone(controller.embedded)
         self.assertIn('offscreen', controller.status_text())
         controller.configure({'avatar_backend': 'png'})

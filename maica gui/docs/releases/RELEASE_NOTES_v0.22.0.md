@@ -26,15 +26,24 @@ Branch: `codex/v0.22-live2d-p2lrt` (from `codex/v0.21-delivery`, `c4549be`).
 
 ## Verification status
 
-- **Executed locally**:
+- **Executed locally (`~/.venvs/maica-cli-gui`, Python 3.14.7, PySide6 6.12.1, Node 24.14.1)**:
   - `maica gui/live2d_web`: `node test/performance.test.js` (12/12),
     `node test/p2l_adapter.test.js` (5/5 including real WASM loading of
     `monika_master_a.p2lrt`), `npm test` (29/29), and `npm run build`.
-  - Pure Python 3.14 checks: syntax compilation of maintained `.py` files,
-    `test_live2d_p2lrt.py` (non-Qt suite), `validate_manifest`,
-    `audit_runtime_files`, offline CLI eval sanity check, and `git diff --check`.
-- **Pending in PySide6 / CI environment**:
-  - This workstation does not have PySide6 installed, so Qt tests in
-    `test_live2d_p2lrt.py`, `run_isolated_tests.py --committed`, native
-    `QWebEngineView` visual rendering checks (`live2d_probe.py`), and Windows
-    packaging builds were not executed locally.
+  - `test_live2d_p2lrt.py`: 8/8 passed (0 skipped), including Qt
+    `Live2DResourcePolicy`, `EmbeddedLive2DDriver.validate_config`, and offscreen
+    PNG fallback checks.
+  - `QT_QPA_PLATFORM=offscreen bash run_gui.sh --self-test`: passed
+    (`version: "0.22.0"`, `public_resources: 215`, `isolated_gui: "passed"`).
+  - `live2d_probe.py` on native Linux Wayland `QWebEngineView`:
+    `{"loaded": true, "parameters": 69, "mouth_parameters": ["ParamMouthOpenY"], "pause_resume": true}`;
+    non-blank transparent captures (`idle.png`, `speaking.png`, `shy.png`)
+    visually verified mouth opening and shy blush/head tilt.
+  - Full isolated regression suite (`run_isolated_tests.py` clean-copy and
+    `--committed` snapshot): 42 Python unittest suites (549 cases, 4 skips) +
+    3 Node suites (29/29) + `smoke_tests.py` all passed.
+  - `validate_manifest` (215 pinned resources), `audit_runtime_files`, offline
+    CLI eval sanity check, and `git diff --check` all passed.
+- **Pending**:
+  - Windows native packaging build (`windows-package` CI job) and real
+    audio/chat API acceptance.
