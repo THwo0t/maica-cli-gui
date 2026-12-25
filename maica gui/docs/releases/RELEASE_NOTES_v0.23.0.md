@@ -17,7 +17,8 @@
   - Cleared conflicting baked `.exp3` presets in `maica_avatar_map.json`, tuned all 10 MAICA standard emotions, and removed `Talk` from the `wave` mapping.
   - Updated `maica gui/live2d_web/src/p2l_adapter.js` to write `BASE_PARAMETERS` via `p2l_set_parameter` so `BLINK`, `BREATH`, and `LOOK` always compose cleanly on top of emotions and gestures.
   - Disabled auto-play of the conflicting baked `Idle` clip (which fought `BLINK` and `LOOK`), added gentle complementary idle sway, subtle idle micro-glances, smooth `pointerleave` gaze easing, mild speech cadence shaping, and smooth procedural `nod`, `wave` (zero mouth-flapping), `surprise`, and `pout` gestures.
-  - Rebuilt `maica gui/live2d_web/dist/` (`cubism4.es-CpeUJdTo.js`, `index-DL4alIbX.js`).
+  - Replaced `p2l_runtime`'s built-in `LOOK` behavior (which drove `ParamAngleX ±30°`, `ParamAngleY ±20°`, and `ParamAngleZ = -30*x*y = ±30°` on diagonal corners, distorting the face) with custom eye-led soft gaze centered on Monika's eye level (`~22%` from model top) using tanh saturation, safe `BASE_SAFE_LIMITS` headroom for `BREATH`, and faster eye-than-head follow (`tau = 95ms` vs `185ms`).
+  - Rebuilt `maica gui/live2d_web/dist/` (`cubism4.es-CD8vYucM.js`, `index-DinUWQDB.js`).
 
 ## Known Limitations
 
@@ -27,6 +28,6 @@
 ## Verification
 
 - **Visual QA (headless/offscreen)**: Inspected zoomed before/after texture sheet (`v023_parts_before_after.png`) plus PSD2Live renders for 9-pose head turns, blink/expression/mouth diagnostics, all 10 exact `maica_avatar_map.json` emotion sets, and 3-pose full-body sway.
-- **Automated renderer tests (Node 24)**: `npm test` passed **32/32** (including real-WASM tests proving `gentle`/`shy`/`sad`/`surprised` never freeze blinking, `surprised`/`wave` never prop the mouth open, `wave` settles cleanly to zero residual with `BREATH` off, and gaze return eases smoothly).
+- **Automated renderer tests (Node 24)**: `npm test` passed **33/33** (including real-WASM tests proving `gentle`/`shy`/`sad`/`surprised` never freeze blinking, `surprised`/`wave` never prop the mouth open, `wave` settles cleanly to zero residual with `BREATH` off, gaze return eases smoothly, and corner mouse gaze stays eye-led within undistorted head limits).
 - **Packaging and isolated regression**: Run with `test_packaging_structure.py`, `test_live2d_p2lrt.py`, `git diff --check`, and `run_isolated_tests.py --committed` offscreen (see commit verification log).
 - **Pending manual acceptance**: Live Wayland desktop rendering, animation feel, and interaction check via the installed MAICA launcher (`fuzzel` -> MAICA) remain for user acceptance before starting `v0.23.1`.

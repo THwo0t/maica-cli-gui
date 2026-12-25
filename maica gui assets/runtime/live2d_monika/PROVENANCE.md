@@ -29,9 +29,10 @@ option in Settings -> Avatar.
 - **Runtime**: Played locally by the MIT-licensed `p2l-runtime` WebAssembly
   module and player (`maica gui/live2d_web/src/p2l.js` and
   `maica gui/live2d_web/public/p2l_runtime.wasm`), driven by `p2l_adapter.js`
-  with non-locking base-parameter pose/blink composition, organic idle life,
-  smooth gaze return, and procedural gestures (`nod`, `wave`, `surprise`,
-  `pout`).
+  with non-locking base-parameter pose/blink composition, eye-led soft mouse
+  gaze centered on eye level (built-in `LOOK` disabled to avoid ±30° corner
+  head roll), organic idle life, smooth gaze return, and procedural gestures
+  (`nod`, `wave`, `surprise`, `pout`).
 - **Mapping**: `maica_avatar_map.json` maps all 10 MAICA standard emotions
   (using non-locking parameter sets with `expressions: []` so baked presets
   cannot freeze blinking or prop the mouth open) and 4 standard actions (with

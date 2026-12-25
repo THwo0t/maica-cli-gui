@@ -364,3 +364,53 @@ test('P2LPerformance smooth gaze return and organic idle life', () => {
   for (let i = 0; i < 120; i++) perf.update(16.67)
   assert.ok(Math.abs(perf.gazeCurrent.x) < 0.16 && Math.abs(perf.gazeCurrent.y) < 0.14)
 })
+
+test('extreme corner mouse gaze stays eye-led and within undistorted head limits in real WASM', async () => {
+  await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, avatarMap, player }) => {
+    rt.p2l_behaviors(rig, 1 | 2)
+    const eyeBallX = paramIds.indexOf('ParamEyeBallX')
+    const eyeBallY = paramIds.indexOf('ParamEyeBallY')
+    const angleX = paramIds.indexOf('ParamAngleX')
+    const angleY = paramIds.indexOf('ParamAngleY')
+    const angleZ = paramIds.indexOf('ParamAngleZ')
+    const eyeL = paramIds.indexOf('ParamEyeLOpen')
+    assert.ok(eyeBallX >= 0 && eyeBallY >= 0 && angleX >= 0 && angleY >= 0 && angleZ >= 0 && eyeL >= 0)
+
+    const perf = new P2LPerformance(ranges)
+    perf.enableIdleLife(true)
+    perf.setGazeEnabled(true)
+    perf.setEmotion(avatarMap.emotions.playful.parameters)
+
+    let minEyeL = 1
+    let maxAbsEyeX = 0
+    let maxAbsEyeY = 0
+    let maxAbsAngleX = 0
+    let maxAbsAngleY = 0
+    let maxAbsAngleZ = 0
+    const dt = 1 / 60
+
+    for (const [cx, cy] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+      perf.setPointerGaze(cx, cy)
+      for (let f = 0; f < 90; f++) {
+        perf.update(dt * 1000)
+        perf.applyToPlayer(player)
+        rt.p2l_update(rig, dt)
+        const vals = player.parameterValues()
+        perf.captureValues(player)
+        minEyeL = Math.min(minEyeL, vals[eyeL])
+        maxAbsEyeX = Math.max(maxAbsEyeX, Math.abs(vals[eyeBallX]))
+        maxAbsEyeY = Math.max(maxAbsEyeY, Math.abs(vals[eyeBallY]))
+        maxAbsAngleX = Math.max(maxAbsAngleX, Math.abs(vals[angleX]))
+        maxAbsAngleY = Math.max(maxAbsAngleY, Math.abs(vals[angleY]))
+        maxAbsAngleZ = Math.max(maxAbsAngleZ, Math.abs(vals[angleZ]))
+      }
+    }
+
+    assert.ok(maxAbsEyeX > 0.60, `expected vivid horizontal eye gaze, got ${maxAbsEyeX}`)
+    assert.ok(maxAbsEyeY > 0.45, `expected vivid vertical eye gaze, got ${maxAbsEyeY}`)
+    assert.ok(maxAbsAngleX <= 23.0, `AngleX exceeded undistorted limit: ${maxAbsAngleX}`)
+    assert.ok(maxAbsAngleY <= 13.5, `AngleY exceeded undistorted limit: ${maxAbsAngleY}`)
+    assert.ok(maxAbsAngleZ <= 15.0, `AngleZ exceeded undistorted limit: ${maxAbsAngleZ}`)
+    assert.ok(minEyeL < 0.1, `blinking froze during corner gaze tracking: minEyeL=${minEyeL}`)
+  })
+})

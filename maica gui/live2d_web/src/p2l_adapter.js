@@ -2,9 +2,8 @@ import { P2LPlayer } from './p2l.js'
 
 const BLINK = 1
 const BREATH = 2
-const LOOK = 4
 
-// Base-layer parameters written via p2l_set_parameter so BLINK, BREATH, and LOOK
+// Base-layer parameters written via p2l_set_parameter so BLINK and BREATH
 // compose naturally on top instead of freezing when an emotion or gesture plays.
 const BASE_PARAMETERS = new Set([
   'ParamAngleX',
@@ -20,7 +19,21 @@ const BASE_PARAMETERS = new Set([
   'ParamEyeBallY',
 ])
 
+// Safe envelopes leaving headroom for built-in BREATH so combined emotion +
+// eye-led gaze + idle + gesture never pushes the face into distorting extremes.
+const BASE_SAFE_LIMITS = {
+  ParamAngleX: [-15, 15],
+  ParamAngleY: [-10, 10],
+  ParamAngleZ: [-9, 9],
+  ParamBodyAngleX: [-5.5, 5.5],
+  ParamBodyAngleY: [-4.0, 4.0],
+  ParamEyeBallX: [-0.78, 0.78],
+  ParamEyeBallY: [-0.62, 0.62],
+}
+
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value))
+const TANH_GAIN = Math.tanh(1.15)
+const softCurve = value => Math.tanh(clamp(value, -1, 1) * 1.15) / TANH_GAIN
 const blend = (current, target, elapsed, tau) => current + (target - current) * (1 - Math.exp(-elapsed / tau))
 const smoothstep = (edge0, edge1, x) => {
   const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1)
@@ -201,6 +214,7 @@ export class P2LPerformance {
     this.pointerActive = false
     this.gazeTarget = { x: 0, y: 0 }
     this.gazeCurrent = { x: 0, y: 0 }
+    this.headGazeCurrent = { x: 0, y: 0 }
     this.activeGesture = null
     this._gestureMouthAccent = 0
   }
@@ -287,19 +301,26 @@ export class P2LPerformance {
     this.mouthCurrent = blend(this.mouthCurrent, target, elapsed, Math.max(10, tau))
     this.mouthWeight = blend(this.mouthWeight, this.speaking ? 1 : 0, elapsed, Math.max(10, this.releaseMs))
 
-    // Smooth gaze return + gentle organic micro-glances when pointer is idle.
-    let targetX = this.gazeTarget.x
-    let targetY = this.gazeTarget.y
+    // Smooth eye-led gaze return + gentle organic micro-glances when pointer is idle.
+    let eyeTargetX = this.gazeTarget.x
+    let eyeTargetY = this.gazeTarget.y
+    let headTargetX = this.gazeTarget.x
+    let headTargetY = this.gazeTarget.y
     if (!this.pointerActive && this.idleEnabled) {
       const t = this.timeSec
       const glanceWave = Math.pow(Math.max(0, Math.sin(t * 0.53)), 3) * (Math.sin(t * 0.19) >= 0 ? 1 : -1)
       const glanceY = Math.pow(Math.max(0, Math.sin(t * 0.41 + 1.1)), 4) * 0.65
-      targetX = clamp(glanceWave * 0.11, -0.12, 0.12)
-      targetY = clamp(glanceY * 0.08, -0.10, 0.10)
+      eyeTargetX = clamp(glanceWave * 0.11, -0.12, 0.12)
+      eyeTargetY = clamp(glanceY * 0.08, -0.10, 0.10)
+      headTargetX = eyeTargetX * 0.35
+      headTargetY = eyeTargetY * 0.35
     }
-    const gazeTau = this.pointerActive ? 130 : 380
-    this.gazeCurrent.x = blend(this.gazeCurrent.x, targetX, elapsed, gazeTau)
-    this.gazeCurrent.y = blend(this.gazeCurrent.y, targetY, elapsed, gazeTau)
+    const eyeTau = this.pointerActive ? 95 : 340
+    const headTau = this.pointerActive ? 185 : 440
+    this.gazeCurrent.x = blend(this.gazeCurrent.x, eyeTargetX, elapsed, eyeTau)
+    this.gazeCurrent.y = blend(this.gazeCurrent.y, eyeTargetY, elapsed, eyeTau)
+    this.headGazeCurrent.x = blend(this.headGazeCurrent.x, headTargetX, elapsed, headTau)
+    this.headGazeCurrent.y = blend(this.headGazeCurrent.y, headTargetY, elapsed, headTau)
 
     this._gestureMouthAccent = 0
     if (this.activeGesture) {
@@ -319,6 +340,20 @@ export class P2LPerformance {
       if (!delta || !this.parameters.has(id))
         return
       offsets.set(id, (offsets.get(id) || 0) + delta)
+    }
+
+    if (this.gazeEnabled) {
+      const ex = softCurve(this.gazeCurrent.x)
+      const ey = softCurve(this.gazeCurrent.y)
+      const hx = softCurve(this.headGazeCurrent.x)
+      const hy = softCurve(this.headGazeCurrent.y)
+      add('ParamEyeBallX', 0.72 * ex)
+      add('ParamEyeBallY', 0.56 * ey)
+      add('ParamAngleX', 11.5 * hx)
+      add('ParamAngleY', 7.8 * hy)
+      add('ParamAngleZ', -2.8 * hx * hy)
+      add('ParamBodyAngleX', 3.4 * hx)
+      add('ParamBodyAngleY', 1.6 * hy)
     }
 
     if (this.idleEnabled) {
@@ -411,7 +446,10 @@ export class P2LPerformance {
     }
 
     const writeBase = (id, entry, value) => {
-      const clamped = clamp(value, entry.minimum, entry.maximum)
+      const safe = BASE_SAFE_LIMITS[id]
+      const low = safe ? Math.max(entry.minimum, safe[0]) : entry.minimum
+      const high = safe ? Math.min(entry.maximum, safe[1]) : entry.maximum
+      const clamped = clamp(value, low, high)
       if (typeof player.setParameter === 'function')
         player.setParameter(id, clamped)
       else if (typeof rt?.p2l_set_parameter === 'function')
@@ -438,9 +476,6 @@ export class P2LPerformance {
       else
         player.setParameter?.(id, entry.defaultValue + (entry.value - entry.defaultValue) * entry.weight)
     }
-
-    if (this.gazeEnabled)
-      player.lookAt?.(this.gazeCurrent.x, this.gazeCurrent.y)
 
     const speechActive = this.mouthWeight > 0.001
     const gestureMouth = !this.speaking && this._gestureMouthAccent > 0.001 ? this._gestureMouthAccent : 0
@@ -482,9 +517,9 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
   if (player.advancedFeatures)
     player.setAdvanced(player.advancedFeatures)
 
-  // Keep BLINK, BREATH, and optional LOOK authoritative; do not start PSD2Live's
-  // baked Idle clip because its blink/gaze keyframes fight runtime behaviors.
-  const baseFlags = BLINK | BREATH | (state.eyeTracking ? LOOK : 0)
+  // Keep BLINK and BREATH authoritative; leave built-in LOOK disabled so its
+  // hardcoded ±30° corner head roll / ±30° X / ±20° Y gains never distort the face.
+  const baseFlags = BLINK | BREATH
   player.behaviors(baseFlags)
 
   const performance = new P2LPerformance(player.parameterRanges())
@@ -643,11 +678,14 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
   }
 
   const onPointerMove = (event) => {
-    const rect = canvas.getBoundingClientRect()
-    const w = Math.max(1, rect.width)
-    const h = Math.max(1, rect.height)
-    const nx = clamp(((event.clientX - rect.left) / w) * 2 - 1, -1, 1)
-    const ny = clamp(1 - ((event.clientY - rect.top) / h) * 2, -1, 1)
+    const layout = player.layout()
+    const rect = layout.rect || canvas.getBoundingClientRect()
+    const eyeX = layout.left + (player.width * 0.5) * layout.scale
+    const eyeY = layout.top + (player.height * 0.22) * layout.scale
+    const radiusX = Math.max(160, rect.width * 0.60)
+    const radiusY = Math.max(160, rect.height * 0.50)
+    const nx = clamp((event.clientX - rect.left - eyeX) / radiusX, -1, 1)
+    const ny = clamp((eyeY - (event.clientY - rect.top)) / radiusY, -1, 1)
     performance.setPointerGaze(nx, ny)
   }
 
