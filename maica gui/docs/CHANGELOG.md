@@ -3,6 +3,7 @@
 Each entry links to the preserved detailed release notes. Preview and platform
 acceptance status are stated in those notes.
 
+- [v0.23.2 - Sculpted 5-layer mouth remodel and Neuro-style living face engine](releases/RELEASE_NOTES_v0.23.2.md)
 - [v0.23.1 - Nose/mouth clarity polish, text-driven lip-sync, and expanded natural Live2D actions](releases/RELEASE_NOTES_v0.23.1.md)
 - [v0.23.0 - Monika Live2D polish, facial de-breaking, and natural motion life](releases/RELEASE_NOTES_v0.23.0.md)
 - [v0.22.3 - Repository hygiene, deduplication, and audit hardening](releases/RELEASE_NOTES_v0.22.3.md)

@@ -17,6 +17,7 @@ const BASE_PARAMETERS = new Set([
   'ParamEyeROpen',
   'ParamEyeBallX',
   'ParamEyeBallY',
+  'ParamMouthOpenY',
 ])
 
 // Safe envelopes leaving headroom for built-in BREATH so combined emotion +
@@ -172,6 +173,84 @@ const PROCEDURAL_ACTION_DURATIONS = {
 
 const IDLE_HABIT_INTERVALS = [26, 33, 29, 36]
 const IDLE_HABIT_SEQUENCE = ['sigh', 'think', 'chuckle', 'blush_away']
+
+// Neuro-sama inspired saccade-and-hold eye dart pattern: [nx, ny, holdSec].
+const SACCADE_DART_PATTERN = [
+  [0.0, 0.0, 2.4],
+  [-0.38, 0.16, 1.5],
+  [0.0, 0.0, 2.8],
+  [0.36, -0.12, 1.4],
+  [0.42, 0.24, 1.3],
+  [0.0, 0.0, 3.1],
+  [-0.30, -0.18, 1.5],
+  [0.22, 0.28, 1.3],
+]
+const BLINK_ASSIST_DURATION_SEC = 0.13
+
+// High-frequency autonomous micro-expressions (softened 0.45x on hover, cleared on speech/action).
+const MICRO_EXPRESSION_INTERVALS = [6.5, 8.5, 7.2, 10.0, 8.0]
+const MICRO_EXPRESSION_SPECS = [
+  { name: 'curious_oh', durationSec: 2.1 },
+  { name: 'soft_smirk', durationSec: 2.3 },
+  { name: 'relaxed_breath', durationSec: 2.4 },
+  { name: 'bright_sparkle', durationSec: 2.2 },
+  { name: 'subtle_ponder', durationSec: 2.6 },
+]
+
+function microExpressionOffsets(name, elapsedSec, durationSec, scale = 1.0) {
+  const u = clamp(elapsedSec / Math.max(1e-6, durationSec), 0, 1)
+  const env = smoothstep(0, 0.16, u) * (1 - smoothstep(0.76, 1.0, u))
+  const s = clamp(Number.isFinite(Number(scale)) ? Number(scale) : 1.0, 0, 1) * env
+  const offsets = {}
+  if (name === 'curious_oh') {
+    offsets.ParamMouthOpenY = 0.24 * s
+    offsets.ParamO = 0.42 * s
+    offsets.ParamMouthPuckerWiden = -0.30 * s
+    offsets.ParamBrowLY = 0.28 * s
+    offsets.ParamBrowRY = 0.18 * s
+    offsets.ParamAngleZ = 3.6 * s
+    offsets.ParamEyeBallForm = -0.18 * s
+  }
+  else if (name === 'soft_smirk') {
+    offsets.ParamMouthCornerL = 0.34 * s
+    offsets.ParamMouthCornerR = -0.08 * s
+    offsets.ParamMouthX = 0.18 * s
+    offsets.ParamMouthForm = 0.24 * s
+    offsets.ParamBrowLY = 0.22 * s
+    offsets.ParamBrowRY = -0.14 * s
+    offsets.ParamAngleZ = 2.8 * s
+    offsets.ParamCheek = 0.14 * s
+  }
+  else if (name === 'relaxed_breath') {
+    offsets.ParamEyeLOpen = -0.14 * s
+    offsets.ParamEyeROpen = -0.14 * s
+    offsets.ParamAngleY = 1.4 * s
+    offsets.ParamBodyAngleY = 1.0 * s
+    offsets.ParamMouthForm = 0.10 * s
+  }
+  else if (name === 'bright_sparkle') {
+    offsets.ParamMouthOpenY = 0.26 * s
+    offsets.ParamMouthForm = 0.32 * s
+    offsets.ParamA = 0.22 * s
+    offsets.ParamCheek = 0.24 * s
+    offsets.ParamEyeBallForm = 0.20 * s
+    offsets.ParamBrowLY = 0.20 * s
+    offsets.ParamBrowRY = 0.20 * s
+    offsets.ParamAngleZ = -2.6 * s
+  }
+  else if (name === 'subtle_ponder') {
+    offsets.ParamMouthX = 0.26 * s
+    offsets.ParamMouthPuckerWiden = -0.28 * s
+    offsets.ParamMouthForm = -0.12 * s
+    offsets.ParamBrowLY = 0.20 * s
+    offsets.ParamBrowRY = -0.20 * s
+    offsets.ParamAngleX = 2.8 * s
+    offsets.ParamAngleY = 1.8 * s
+    offsets.ParamAngleZ = 3.0 * s
+  }
+  return offsets
+}
+
 const EMOTION_ACCENT_ACTIONS = {
   happy: 'chuckle',
   shy: 'blush_away',
@@ -297,6 +376,13 @@ export class P2LPerformance {
     this._gestureMouthAccent = 0
     this.quietSec = 0
     this._habitIndex = 0
+    this._saccadeIndex = 0
+    this._saccadeElapsed = 0
+    this._saccadeEngaged = false
+    this._blinkAssistElapsed = -1
+    this.activeMicro = null
+    this._microQuietSec = 0
+    this._microIndex = 0
   }
 
   enableIdleLife(enabled) {
@@ -318,12 +404,18 @@ export class P2LPerformance {
     this.quietSec = 0
     if (this.activeGesture?.spontaneous)
       this.activeGesture = null
+    this._saccadeIndex = 0
+    this._saccadeElapsed = 0
+    this._saccadeEngaged = false
     this.gazeTarget.x = Number.isFinite(nx) ? clamp(nx, -1, 1) : 0
     this.gazeTarget.y = Number.isFinite(ny) ? clamp(ny, -1, 1) : 0
   }
 
   clearPointerGaze() {
     this.pointerActive = false
+    this._saccadeIndex = 0
+    this._saccadeElapsed = 0
+    this._saccadeEngaged = false
     this.gazeTarget.x = 0
     this.gazeTarget.y = 0
   }
@@ -335,6 +427,8 @@ export class P2LPerformance {
       return false
     if (!spontaneous)
       this.quietSec = 0
+    this.activeMicro = null
+    this._microQuietSec = 0
     this.activeGesture = {
       name: action,
       elapsedSec: 0,
@@ -347,6 +441,8 @@ export class P2LPerformance {
 
   setEmotion(values = {}) {
     this.quietSec = 0
+    this.activeMicro = null
+    this._microQuietSec = 0
     for (const entry of this.face.values())
       entry.targetWeight = 0
     for (const [id, value] of Object.entries(values || {})) {
@@ -369,6 +465,8 @@ export class P2LPerformance {
     this.speaking = Boolean(value)
     if (this.speaking) {
       this.quietSec = 0
+      this._microQuietSec = 0
+      this.activeMicro = null
       if (this.activeGesture?.spontaneous)
         this.activeGesture = null
     }
@@ -399,22 +497,37 @@ export class P2LPerformance {
     this.mouthCurrent = blend(this.mouthCurrent, target, elapsed, Math.max(10, tau))
     this.mouthWeight = blend(this.mouthWeight, this.speaking ? 1 : 0, elapsed, Math.max(10, this.releaseMs))
 
-    // Smooth eye-led gaze return + gentle organic micro-glances when pointer is idle.
+    // Saccade-and-hold eye darts when idle; keep smooth 340ms return right after pointer leave.
     let eyeTargetX = this.gazeTarget.x
     let eyeTargetY = this.gazeTarget.y
     let headTargetX = this.gazeTarget.x
     let headTargetY = this.gazeTarget.y
     if (!this.pointerActive && this.idleEnabled) {
-      const t = this.timeSec
-      const glanceWave = Math.pow(Math.max(0, Math.sin(t * 0.53)), 3) * (Math.sin(t * 0.19) >= 0 ? 1 : -1)
-      const glanceY = Math.pow(Math.max(0, Math.sin(t * 0.41 + 1.1)), 4) * 0.65
-      eyeTargetX = clamp(glanceWave * 0.11, -0.12, 0.12)
-      eyeTargetY = clamp(glanceY * 0.08, -0.10, 0.10)
-      headTargetX = eyeTargetX * 0.35
-      headTargetY = eyeTargetY * 0.35
+      let curDart = SACCADE_DART_PATTERN[this._saccadeIndex % SACCADE_DART_PATTERN.length]
+      this._saccadeElapsed += dtSec
+      while (this._saccadeElapsed >= curDart[2]) {
+        this._saccadeElapsed -= curDart[2]
+        const prevDart = curDart
+        this._saccadeIndex = (this._saccadeIndex + 1) % SACCADE_DART_PATTERN.length
+        curDart = SACCADE_DART_PATTERN[this._saccadeIndex]
+        this._saccadeEngaged = true
+        if (Math.hypot(curDart[0] - prevDart[0], curDart[1] - prevDart[1]) > 0.30)
+          this._blinkAssistElapsed = 0
+      }
+      if (this._saccadeEngaged) {
+        eyeTargetX = curDart[0]
+        eyeTargetY = curDart[1]
+        headTargetX = eyeTargetX * 0.38
+        headTargetY = eyeTargetY * 0.38
+      }
     }
-    const eyeTau = this.pointerActive ? 95 : 340
-    const headTau = this.pointerActive ? 185 : 440
+    if (this._blinkAssistElapsed >= 0) {
+      this._blinkAssistElapsed += dtSec
+      if (this._blinkAssistElapsed >= BLINK_ASSIST_DURATION_SEC)
+        this._blinkAssistElapsed = -1
+    }
+    const eyeTau = this.pointerActive ? 95 : (this._saccadeEngaged ? 55 : 340)
+    const headTau = this.pointerActive ? 185 : (this._saccadeEngaged ? 230 : 440)
     this.gazeCurrent.x = blend(this.gazeCurrent.x, eyeTargetX, elapsed, eyeTau)
     this.gazeCurrent.y = blend(this.gazeCurrent.y, eyeTargetY, elapsed, eyeTau)
     this.headGazeCurrent.x = blend(this.headGazeCurrent.x, headTargetX, elapsed, headTau)
@@ -425,6 +538,32 @@ export class P2LPerformance {
       this.activeGesture.elapsedSec += dtSec
       if (this.activeGesture.elapsedSec >= this.activeGesture.durationSec)
         this.activeGesture = null
+    }
+
+    if (this.activeMicro) {
+      this.activeMicro.elapsedSec += dtSec
+      if (this.activeMicro.elapsedSec >= this.activeMicro.durationSec)
+        this.activeMicro = null
+    }
+
+    if (this.idleEnabled && !this.speaking && !this.activeGesture) {
+      if (!this.activeMicro) {
+        this._microQuietSec += dtSec
+        const microInterval = MICRO_EXPRESSION_INTERVALS[this._microIndex % MICRO_EXPRESSION_INTERVALS.length]
+        if (this._microQuietSec >= microInterval) {
+          const spec = MICRO_EXPRESSION_SPECS[this._microIndex % MICRO_EXPRESSION_SPECS.length]
+          this._microIndex++
+          this._microQuietSec = 0
+          this.activeMicro = {
+            name: spec.name,
+            elapsedSec: 0,
+            durationSec: spec.durationSec,
+          }
+        }
+      }
+    }
+    else {
+      this._microQuietSec = 0
     }
 
     if (this.idleEnabled && !this.speaking && !this.activeGesture && !this.pointerActive) {
@@ -480,6 +619,24 @@ export class P2LPerformance {
         add('ParamMouthForm', 0.045 * Math.sin(t * 0.62 + 0.3))
     }
 
+    if (this._blinkAssistElapsed >= 0) {
+      const blinkDip = bell(this._blinkAssistElapsed / BLINK_ASSIST_DURATION_SEC, 0.42)
+      add('ParamEyeLOpen', -0.92 * blinkDip)
+      add('ParamEyeROpen', -0.92 * blinkDip)
+    }
+
+    if (this.activeMicro && !this.speaking && !this.activeGesture) {
+      const microScale = this.pointerActive ? 0.45 : 1.0
+      const mOffsets = microExpressionOffsets(
+        this.activeMicro.name,
+        this.activeMicro.elapsedSec,
+        this.activeMicro.durationSec,
+        microScale,
+      )
+      for (const [id, delta] of Object.entries(mOffsets))
+        add(id, delta)
+    }
+
     let gestureMouthAccent = 0
     if (this.activeGesture) {
       const { offsets: gOffsets, mouthAccent } = proceduralGestureOffsets(
@@ -497,22 +654,25 @@ export class P2LPerformance {
     if (this.speaking && speechLevel > 0.05) {
       const t = this.timeSec
       const accent = speechLevel * (0.55 + 0.45 * Math.sin(t * 5.2))
-      add('ParamAngleY', 1.30 * Math.sin(t * 3.1) * speechLevel)
-      add('ParamBrowLY', 0.08 * accent)
-      add('ParamBrowRY', 0.08 * accent)
-      // Gentle 5-vowel shading normalized to stay <= ~0.42 total.
+      add('ParamAngleY', 1.60 * Math.sin(t * 3.1) * speechLevel)
+      add('ParamAngleZ', 1.30 * Math.sin(t * 2.2 + 0.6) * speechLevel)
+      add('ParamBrowLY', 0.14 * accent)
+      add('ParamBrowRY', 0.14 * accent)
+      add('ParamEyeBallForm', 0.16 * accent)
+      // Livelier 5-vowel shading + subtle pucker/widen cadence.
       const wA = 0.5 + 0.5 * Math.sin(t * 2.7 + 0.5)
       const wE = 0.5 + 0.5 * Math.sin(t * 3.4 + 1.9)
       const wO = 0.5 + 0.5 * Math.sin(t * 2.3 + 3.1)
       const wI = 0.5 + 0.5 * Math.sin(t * 4.1 + 0.2)
       const wU = 0.5 + 0.5 * Math.sin(t * 1.9 + 4.4)
       const wSum = Math.max(1e-4, wA + wE + wO + wI + wU)
-      const scale = 0.42 * speechLevel / wSum
+      const scale = 0.46 * speechLevel / wSum
       add('ParamA', wA * scale)
       add('ParamE', wE * scale)
       add('ParamO', wO * scale)
       add('ParamI', wI * scale)
       add('ParamU', wU * scale)
+      add('ParamMouthPuckerWiden', ((-0.26 * (wO + wU) + 0.14 * (wI + wE)) / wSum) * speechLevel)
     }
 
     this._gestureMouthAccent = gestureMouthAccent
@@ -581,6 +741,35 @@ export class P2LPerformance {
         rt.p2l_set_parameter(player.rig, entry.index, clamped)
     }
 
+    // Speech vs resting mouth handoff:
+    // - While speaking or fading out mouthWeight, zero base ParamMouthOpenY so lipSync() owns the mouth without double-adding.
+    // - While silent, release lipSync(0) and drive resting emotion + gesture/micro-expression ParamMouthOpenY via base layer.
+    const speechActive = this.speaking || this.mouthWeight > 0.001
+    const gestureMouth = !speechActive && this._gestureMouthAccent > 0.001 ? this._gestureMouthAccent : 0
+    if (speechActive) {
+      const mouthMeta = this.parameters.get('ParamMouthOpenY')
+      if (mouthMeta) {
+        baseTargets.set('ParamMouthOpenY', { ...mouthMeta, value: mouthMeta.defaultValue })
+      }
+      const level = this.mouthLevel()
+      player.lipSync?.(clamp(level, 0, 1))
+      this._hadMouthActive = true
+    }
+    else {
+      if (gestureMouth > 0) {
+        const mouthMeta = this.parameters.get('ParamMouthOpenY')
+        if (mouthMeta) {
+          const existing = baseTargets.get('ParamMouthOpenY')
+          const nextVal = (existing ? existing.value : mouthMeta.defaultValue) + gestureMouth
+          baseTargets.set('ParamMouthOpenY', { ...mouthMeta, value: clamp(nextVal, mouthMeta.minimum, mouthMeta.maximum) })
+        }
+      }
+      if (this._hadMouthActive) {
+        player.lipSync?.(0)
+        this._hadMouthActive = false
+      }
+    }
+
     // Release previously driven base parameters cleanly back to defaultValue.
     for (const id of [...this._touchedBaseParams]) {
       if (!baseTargets.has(id)) {
@@ -600,15 +789,6 @@ export class P2LPerformance {
         rt.p2l_set_parameter_override(player.rig, entry.index, entry.value, entry.weight)
       else
         player.setParameter?.(id, entry.defaultValue + (entry.value - entry.defaultValue) * entry.weight)
-    }
-
-    const speechActive = this.mouthWeight > 0.001
-    const gestureMouth = !this.speaking && this._gestureMouthAccent > 0.001 ? this._gestureMouthAccent : 0
-    const active = speechActive || gestureMouth > 0.001
-    if (active || this._hadMouthActive) {
-      const level = speechActive ? Math.max(this.mouthLevel(), gestureMouth) : gestureMouth
-      player.lipSync?.(active ? clamp(level, 0, 1) : 0)
-      this._hadMouthActive = active
     }
   }
 

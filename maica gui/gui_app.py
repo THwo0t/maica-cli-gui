@@ -325,7 +325,7 @@ class MainWindow(QMainWindow):
         self.startup_greeting_shown = False
         self.idle_timer.setInterval(30_000)
         self.idle_timer.timeout.connect(self.check_idle_spire)
-        self.current_emotion = 'smile'
+        self.current_emotion = 'neutral'
         self.typing_phase = 0
         self.typing_timer = QTimer(self)
         self.typing_timer.setInterval(420)
@@ -359,7 +359,7 @@ class MainWindow(QMainWindow):
         self.dialogue.event.connect(self._apply_runtime_event)
         self.avatar_timer.start()
         self._connect_worker()
-        self.set_emotion('smile')
+        self.set_emotion('neutral')
         self.add_system_message('MAICA GUI started. CLI is available as a debugger.')
         if self.safe_test_mode:
             self.add_system_message('Safe test DB mode is active. Real memories/profile are not being modified.')

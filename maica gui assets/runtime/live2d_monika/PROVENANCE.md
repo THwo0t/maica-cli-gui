@@ -31,15 +31,27 @@ option in Settings -> Avatar.
   was rebuilt as a continuous `216x48` rose-terracotta smile ribbon with an
   expanded `72x16` rect for 520px desktop legibility, and the `.p2lrt` was
   re-exported losslessly (`losses: []`).
+  In `v0.23.2`, Monika's mouth was remodeled into a sculpted 3x 5-layer kit
+  with clean alpha masking (`mouth_open.png` `312x216` without outer blush so
+  teeth/tongue clip cleanly, `mouth_close.png` `216x48` with subtle cupid's
+  bow and sheen, `tooth_t.png` `174x42`, new `tooth_b.png` `150x30` natively
+  classified as `role=tooth_b`, and dual-lobe `tongue.png` `243x108`), mouth
+  meshes were upgraded (`ArtMeshToothB`: `52`, `ArtMeshToothT`: `80`,
+  `ArtMeshTongue`: `45`, `ArtMeshMouthOpen`: `93`, `ArtMeshMouthClose`: `93`),
+  `m19` (`mouth.outline`) was disabled, `m7` (`teeth=16`) and `m22`
+  (`share=30.0`) were tuned, and the `.p2lrt` was re-exported losslessly
+  (`losses: []`, 3.18 MB).
 - **Runtime**: Played locally by the MIT-licensed `p2l-runtime` WebAssembly
   module and player (`maica gui/live2d_web/src/p2l.js` and
   `maica gui/live2d_web/public/p2l_runtime.wasm`), driven by `p2l_adapter.js`
-  with non-locking base-parameter pose/blink composition, eye-led soft mouse
-  gaze centered on eye level (built-in `LOOK` disabled to avoid ±30° corner
-  head roll), organic idle life, 5-vowel speech cadence, smooth gaze return,
-  emotion-transition micro-accents, quiet-time spontaneous habits, and 9
-  procedural gestures (`nod`, `wave`, `surprise`, `pout`, `chuckle`, `sigh`,
-  `blush_away`, `think`, `cheer`).
+  with non-locking base-parameter pose/blink/resting-mouth composition (clean
+  speech handoff without double-adding), eye-led soft mouse gaze centered on
+  eye level (built-in `LOOK` disabled to avoid ±30° corner head roll),
+  saccade-and-hold eye darts with blink assist, high-frequency autonomous
+  micro-expressions, organic idle life, enriched 5-vowel speech cadence,
+  smooth gaze return, emotion-transition micro-accents, quiet-time spontaneous
+  habits, and 9 procedural gestures (`nod`, `wave`, `surprise`, `pout`,
+  `chuckle`, `sigh`, `blush_away`, `think`, `cheer`).
 - **Mapping**: `maica_avatar_map.json` maps all 10 MAICA standard emotions
   (using non-locking parameter sets with `expressions: []` so baked presets
   cannot freeze blinking or prop the mouth open) and 9 standard actions (with

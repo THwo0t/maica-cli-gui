@@ -294,28 +294,55 @@ test('emotions never freeze natural blinking in real WASM runtime', async () => 
   })
 })
 
-test('surprised and wave never prop mouth open and wave animates posture smoothly', async () => {
+test('Neuro-style resting mouth shapes stay distinct while wave keeps mouth closed and settles cleanly', async () => {
   await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, avatarMap, player }) => {
     assert.ok(!avatarMap.actions.wave.motions.some(m => m.toLowerCase() === 'talk'))
 
     const mouthIdx = paramIds.indexOf('ParamMouthOpenY')
+    const paramOIdx = paramIds.indexOf('ParamO')
     const angleZIdx = paramIds.indexOf('ParamAngleZ')
     const bodyZIdx = paramIds.indexOf('ParamBodyAngleZ')
-    assert.ok(mouthIdx >= 0 && angleZIdx >= 0 && bodyZIdx >= 0)
+    assert.ok(mouthIdx >= 0 && paramOIdx >= 0 && angleZIdx >= 0 && bodyZIdx >= 0)
 
     const perf = new P2LPerformance(ranges)
-    perf.setEmotion(avatarMap.emotions.surprised.parameters)
     const dt = 1 / 60
+
+    perf.setEmotion(avatarMap.emotions.neutral.parameters)
     for (let f = 0; f < 60; f++) {
       perf.update(dt * 1000)
       perf.applyToPlayer(player)
       rt.p2l_update(rig, dt)
-      const vals = player.parameterValues()
-      assert.ok(vals[mouthIdx] < 0.02, `surprised locked mouth open: ${vals[mouthIdx]}`)
     }
+    const neutralMouth = player.parameterValues()[mouthIdx]
+    assert.ok(neutralMouth < 0.05, `neutral opened mouth unexpectedly: ${neutralMouth}`)
+
+    perf.setEmotion(avatarMap.emotions.surprised.parameters)
+    for (let f = 0; f < 75; f++) {
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+    }
+    const surprisedVals = player.parameterValues()
+    assert.ok(
+      surprisedVals[mouthIdx] >= 0.22 && surprisedVals[mouthIdx] <= 0.40,
+      `surprised should hold small "o" opening (0.22..0.40), got ${surprisedVals[mouthIdx]}`,
+    )
+    assert.ok(surprisedVals[paramOIdx] > 0.5, `surprised should engage ParamO > 0.5, got ${surprisedVals[paramOIdx]}`)
+
+    perf.setEmotion(avatarMap.emotions.happy.parameters)
+    for (let f = 0; f < 75; f++) {
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+    }
+    const happyMouth = player.parameterValues()[mouthIdx]
+    assert.ok(
+      happyMouth >= 0.38 && happyMouth <= 0.56,
+      `happy should hold open :D smile (0.38..0.56), got ${happyMouth}`,
+    )
 
     perf.setEmotion({})
-    for (let f = 0; f < 80; f++) {
+    for (let f = 0; f < 90; f++) {
       perf.update(dt * 1000)
       perf.applyToPlayer(player)
       rt.p2l_update(rig, dt)
@@ -333,7 +360,7 @@ test('surprised and wave never prop mouth open and wave animates posture smoothl
       perf.applyToPlayer(player)
       rt.p2l_update(rig, dt)
       const vals = player.parameterValues()
-      assert.ok(vals[mouthIdx] < 0.02, `wave flapped mouth open at frame ${f}: ${vals[mouthIdx]}`)
+      assert.ok(vals[mouthIdx] < 0.05, `wave flapped mouth open at frame ${f}: ${vals[mouthIdx]}`)
       peakAngleZ = Math.max(peakAngleZ, Math.abs(vals[angleZIdx]))
       peakBodyZ = Math.max(peakBodyZ, Math.abs(vals[bodyZIdx]))
       finalAngleZ = vals[angleZIdx]
@@ -501,4 +528,128 @@ test('spontaneous idle habit triggers after quiet period and yields immediately 
   assert.ok(perf.activeGesture)
   perf.setSpeaking(true)
   assert.equal(perf.activeGesture, null)
+})
+
+test('real .p2lrt carries high-density 5-layer sculpted mouth geometry including ArtMeshToothB', async () => {
+  await withRealMonikaRig(async ({ rt, rig }) => {
+    const td = new TextDecoder()
+    const readCStr = (ptr) => {
+      if (!ptr)
+        return ''
+      const mem = new Uint8Array(rt.memory.buffer)
+      let end = ptr
+      while (mem[end] !== 0) end++
+      return td.decode(mem.subarray(ptr, end))
+    }
+    const counts = new Map()
+    const meshCount = rt.p2l_mesh_count(rig)
+    for (let i = 0; i < meshCount; i++)
+      counts.set(readCStr(rt.p2l_mesh_id(rig, i)), rt.p2l_mesh_vertex_count(rig, i))
+
+    assert.ok(counts.has('ArtMeshToothB'), 'missing ArtMeshToothB in monika_master_a.p2lrt')
+    assert.ok(counts.get('ArtMeshToothB') >= 40, `ArtMeshToothB verts too low: ${counts.get('ArtMeshToothB')}`)
+    assert.ok(counts.get('ArtMeshMouthClose') >= 70, `ArtMeshMouthClose verts too low: ${counts.get('ArtMeshMouthClose')}`)
+    assert.ok(counts.get('ArtMeshToothT') >= 70, `ArtMeshToothT verts too low: ${counts.get('ArtMeshToothT')}`)
+    assert.ok(counts.get('ArtMeshTongue') >= 40, `ArtMeshTongue verts too low: ${counts.get('ArtMeshTongue')}`)
+    assert.ok(counts.get('ArtMeshMouthOpen') >= 75, `ArtMeshMouthOpen verts too low: ${counts.get('ArtMeshMouthOpen')}`)
+  })
+})
+
+test('speech lipSync hands off cleanly with happy resting mouth without double-adding', async () => {
+  await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, avatarMap, player }) => {
+    const mouthIdx = paramIds.indexOf('ParamMouthOpenY')
+    assert.ok(mouthIdx >= 0)
+    const perf = new P2LPerformance(ranges)
+    const dt = 1 / 60
+
+    perf.setEmotion(avatarMap.emotions.happy.parameters)
+    for (let f = 0; f < 75; f++) {
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+    }
+    const restingOpen = player.parameterValues()[mouthIdx]
+    assert.ok(restingOpen >= 0.38 && restingOpen <= 0.56, `happy resting mouth unexpected: ${restingOpen}`)
+
+    perf.setSpeaking(true)
+    perf.setMouth(0.65)
+    let peakSpeaking = 0
+    for (let f = 0; f < 60; f++) {
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+      peakSpeaking = Math.max(peakSpeaking, player.parameterValues()[mouthIdx])
+    }
+    const speakingOpen = player.parameterValues()[mouthIdx]
+    assert.ok(peakSpeaking <= 0.72, `speech double-added on top of happy resting mouth: peak=${peakSpeaking}`)
+    assert.ok(speakingOpen >= 0.58 && speakingOpen <= 0.72, `speech did not track ~0.65: got ${speakingOpen}`)
+
+    perf.setSpeaking(false)
+    for (let f = 0; f < 90; f++) {
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+    }
+    const recoveredOpen = player.parameterValues()[mouthIdx]
+    assert.ok(
+      recoveredOpen >= 0.38 && recoveredOpen <= 0.56,
+      `happy resting mouth did not recover after speech stopped: got ${recoveredOpen}`,
+    )
+  })
+})
+
+test('Neuro-style saccade-and-hold eye darts and autonomous micro-expressions trigger, soften on hover, and yield', () => {
+  const perf = new P2LPerformance(rangeFixture([
+    'ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleY', 'ParamBodyLean',
+    'ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeBallX', 'ParamEyeBallY', 'ParamEyeBallForm',
+    'ParamBrowLY', 'ParamBrowRY', 'ParamCheek', 'ParamMouthForm', 'ParamMouthOpenY',
+    'ParamMouthX', 'ParamMouthCornerL', 'ParamMouthCornerR', 'ParamMouthPuckerWiden',
+    'ParamA', 'ParamO',
+  ]))
+  perf.enableIdleLife(true)
+  perf.setGazeEnabled(true)
+
+  // Saccade-and-hold fires after the initial 2.4s hold and triggers blink assist on large jumps.
+  let sawBlinkAssist = false
+  let sawDart = false
+  for (let i = 0; i < 65; i++) {
+    perf.update(50) // up to 3.25s
+    if (perf._blinkAssistElapsed >= 0)
+      sawBlinkAssist = true
+    if (Math.abs(perf.gazeCurrent.x) > 0.25)
+      sawDart = true
+  }
+  assert.ok(sawDart, `expected brisk saccade eye dart > 0.25, got ${perf.gazeCurrent.x}`)
+  assert.ok(sawBlinkAssist, 'expected blink assist on large saccade jump > 0.30')
+
+  // Autonomous micro-expression triggers between 6s and 9s (we are at 3.25s).
+  let sawMicro = false
+  for (let i = 0; i < 120; i++) {
+    perf.update(50) // up to 9.25s
+    if (perf.activeMicro) {
+      sawMicro = true
+      break
+    }
+  }
+  assert.ok(sawMicro && perf.activeMicro, 'expected autonomous micro-expression between 6s and 9s')
+
+  // Advance near micro-expression peak and compare idle vs hover (0.45x) amplitude.
+  for (let i = 0; i < 16; i++) perf.update(50)
+  assert.ok(perf.activeMicro, 'micro-expression ended before peak check')
+  const idleOffsets = perf._collectOffsets()
+  const idleAngleZ = idleOffsets.get('ParamAngleZ') || 0
+  perf.pointerActive = true
+  const hoverOffsets = perf._collectOffsets()
+  const hoverAngleZ = hoverOffsets.get('ParamAngleZ') || 0
+  assert.ok(Math.abs(hoverAngleZ) < Math.abs(idleAngleZ), `expected hover to soften micro-expression (${hoverAngleZ} vs ${idleAngleZ})`)
+
+  // Clears immediately on manual action or speech.
+  perf.pointerActive = false
+  assert.equal(perf.triggerAction('nod'), true)
+  assert.equal(perf.activeMicro, null)
+
+  perf.activeGesture = null
+  perf.activeMicro = { name: 'soft_smirk', elapsedSec: 0.5, durationSec: 2.3 }
+  perf.setSpeaking(true)
+  assert.equal(perf.activeMicro, null)
 })
