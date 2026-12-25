@@ -16,8 +16,68 @@ STANDARD_EMOTIONS = {
     'neutral', 'smile', 'happy', 'gentle', 'shy', 'playful',
     'thinking', 'concerned', 'sad', 'surprised',
 }
-STANDARD_ACTIONS = {'wave', 'nod', 'surprise', 'pout'}
+STANDARD_ACTIONS = {
+    'wave', 'nod', 'surprise', 'pout',
+    'chuckle', 'sigh', 'blush_away', 'think', 'cheer',
+}
+ACTION_MARKER_MAP = {
+    '轻笑': 'chuckle',
+    '微笑': 'chuckle',
+    '笑': 'chuckle',
+    'chuckle': 'chuckle',
+    'laugh': 'chuckle',
+    'giggle': 'chuckle',
+    '轻叹': 'sigh',
+    '叹气': 'sigh',
+    'sigh': 'sigh',
+    '害羞': 'blush_away',
+    '脸红': 'blush_away',
+    'blush': 'blush_away',
+    '歪头': 'think',
+    '沉思': 'think',
+    '思考': 'think',
+    'thinking': 'think',
+    'tilt': 'think',
+    '开心': 'cheer',
+    '欢呼': 'cheer',
+    'cheer': 'cheer',
+    '点头': 'nod',
+    'nod': 'nod',
+    '挥手': 'wave',
+    '招手': 'wave',
+    'wave': 'wave',
+    '惊讶': 'surprise',
+    '吃惊': 'surprise',
+    'surprise': 'surprise',
+    '嘟嘴': 'pout',
+    '鼓嘴': 'pout',
+    'pout': 'pout',
+}
 PARAMETER_ID = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,79}$')
+
+
+def resolve_action_name(action: dict[str, Any] | str | None) -> str:
+    """Resolve a structured action dict, raw string, or stripped marker into a standard action id."""
+    if isinstance(action, str):
+        candidate = action.strip().lower()
+        return candidate if candidate in STANDARD_ACTIONS else ACTION_MARKER_MAP.get(candidate, '')
+    if not isinstance(action, dict):
+        return ''
+    for key in ('gesture', 'action', 'type'):
+        raw = str(action.get(key) or '').strip().lower()
+        if raw in STANDARD_ACTIONS:
+            return raw
+    removed = action.get('removed_markers')
+    if isinstance(removed, list):
+        for marker in removed:
+            text = str(marker or '').strip()
+            lowered = text.lower()
+            if lowered in ACTION_MARKER_MAP:
+                return ACTION_MARKER_MAP[lowered]
+            for keyword, target in ACTION_MARKER_MAP.items():
+                if keyword in text or keyword in lowered:
+                    return target
+    return ''
 
 
 class AvatarMappingError(ValueError):

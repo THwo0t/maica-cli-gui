@@ -414,3 +414,91 @@ test('extreme corner mouse gaze stays eye-led and within undistorted head limits
     assert.ok(minEyeL < 0.1, `blinking froze during corner gaze tracking: minEyeL=${minEyeL}`)
   })
 })
+
+test('expanded natural actions animate smoothly, settle cleanly, and preserve blinking in real WASM', async () => {
+  await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, avatarMap, player }) => {
+    const specs = [
+      { name: 'chuckle', param: 'ParamMouthForm', minPeak: 0.20 },
+      { name: 'sigh', param: 'ParamAngleY', minPeak: 2.5 },
+      { name: 'blush_away', param: 'ParamCheek', minPeak: 0.25 },
+      { name: 'think', param: 'ParamAngleZ', minPeak: 3.0 },
+      { name: 'cheer', param: 'ParamBodyAngleY', minPeak: 1.8 },
+    ]
+    const eyeL = paramIds.indexOf('ParamEyeLOpen')
+    const dt = 1 / 60
+
+    for (const spec of specs) {
+      assert.ok(avatarMap.actions[spec.name], `missing ${spec.name} in maica_avatar_map.json`)
+      const targetIdx = paramIds.indexOf(spec.param)
+      assert.ok(targetIdx >= 0, `missing param ${spec.param}`)
+
+      // Verify clean animation & zero-residual settle with BREATH off.
+      rt.p2l_behaviors(rig, 1)
+      const perf = new P2LPerformance(ranges)
+      assert.equal(perf.triggerAction(spec.name), true)
+      let peak = 0
+      for (let f = 0; f < 130; f++) {
+        perf.update(dt * 1000)
+        perf.applyToPlayer(player)
+        rt.p2l_update(rig, dt)
+        const vals = player.parameterValues()
+        peak = Math.max(peak, Math.abs(vals[targetIdx]))
+      }
+      assert.ok(peak >= spec.minPeak, `${spec.name} did not animate ${spec.param} enough (peak=${peak})`)
+      assert.equal(perf.activeGesture, null, `${spec.name} did not finish`)
+      assert.equal(perf._touchedBaseParams.size, 0, `${spec.name} leaked touched base params`)
+      const settled = player.parameterValues()
+      assert.ok(Math.abs(settled[targetIdx]) < 0.05, `${spec.name} did not settle ${spec.param}: ${settled[targetIdx]}`)
+
+      // Verify blinking still completes while running the action.
+      const blinkPerf = new P2LPerformance(ranges)
+      blinkPerf.triggerAction(spec.name)
+      let minEyeL = 1
+      for (let f = 0; f < 360; f++) {
+        blinkPerf.update(dt * 1000)
+        blinkPerf.applyToPlayer(player)
+        rt.p2l_update(rig, dt)
+        minEyeL = Math.min(minEyeL, player.parameterValues()[eyeL])
+      }
+      assert.ok(minEyeL < 0.1, `${spec.name} froze blinking: minEyeL=${minEyeL}`)
+    }
+  })
+})
+
+test('spontaneous idle habit triggers after quiet period and yields immediately on user input', () => {
+  const perf = new P2LPerformance(rangeFixture([
+    'ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleY', 'ParamBodyLean',
+    'ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeBallX', 'ParamEyeBallY',
+    'ParamBrowLY', 'ParamBrowRY', 'ParamCheek', 'ParamMouthForm',
+    'ParamMouthPuckerWiden', 'ParamA', 'ParamU',
+  ]))
+  perf.enableIdleLife(true)
+  perf.setGazeEnabled(true)
+
+  // Should stay quiet before 26s.
+  for (let i = 0; i < 400; i++) perf.update(50) // 20s
+  assert.equal(perf.activeGesture, null)
+
+  // Should fire automatically around 26s (before 28s).
+  let sawSpontaneous = false
+  for (let i = 0; i < 160; i++) {
+    perf.update(50) // up to +8s = 28s total
+    if (perf.activeGesture?.spontaneous) {
+      sawSpontaneous = true
+      break
+    }
+  }
+  assert.ok(sawSpontaneous && perf.activeGesture?.spontaneous, 'expected spontaneous idle habit after quiet period')
+
+  // Yields immediately when user moves mouse.
+  perf.setPointerGaze(0.2, 0.1)
+  assert.equal(perf.activeGesture, null)
+  assert.equal(perf.quietSec, 0)
+
+  // Also yields immediately when speaking begins.
+  perf.clearPointerGaze()
+  perf.triggerAction('think', { scale: 0.65, spontaneous: true })
+  assert.ok(perf.activeGesture)
+  perf.setSpeaking(true)
+  assert.equal(perf.activeGesture, null)
+})

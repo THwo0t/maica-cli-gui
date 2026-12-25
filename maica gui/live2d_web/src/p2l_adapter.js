@@ -46,9 +46,10 @@ const bell = (u, peak = 0.35) => {
   return Math.cos(((t - peak) / Math.max(1e-6, 1 - peak)) * (Math.PI * 0.5))
 }
 
-function proceduralGestureOffsets(name, elapsedSec, durationSec) {
+function proceduralGestureOffsets(name, elapsedSec, durationSec, scale = 1.0) {
   const u = clamp(elapsedSec / Math.max(1e-6, durationSec), 0, 1)
   const env = smoothstep(0, 0.14, u) * (1 - smoothstep(0.76, 1.0, u))
+  const s = clamp(Number.isFinite(Number(scale)) ? Number(scale) : 1.0, 0, 1)
   const offsets = {}
   let mouthAccent = 0
 
@@ -93,6 +94,66 @@ function proceduralGestureOffsets(name, elapsedSec, durationSec) {
     offsets.ParamMouthPuckerWiden = -0.45 * env
     offsets.ParamCheek = 0.28 * env
   }
+  else if (name === 'chuckle') {
+    const bob = Math.sin(u * Math.PI * 2.5)
+    offsets.ParamEyeLOpen = -0.52 * env
+    offsets.ParamEyeROpen = -0.52 * env
+    offsets.ParamAngleZ = 4.2 * Math.sin(u * Math.PI * 2.0) * env
+    offsets.ParamAngleY = -2.2 * Math.abs(bob) * env
+    offsets.ParamCheek = 0.28 * env
+    offsets.ParamMouthForm = 0.35 * env
+    offsets.ParamA = 0.25 * env
+    mouthAccent = 0.24 * env * (0.45 + 0.55 * bob * bob)
+  }
+  else if (name === 'sigh') {
+    offsets.ParamAngleY = -4.5 * env
+    offsets.ParamBodyAngleY = -2.0 * env
+    offsets.ParamBodyLean = -1.2 * env
+    offsets.ParamBrowLY = -0.22 * env
+    offsets.ParamBrowRY = -0.22 * env
+    offsets.ParamEyeLOpen = -0.22 * env
+    offsets.ParamEyeROpen = -0.22 * env
+    offsets.ParamU = 0.25 * env
+    mouthAccent = u < 0.65 ? 0.14 * bell(u / 0.65, 0.35) : 0
+  }
+  else if (name === 'blush_away') {
+    offsets.ParamEyeBallX = -0.50 * bell(u, 0.38)
+    offsets.ParamAngleX = -6.5 * env
+    offsets.ParamAngleZ = -4.5 * env
+    offsets.ParamAngleY = -2.2 * env
+    offsets.ParamCheek = 0.45 * env
+    offsets.ParamMouthPuckerWiden = -0.25 * env
+  }
+  else if (name === 'think') {
+    offsets.ParamAngleX = 5.5 * env
+    offsets.ParamAngleY = 3.2 * env
+    offsets.ParamAngleZ = 5.5 * env
+    offsets.ParamBrowLY = 0.25 * env
+    offsets.ParamBrowRY = -0.22 * env
+    offsets.ParamEyeBallX = 0.34 * env
+    offsets.ParamEyeBallY = 0.26 * env
+    offsets.ParamMouthPuckerWiden = -0.28 * env
+    offsets.ParamMouthForm = -0.10 * env
+  }
+  else if (name === 'cheer') {
+    const sway = Math.sin(u * Math.PI * 2.0) * env
+    offsets.ParamAngleY = 5.0 * env
+    offsets.ParamBodyAngleY = 3.2 * env
+    offsets.ParamAngleZ = 5.5 * sway
+    offsets.ParamBodyAngleZ = 3.0 * sway
+    offsets.ParamBrowLY = 0.32 * env
+    offsets.ParamBrowRY = 0.32 * env
+    offsets.ParamMouthForm = 0.42 * env
+    offsets.ParamCheek = 0.30 * env
+    offsets.ParamA = 0.30 * env
+    mouthAccent = u < 0.72 ? 0.26 * bell(u / 0.72, 0.38) : 0
+  }
+
+  if (s !== 1.0) {
+    for (const key of Object.keys(offsets))
+      offsets[key] *= s
+    mouthAccent *= s
+  }
 
   return { offsets, mouthAccent }
 }
@@ -102,6 +163,23 @@ const PROCEDURAL_ACTION_DURATIONS = {
   wave: 1.35,
   surprise: 0.85,
   pout: 1.25,
+  chuckle: 1.20,
+  sigh: 1.45,
+  blush_away: 1.55,
+  think: 1.40,
+  cheer: 1.30,
+}
+
+const IDLE_HABIT_INTERVALS = [26, 33, 29, 36]
+const IDLE_HABIT_SEQUENCE = ['sigh', 'think', 'chuckle', 'blush_away']
+const EMOTION_ACCENT_ACTIONS = {
+  happy: 'chuckle',
+  shy: 'blush_away',
+  thinking: 'think',
+  sad: 'sigh',
+  concerned: 'sigh',
+  surprised: 'surprise',
+  playful: 'chuckle',
 }
 
 function stemName(value) {
@@ -217,6 +295,8 @@ export class P2LPerformance {
     this.headGazeCurrent = { x: 0, y: 0 }
     this.activeGesture = null
     this._gestureMouthAccent = 0
+    this.quietSec = 0
+    this._habitIndex = 0
   }
 
   enableIdleLife(enabled) {
@@ -235,6 +315,9 @@ export class P2LPerformance {
     const nx = Number(x)
     const ny = Number(y)
     this.pointerActive = true
+    this.quietSec = 0
+    if (this.activeGesture?.spontaneous)
+      this.activeGesture = null
     this.gazeTarget.x = Number.isFinite(nx) ? clamp(nx, -1, 1) : 0
     this.gazeTarget.y = Number.isFinite(ny) ? clamp(ny, -1, 1) : 0
   }
@@ -245,16 +328,25 @@ export class P2LPerformance {
     this.gazeTarget.y = 0
   }
 
-  triggerAction(name) {
+  triggerAction(name, { scale = 1.0, spontaneous = false } = {}) {
     const action = String(name || '').trim().toLowerCase()
     const durationSec = PROCEDURAL_ACTION_DURATIONS[action]
     if (!durationSec)
       return false
-    this.activeGesture = { name: action, elapsedSec: 0, durationSec }
+    if (!spontaneous)
+      this.quietSec = 0
+    this.activeGesture = {
+      name: action,
+      elapsedSec: 0,
+      durationSec,
+      scale: clamp(Number.isFinite(Number(scale)) ? Number(scale) : 1.0, 0, 1),
+      spontaneous: Boolean(spontaneous),
+    }
     return true
   }
 
   setEmotion(values = {}) {
+    this.quietSec = 0
     for (const entry of this.face.values())
       entry.targetWeight = 0
     for (const [id, value] of Object.entries(values || {})) {
@@ -275,8 +367,14 @@ export class P2LPerformance {
 
   setSpeaking(value) {
     this.speaking = Boolean(value)
-    if (!this.speaking)
+    if (this.speaking) {
+      this.quietSec = 0
+      if (this.activeGesture?.spontaneous)
+        this.activeGesture = null
+    }
+    else {
       this.mouthTarget = 0
+    }
   }
 
   setMouth(value) {
@@ -328,6 +426,20 @@ export class P2LPerformance {
       if (this.activeGesture.elapsedSec >= this.activeGesture.durationSec)
         this.activeGesture = null
     }
+
+    if (this.idleEnabled && !this.speaking && !this.activeGesture && !this.pointerActive) {
+      this.quietSec += dtSec
+      const nextInterval = IDLE_HABIT_INTERVALS[this._habitIndex % IDLE_HABIT_INTERVALS.length]
+      if (this.quietSec >= nextInterval) {
+        const habit = IDLE_HABIT_SEQUENCE[this._habitIndex % IDLE_HABIT_SEQUENCE.length]
+        this._habitIndex++
+        this.quietSec = 0
+        this.triggerAction(habit, { scale: 0.65, spontaneous: true })
+      }
+    }
+    else {
+      this.quietSec = 0
+    }
   }
 
   mouthLevel() {
@@ -364,6 +476,8 @@ export class P2LPerformance {
       add('ParamBodyAngleX', 0.35 * Math.sin(t * 0.41 + 0.2))
       add('ParamBodyAngleZ', 0.85 * Math.sin(t * 0.36 + 0.9) + 0.20 * Math.cos(t * 0.71))
       add('ParamBodyLean', 0.45 * Math.sin(t * 0.55 + 0.3))
+      if (!this.speaking)
+        add('ParamMouthForm', 0.045 * Math.sin(t * 0.62 + 0.3))
     }
 
     let gestureMouthAccent = 0
@@ -372,6 +486,7 @@ export class P2LPerformance {
         this.activeGesture.name,
         this.activeGesture.elapsedSec,
         this.activeGesture.durationSec,
+        this.activeGesture.scale,
       )
       for (const [id, delta] of Object.entries(gOffsets))
         add(id, delta)
@@ -382,12 +497,22 @@ export class P2LPerformance {
     if (this.speaking && speechLevel > 0.05) {
       const t = this.timeSec
       const accent = speechLevel * (0.55 + 0.45 * Math.sin(t * 5.2))
-      add('ParamAngleY', 1.35 * Math.sin(t * 3.1) * speechLevel)
+      add('ParamAngleY', 1.30 * Math.sin(t * 3.1) * speechLevel)
       add('ParamBrowLY', 0.08 * accent)
       add('ParamBrowRY', 0.08 * accent)
-      const vowelMix = 0.5 + 0.5 * Math.sin(t * 2.7 + 0.5)
-      add('ParamA', 0.28 * speechLevel * vowelMix)
-      add('ParamO', 0.22 * speechLevel * (1 - vowelMix))
+      // Gentle 5-vowel shading normalized to stay <= ~0.42 total.
+      const wA = 0.5 + 0.5 * Math.sin(t * 2.7 + 0.5)
+      const wE = 0.5 + 0.5 * Math.sin(t * 3.4 + 1.9)
+      const wO = 0.5 + 0.5 * Math.sin(t * 2.3 + 3.1)
+      const wI = 0.5 + 0.5 * Math.sin(t * 4.1 + 0.2)
+      const wU = 0.5 + 0.5 * Math.sin(t * 1.9 + 4.4)
+      const wSum = Math.max(1e-4, wA + wE + wO + wI + wU)
+      const scale = 0.42 * speechLevel / wSum
+      add('ParamA', wA * scale)
+      add('ParamE', wE * scale)
+      add('ParamO', wO * scale)
+      add('ParamI', wI * scale)
+      add('ParamU', wU * scale)
     }
 
     this._gestureMouthAccent = gestureMouthAccent
@@ -560,7 +685,10 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
       player.draw()
   }
 
+  let hasInitializedEmotion = false
+
   function applyEmotion(value) {
+    const prevEmotion = currentEmotion
     currentEmotion = String(value || 'neutral').toLowerCase()
     const mapping = state?.avatarMapping?.emotions || {}
     const rule = mapping[currentEmotion] || mapping.neutral || { expressions: [], parameters: {} }
@@ -569,6 +697,17 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
     if (!matchedId && currentEmotion !== 'neutral')
       matchedId = matchP2LExpression(player.expressions, player.expressionNames, mapping.neutral?.expressions || [])
     player.expression(matchedId || null)
+    if (
+      hasInitializedEmotion
+      && currentEmotion !== prevEmotion
+      && !performance.speaking
+      && !performance.activeGesture
+    ) {
+      const accentAction = EMOTION_ACCENT_ACTIONS[currentEmotion]
+      if (accentAction)
+        performance.triggerAction(accentAction, { scale: 0.75 })
+    }
+    hasInitializedEmotion = true
   }
 
   function applyAction(value) {

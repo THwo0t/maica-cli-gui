@@ -26,17 +26,24 @@ option in Settings -> Avatar.
   defringing), 18 upscaled hair/bow/uniform/limb layers received a subtle
   clarity/defringe pass, rig modifiers (`m2`, `m6`, `m11`, `m15`, `m19`, `m28`,
   `m34`, `m35`) were tuned, and the `.p2lrt` was re-exported losslessly.
+  In `v0.23.1`, `nose.png` was upgraded 3x (`114x165`) with soft straight-alpha
+  sculpted shading anchored to the original alpha centroid, `mouth_close.png`
+  was rebuilt as a continuous `216x48` rose-terracotta smile ribbon with an
+  expanded `72x16` rect for 520px desktop legibility, and the `.p2lrt` was
+  re-exported losslessly (`losses: []`).
 - **Runtime**: Played locally by the MIT-licensed `p2l-runtime` WebAssembly
   module and player (`maica gui/live2d_web/src/p2l.js` and
   `maica gui/live2d_web/public/p2l_runtime.wasm`), driven by `p2l_adapter.js`
   with non-locking base-parameter pose/blink composition, eye-led soft mouse
   gaze centered on eye level (built-in `LOOK` disabled to avoid ±30° corner
-  head roll), organic idle life, smooth gaze return, and procedural gestures
-  (`nod`, `wave`, `surprise`, `pout`).
+  head roll), organic idle life, 5-vowel speech cadence, smooth gaze return,
+  emotion-transition micro-accents, quiet-time spontaneous habits, and 9
+  procedural gestures (`nod`, `wave`, `surprise`, `pout`, `chuckle`, `sigh`,
+  `blush_away`, `think`, `cheer`).
 - **Mapping**: `maica_avatar_map.json` maps all 10 MAICA standard emotions
   (using non-locking parameter sets with `expressions: []` so baked presets
-  cannot freeze blinking or prop the mouth open) and 4 standard actions (with
-  `wave` mapped away from `Talk`).
+  cannot freeze blinking or prop the mouth open) and 9 standard actions (with
+  non-`Talk` clip fallbacks).
 
 ## Separation and Licensing Notes
 

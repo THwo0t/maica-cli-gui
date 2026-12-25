@@ -14,7 +14,7 @@ from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings, QWebEngi
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QLabel, QStackedWidget
 
-from avatar_mapping import AvatarMappingError, load_avatar_mapping
+from avatar_mapping import AvatarMappingError, load_avatar_mapping, resolve_action_name
 from avatar_updates import AvatarVisibility, MouthUpdates
 from live2d_model import resolve_live2d_model_source, validate_cubism_core, validate_live2d_model
 from live2d_access import Live2DResourcePolicy, Live2DRequestInterceptor
@@ -235,10 +235,8 @@ class EmbeddedLive2DDriver:
         self._send('emotion', {'value': self._emotion})
 
     def play_action(self, action: dict[str, Any] | str | None) -> None:
-        if not isinstance(action, dict):
-            return
-        gesture = str(action.get('gesture') or '').strip().lower()
-        if gesture in {'wave', 'nod', 'surprise', 'pout'}:
+        gesture = resolve_action_name(action)
+        if gesture:
             self._send('action', {'value': gesture})
 
     def set_speaking(self, speaking: bool) -> None:

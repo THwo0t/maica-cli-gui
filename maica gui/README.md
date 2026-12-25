@@ -36,8 +36,8 @@ it still uses the configured providers.
 
 - [Roadmap](PRODUCT_ROADMAP.md)
 - [Changelog](docs/CHANGELOG.md)
-- [Release notes](docs/releases/RELEASE_NOTES_v0.23.0.md)
-- [Delivery plan](docs/plans/v0.23.0_PLAN.md)
+- [Release notes](docs/releases/RELEASE_NOTES_v0.23.1.md)
+- [Delivery plan](docs/plans/v0.23.1_PLAN.md)
 - [Voice acceptance](VOICE_ACCEPTANCE.md)
 - [Time policy](TIME_POLICY.md)
 - [Development history](docs/history/GUI_README_v0.20.11.md)

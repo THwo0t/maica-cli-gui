@@ -18,7 +18,7 @@ for _entry in (str(GUI_DIR), str(CLI_DIR)):
     if _entry not in sys.path:
         sys.path.insert(0, _entry)
 
-from avatar_mapping import STANDARD_ACTIONS, STANDARD_EMOTIONS, load_avatar_mapping
+from avatar_mapping import STANDARD_ACTIONS, STANDARD_EMOTIONS, load_avatar_mapping, resolve_action_name
 from config_defaults import DEFAULT_CONFIG
 from gui_options import AVATAR_BACKENDS
 from live2d_model import (
@@ -132,6 +132,21 @@ class P2LRTModelAndConfigTests(unittest.TestCase):
         self.assertTrue(STANDARD_ACTIONS.issubset(mapping['actions']))
         self.assertTrue(any(Path(src).name == 'maica_avatar_map.json' for src in sources))
 
+    def test_resolve_action_name_supports_expanded_actions_and_markers(self) -> None:
+        self.assertEqual(len(STANDARD_ACTIONS), 9)
+        for name in STANDARD_ACTIONS:
+            self.assertEqual(resolve_action_name(name), name)
+            self.assertEqual(resolve_action_name({'gesture': name}), name)
+            self.assertEqual(resolve_action_name({'action': name}), name)
+            self.assertEqual(resolve_action_name({'type': name}), name)
+        self.assertEqual(resolve_action_name({'removed_markers': ['轻笑']}), 'chuckle')
+        self.assertEqual(resolve_action_name({'removed_markers': ['叹气']}), 'sigh')
+        self.assertEqual(resolve_action_name({'removed_markers': ['害羞']}), 'blush_away')
+        self.assertEqual(resolve_action_name({'removed_markers': ['歪头']}), 'think')
+        self.assertEqual(resolve_action_name({'removed_markers': ['cheer']}), 'cheer')
+        self.assertEqual(resolve_action_name({'removed_markers': ['unrelated']}), '')
+        self.assertEqual(resolve_action_name(None), '')
+
     def test_defaults_prefer_live2d_with_png_option(self) -> None:
         self.assertEqual(DEFAULT_CONFIG['avatar_backend'], 'embedded_live2d')
         self.assertEqual(DEFAULT_CONFIG['live2d_model_path'], '')
@@ -214,6 +229,61 @@ class P2LRTQtTests(unittest.TestCase):
         self.assertIn('offscreen', controller.status_text())
         controller.configure({'avatar_backend': 'png'})
         self.assertEqual(controller.status_text(), 'png')
+        controller.stop()
+        stack.close()
+
+    def test_text_lip_frames_and_tts_preemption(self) -> None:
+        from assets import AssetManager
+        from avatar_controller import AvatarController, text_to_lip_frames
+
+        self.assertEqual(text_to_lip_frames(''), [])
+        self.assertEqual(text_to_lip_frames('[smile]'), [])
+        zh_frames = text_to_lip_frames('[smile]你好呀，今天过得怎么样？')
+        self.assertTrue(any(v > 0.3 for v in zh_frames))
+        self.assertIn(0.0, zh_frames)
+        en_frames = text_to_lip_frames('Hello there, how are you?')
+        self.assertTrue(any(v > 0.3 for v in en_frames))
+
+        QApplication.instance() or QApplication([])
+        stack = QStackedWidget()
+        label = QLabel(stack)
+        stack.addWidget(label)
+        controller = AvatarController(
+            AssetManager(ROOT / 'maica gui assets' / 'runtime' / 'manifest.json'),
+            label,
+            stack=stack,
+            config={'avatar_backend': 'png'},
+        )
+        seen_mouth: list[float] = []
+        seen_speaking: list[bool] = []
+        orig_mouth = controller.png.set_mouth_open
+        orig_speak = controller.png.set_speaking
+        controller.png.set_mouth_open = lambda v: (seen_mouth.append(v), orig_mouth(v))
+        controller.png.set_speaking = lambda s: (seen_speaking.append(s), orig_speak(s))
+
+        controller.feed_text_speech('turn-1', '你好，欢迎回来！')
+        self.assertTrue(controller._text_speaking)
+        self.assertTrue(controller._text_lip_timer.isActive())
+        controller._tick_text_lip()
+        self.assertTrue(seen_mouth and seen_mouth[0] > 0.3)
+
+        # Real TTS audio speaking immediately preempts text lip-sync.
+        controller.set_speaking(True)
+        self.assertFalse(controller._text_speaking)
+        self.assertFalse(controller._text_lip_timer.isActive())
+        controller.feed_text_speech('turn-1', 'ignored while audio speaks')
+        self.assertFalse(controller._text_speaking)
+        controller.set_speaking(False)
+        self.assertEqual(seen_mouth[-1], 0.0)
+
+        # Stale turn cancellation does not clear active turn's queue.
+        controller.feed_text_speech('turn-2', 'testing turn ownership')
+        controller.cancel_text_speech('turn-1')
+        self.assertTrue(controller._text_speaking)
+        controller.cancel_text_speech('turn-2')
+        self.assertFalse(controller._text_speaking)
+        self.assertEqual(seen_mouth[-1], 0.0)
+
         controller.stop()
         stack.close()
 

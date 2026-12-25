@@ -16,6 +16,11 @@
     "wave": {"motions": ["Wave", "TapBody"], "fallback_emotion": "happy"},
     "nod": {"motions": ["Nod", "TapBody"], "fallback_emotion": "smile"},
     "surprise": {"motions": ["Surprise", "TapBody"], "fallback_emotion": "surprised"},
-    "pout": {"motions": ["Pout", "TapBody"], "fallback_emotion": "concerned"}
+    "pout": {"motions": ["Pout", "TapBody"], "fallback_emotion": "concerned"},
+    "chuckle": {"motions": ["Nod", "TapBody"], "fallback_emotion": "happy"},
+    "sigh": {"motions": ["Idle", "TapBody"], "fallback_emotion": "concerned"},
+    "blush_away": {"motions": ["Shake", "Idle"], "fallback_emotion": "shy"},
+    "think": {"motions": ["Idle"], "fallback_emotion": "thinking"},
+    "cheer": {"motions": ["Nod", "TapBody"], "fallback_emotion": "happy"}
   }
 }

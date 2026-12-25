@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+from collections import deque
 import os
+import re
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, Qt, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QLabel, QStackedWidget
 
@@ -23,6 +25,68 @@ except Exception:  # pragma: no cover - optional WebEngine installation path
 StatusCallback = Callable[[str], None]
 TokenCallback = Callable[[str], None]
 HitCallback = Callable[[str], None]
+
+
+_BRACKET_TAG_RE = re.compile(r'\[[^\[\]\n]{1,40}\]')
+_STRONG_PAUSE_CHARS = frozenset('.。!！?？\n')
+_SOFT_PAUSE_CHARS = frozenset(',，;；:：、…—')
+_LATIN_WORD_RE = re.compile(r'[A-Za-z0-9]+')
+_CJK_LEVELS = (0.56, 0.42, 0.70, 0.48)
+_LATIN_LEVELS = (0.52, 0.68, 0.42)
+
+
+def text_to_lip_frames(text: str, *, max_frames: int = 36) -> list[float]:
+    """Convert streamed dialogue text into gentle syllable mouth-open frames."""
+    cleaned = _BRACKET_TAG_RE.sub('', str(text or ''))
+    if not cleaned.strip():
+        return []
+    frames: list[float] = []
+    i = 0
+    n = len(cleaned)
+    cjk_count = 0
+    while i < n and len(frames) < max_frames:
+        ch = cleaned[i]
+        if ch in _STRONG_PAUSE_CHARS:
+            frames.extend((0.0, 0.0))
+            i += 1
+            continue
+        if ch in _SOFT_PAUSE_CHARS:
+            frames.append(0.0)
+            i += 1
+            continue
+        if '\u4e00' <= ch <= '\u9fff':
+            frames.append(_CJK_LEVELS[cjk_count % len(_CJK_LEVELS)])
+            cjk_count += 1
+            if cjk_count % 2 == 0 and len(frames) < max_frames:
+                frames.append(0.18)
+            i += 1
+            continue
+        word_match = _LATIN_WORD_RE.match(cleaned, i)
+        if word_match:
+            length = word_match.end() - word_match.start()
+            pulses = max(1, min(3, (length + 2) // 3))
+            for p_idx in range(pulses):
+                if len(frames) >= max_frames:
+                    break
+                frames.append(_LATIN_LEVELS[(p_idx + cjk_count) % len(_LATIN_LEVELS)])
+                if p_idx + 1 < pulses and len(frames) < max_frames:
+                    frames.append(0.15)
+            i = word_match.end()
+            continue
+        i += 1
+
+    # Collapse redundant consecutive zeros (keeping at most 2 for sentence breaks).
+    compact: list[float] = []
+    zero_run = 0
+    for value in frames[:max_frames]:
+        if value <= 0.0:
+            zero_run += 1
+            if zero_run <= 2:
+                compact.append(0.0)
+        else:
+            zero_run = 0
+            compact.append(value)
+    return compact
 
 
 class AvatarController(QObject):
@@ -53,6 +117,13 @@ class AvatarController(QObject):
         self.backend = 'png'
         self.current_emotion = 'smile'
         self.speaking = False
+        self._audio_speaking = False
+        self._text_speaking = False
+        self._text_turn_id = ''
+        self._text_lip_queue: deque[float] = deque(maxlen=48)
+        self._text_lip_timer = QTimer(self)
+        self._text_lip_timer.setInterval(55)
+        self._text_lip_timer.timeout.connect(self._tick_text_lip)
         self._status = 'png'
         self._config: dict[str, Any] = {}
         self._signature: tuple[Any, ...] | None = None
@@ -95,6 +166,7 @@ class AvatarController(QObject):
             self._set_status('png')
 
     def stop(self) -> None:
+        self.cancel_text_speech(reset_mouth=False)
         self._stop_dynamic_drivers()
         self.png.stop()
 
@@ -104,6 +176,7 @@ class AvatarController(QObject):
             self.vts = None
 
     def _stop_dynamic_drivers(self) -> None:
+        self.cancel_text_speech(reset_mouth=False)
         self._generation += 1
         self.stop_vts()
         if self.embedded is not None:
@@ -179,7 +252,7 @@ class AvatarController(QObject):
         if self.vts is not None:
             self.vts.play_action(action)
 
-    def set_speaking(self, speaking: bool) -> None:
+    def _apply_driver_speaking(self, speaking: bool) -> None:
         self.speaking = bool(speaking)
         self.png.set_speaking(self.speaking)
         if self.embedded is not None:
@@ -188,6 +261,47 @@ class AvatarController(QObject):
             self.vts.set_speaking(self.speaking)
             if not self.speaking:
                 self.vts.set_mouth_open(0.0)
+        if not self.speaking:
+            self.set_mouth_open(0.0)
+
+    def set_speaking(self, speaking: bool) -> None:
+        self._audio_speaking = bool(speaking)
+        self.cancel_text_speech(reset_mouth=False)
+        self._apply_driver_speaking(self._audio_speaking)
+
+    def feed_text_speech(self, turn_id: str, text: str) -> None:
+        if self._audio_speaking:
+            return
+        frames = text_to_lip_frames(text)
+        if not frames:
+            return
+        normalized_turn = str(turn_id or '')
+        if normalized_turn != self._text_turn_id:
+            self._text_lip_queue.clear()
+            self._text_turn_id = normalized_turn
+        self._text_lip_queue.extend(frames)
+        if not self._text_speaking:
+            self._text_speaking = True
+            self._apply_driver_speaking(True)
+        if not self._text_lip_timer.isActive():
+            self._text_lip_timer.start()
+
+    def cancel_text_speech(self, turn_id: str = '', *, reset_mouth: bool = True) -> None:
+        if turn_id and self._text_turn_id and str(turn_id) != self._text_turn_id:
+            return
+        self._text_lip_timer.stop()
+        self._text_lip_queue.clear()
+        self._text_turn_id = ''
+        if self._text_speaking:
+            self._text_speaking = False
+            if reset_mouth and not self._audio_speaking:
+                self._apply_driver_speaking(False)
+
+    def _tick_text_lip(self) -> None:
+        if self._audio_speaking or not self._text_lip_queue:
+            self.cancel_text_speech(reset_mouth=not self._audio_speaking)
+            return
+        self.set_mouth_open(self._text_lip_queue.popleft())
 
     def set_mouth_open(self, value: float) -> None:
         self.png.set_mouth_open(value)

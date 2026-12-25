@@ -572,6 +572,8 @@ class MainWindow(QMainWindow):
         kind = str(event.get('kind') or '')
         payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
         if kind == 'turn.started':
+            if self.avatar_controller is not None:
+                self.avatar_controller.cancel_text_speech()
             if self.tts_enabled and not self.dialogue.cancel_requested:
                 self.speech.begin(turn_id)
             return
@@ -580,8 +582,19 @@ class MainWindow(QMainWindow):
             self._handle_stream_chunk(delta)
             if self.tts_enabled and not self.dialogue.cancel_requested:
                 self.speech.append_text(turn_id, delta)
-        elif kind == 'dialogue.final' and self.tts_enabled and not self.dialogue.cancel_requested:
-            self.speech.finish(turn_id, str(payload.get('text') or ''))
+            elif not self.tts_enabled and not self.dialogue.cancel_requested and self.avatar_controller is not None:
+                self.avatar_controller.feed_text_speech(turn_id, delta)
+        elif kind == 'dialogue.final':
+            final_text = str(payload.get('text') or '')
+            if self.tts_enabled and not self.dialogue.cancel_requested:
+                self.speech.finish(turn_id, final_text)
+            elif (
+                not self.tts_enabled
+                and not self.dialogue.cancel_requested
+                and self.avatar_controller is not None
+                and not self.streaming_text
+            ):
+                self.avatar_controller.feed_text_speech(turn_id, final_text)
         elif kind == 'emotion.changed':
             self.set_emotion(str(payload.get('emotion') or 'neutral'))
         elif kind == 'action.requested' and self.avatar_controller is not None:
@@ -589,6 +602,8 @@ class MainWindow(QMainWindow):
         elif kind == 'tool.started':
             self.status_label.setText(f"Monika is using {payload.get('tool', 'a tool')}...")
         elif kind == 'turn.cancelled':
+            if self.avatar_controller is not None:
+                self.avatar_controller.cancel_text_speech()
             self.speech.cancel('turn cancelled')
             self.send_button.setEnabled(False)
             self.send_button.setText('Stopping...')
@@ -821,6 +836,7 @@ class MainWindow(QMainWindow):
     def _stop_avatar_speaking(self) -> None:
         self.presentation.stop_audio()
         if self.avatar_controller is not None:
+            self.avatar_controller.cancel_text_speech(reset_mouth=False)
             self.avatar_controller.set_speaking(False)
             self.avatar_controller.set_mouth_open(0.0)
 

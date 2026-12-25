@@ -143,6 +143,26 @@
     "pout": {
       "motions": ["Shake"],
       "fallback_emotion": "concerned"
+    },
+    "chuckle": {
+      "motions": ["Nod", "Idle"],
+      "fallback_emotion": "happy"
+    },
+    "sigh": {
+      "motions": ["Idle"],
+      "fallback_emotion": "concerned"
+    },
+    "blush_away": {
+      "motions": ["Shake", "Idle"],
+      "fallback_emotion": "shy"
+    },
+    "think": {
+      "motions": ["Idle"],
+      "fallback_emotion": "thinking"
+    },
+    "cheer": {
+      "motions": ["Nod", "Idle"],
+      "fallback_emotion": "happy"
     }
   }
 }
