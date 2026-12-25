@@ -601,23 +601,20 @@ test('Neuro-style saccade-and-hold eye darts and closed autonomous micro-express
   perf.enableIdleLife(true)
   perf.setGazeEnabled(true)
 
-  // Saccade-and-hold fires after the initial 2.4s hold and triggers blink assist on large jumps.
-  let sawBlinkAssist = false
+  // Saccade-and-hold fires after the calmer 2.8s hold WITHOUT firing extra idle speech blinks.
   let sawDart = false
-  for (let i = 0; i < 65; i++) {
-    perf.update(50) // up to 3.25s
-    if (perf._blinkAssistElapsed >= 0)
-      sawBlinkAssist = true
+  for (let i = 0; i < 72; i++) {
+    perf.update(50) // up to 3.6s
+    assert.equal(perf._speechBlinkElapsed, -1, 'idle saccade should not trigger extra speaking blinks')
     if (Math.abs(perf.gazeCurrent.x) > 0.25)
       sawDart = true
   }
   assert.ok(sawDart, `expected brisk saccade eye dart > 0.25, got ${perf.gazeCurrent.x}`)
-  assert.ok(sawBlinkAssist, 'expected blink assist on large saccade jump > 0.30')
 
-  // Autonomous micro-expression triggers between 6s and 9s (we are at 3.25s) and never opens mouth.
+  // Autonomous micro-expression triggers between 6s and 9s (we are at 3.6s) and never opens mouth.
   let sawMicro = false
-  for (let i = 0; i < 120; i++) {
-    perf.update(50) // up to 9.25s
+  for (let i = 0; i < 115; i++) {
+    perf.update(50) // up to 9.35s
     const off = perf._collectOffsets()
     assert.equal(off.get('ParamMouthOpenY') || 0, 0, 'autonomous micro-expression must keep mouth closed')
     if (perf.activeMicro && !sawMicro)
@@ -865,4 +862,47 @@ test('hair brush drives bounded real-WASM physics wind and settles cleanly back 
       settledMax = Math.max(settledMax, Math.abs(endVals[idx]))
     assert.ok(settledMax < 0.05, `expected hair chains to settle near rest, got ${settledMax}`)
   })
+})
+
+test('idle blinking stays calm while speaking blinks livelier over 60s in real WASM', async () => {
+  const countMode = async (speaking) => {
+    let count = 0
+    await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, player }) => {
+      rt.p2l_behaviors(rig, 1 | 2)
+      const eyeL = paramIds.indexOf('ParamEyeLOpen')
+      assert.ok(eyeL >= 0)
+      const perf = new P2LPerformance(ranges)
+      perf.enableIdleLife(true)
+      perf.setGazeEnabled(true)
+      if (speaking) {
+        perf.setSpeaking(true)
+        perf.setMouth(0.5)
+      }
+      const dt = 1 / 60
+      let inBlink = false
+      for (let f = 0; f < 3600; f++) {
+        perf.update(dt * 1000)
+        perf.applyToPlayer(player)
+        rt.p2l_update(rig, dt)
+        const v = player.parameterValues()[eyeL]
+        perf.captureValues(player)
+        if (!inBlink && v < 0.25) {
+          inBlink = true
+          count++
+        }
+        else if (inBlink && v > 0.7) {
+          inBlink = false
+        }
+      }
+    })
+    return count
+  }
+
+  const idleBlinks = await countMode(false)
+  const speakingBlinks = await countMode(true)
+  assert.ok(idleBlinks >= 10 && idleBlinks <= 18, `expected calm idle blink rate (10..18/min), got ${idleBlinks}`)
+  assert.ok(
+    speakingBlinks >= idleBlinks + 6 && speakingBlinks <= 36,
+    `expected livelier speaking blink rate (${idleBlinks + 6}..36/min), got ${speakingBlinks} (idle=${idleBlinks})`,
+  )
 })

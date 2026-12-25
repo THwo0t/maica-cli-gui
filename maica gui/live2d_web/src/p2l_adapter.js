@@ -176,17 +176,21 @@ const IDLE_HABIT_INTERVALS = [26, 33, 29, 36]
 const IDLE_HABIT_SEQUENCE = ['sigh', 'think', 'chuckle', 'blush_away']
 
 // Neuro-sama inspired saccade-and-hold eye dart pattern: [nx, ny, holdSec].
+// Calm holds keep idle eyes natural without triggering extra blinks (built-in WASM BLINK owns idle ~14/min).
 const SACCADE_DART_PATTERN = [
-  [0.0, 0.0, 2.4],
-  [-0.38, 0.16, 1.5],
   [0.0, 0.0, 2.8],
-  [0.36, -0.12, 1.4],
-  [0.42, 0.24, 1.3],
-  [0.0, 0.0, 3.1],
-  [-0.30, -0.18, 1.5],
-  [0.22, 0.28, 1.3],
+  [-0.38, 0.16, 1.9],
+  [0.0, 0.0, 3.6],
+  [0.36, -0.12, 1.8],
+  [0.42, 0.24, 1.7],
+  [0.0, 0.0, 4.0],
+  [-0.30, -0.18, 2.0],
+  [0.22, 0.28, 1.8],
 ]
-const BLINK_ASSIST_DURATION_SEC = 0.13
+
+// Extra natural blinks layered only while speaking (avoids double-blinking over mid-blink built-in eyes).
+const SPEECH_BLINK_INTERVALS = [2.4, 3.1, 2.2, 3.4, 2.6]
+const SPEECH_BLINK_DURATION_SEC = 0.14
 
 // High-frequency autonomous micro-expressions (softened 0.45x on hover, cleared on speech/action).
 const MICRO_EXPRESSION_INTERVALS = [6.5, 8.5, 7.2, 10.0, 8.0]
@@ -403,7 +407,9 @@ export class P2LPerformance {
     this._saccadeIndex = 0
     this._saccadeElapsed = 0
     this._saccadeEngaged = false
-    this._blinkAssistElapsed = -1
+    this._speechBlinkSec = 0
+    this._speechBlinkIndex = 0
+    this._speechBlinkElapsed = -1
     this.activeMicro = null
     this._microQuietSec = 0
     this._microIndex = 0
@@ -663,22 +669,19 @@ export class P2LPerformance {
     this.mouthCurrent = blend(this.mouthCurrent, target, elapsed, Math.max(10, tau))
     this.mouthWeight = blend(this.mouthWeight, this.speaking ? 1 : 0, elapsed, Math.max(10, this.releaseMs))
 
-    // Saccade-and-hold eye darts when idle; keep smooth 340ms return right after pointer leave.
+    // Saccade-and-hold eye darts when idle (paused during speech); built-in WASM BLINK owns calm idle blinks.
     let eyeTargetX = this.gazeTarget.x
     let eyeTargetY = this.gazeTarget.y
     let headTargetX = this.gazeTarget.x
     let headTargetY = this.gazeTarget.y
-    if (!this.pointerActive && this.idleEnabled) {
+    if (!this.pointerActive && this.idleEnabled && !this.speaking) {
       let curDart = SACCADE_DART_PATTERN[this._saccadeIndex % SACCADE_DART_PATTERN.length]
       this._saccadeElapsed += dtSec
       while (this._saccadeElapsed >= curDart[2]) {
         this._saccadeElapsed -= curDart[2]
-        const prevDart = curDart
         this._saccadeIndex = (this._saccadeIndex + 1) % SACCADE_DART_PATTERN.length
         curDart = SACCADE_DART_PATTERN[this._saccadeIndex]
         this._saccadeEngaged = true
-        if (Math.hypot(curDart[0] - prevDart[0], curDart[1] - prevDart[1]) > 0.30)
-          this._blinkAssistElapsed = 0
       }
       if (this._saccadeEngaged) {
         eyeTargetX = curDart[0]
@@ -687,10 +690,28 @@ export class P2LPerformance {
         headTargetY = eyeTargetY * 0.38
       }
     }
-    if (this._blinkAssistElapsed >= 0) {
-      this._blinkAssistElapsed += dtSec
-      if (this._blinkAssistElapsed >= BLINK_ASSIST_DURATION_SEC)
-        this._blinkAssistElapsed = -1
+    else if (this.speaking) {
+      this._saccadeEngaged = false
+    }
+
+    // Extra natural speaking-cadence blinks (only while actively talking and eyes are currently open).
+    if (this.speaking && this.mouthLevel() > 0.05) {
+      this._speechBlinkSec += dtSec
+      const nextBlinkInterval = SPEECH_BLINK_INTERVALS[this._speechBlinkIndex % SPEECH_BLINK_INTERVALS.length]
+      if (this._speechBlinkSec >= nextBlinkInterval) {
+        this._speechBlinkSec = 0
+        this._speechBlinkIndex++
+        if (this._speechBlinkElapsed < 0 && (this.lastValues.get('ParamEyeLOpen') ?? 1) > 0.55)
+          this._speechBlinkElapsed = 0
+      }
+    }
+    else {
+      this._speechBlinkSec = 0
+    }
+    if (this._speechBlinkElapsed >= 0) {
+      this._speechBlinkElapsed += dtSec
+      if (this._speechBlinkElapsed >= SPEECH_BLINK_DURATION_SEC)
+        this._speechBlinkElapsed = -1
     }
     const eyeTau = this.pointerActive ? 95 : (this._saccadeEngaged ? 55 : 340)
     const headTau = this.pointerActive ? 185 : (this._saccadeEngaged ? 230 : 440)
@@ -876,10 +897,10 @@ export class P2LPerformance {
         add('ParamMouthForm', 0.045 * Math.sin(t * 0.62 + 0.3))
     }
 
-    if (this._blinkAssistElapsed >= 0) {
-      const blinkDip = bell(this._blinkAssistElapsed / BLINK_ASSIST_DURATION_SEC, 0.42)
-      add('ParamEyeLOpen', -0.92 * blinkDip)
-      add('ParamEyeROpen', -0.92 * blinkDip)
+    if (this._speechBlinkElapsed >= 0) {
+      const blinkDip = bell(this._speechBlinkElapsed / SPEECH_BLINK_DURATION_SEC, 0.42)
+      add('ParamEyeLOpen', -0.95 * blinkDip)
+      add('ParamEyeROpen', -0.95 * blinkDip)
     }
 
     if (this.activeMicro && !this.speaking && !this.activeGesture && !this.activePoke && !this.activeTap) {
