@@ -4,90 +4,85 @@
     "neutral": {
       "expressions": [],
       "parameters": {
-        "ParamMouthForm": 0.06,
-        "ParamBrowLY": 0.04,
-        "ParamBrowRY": 0.04
+        "ParamMouthForm": 0.0,
+        "ParamBrowLY": 0.02,
+        "ParamBrowRY": 0.02
       }
     },
     "smile": {
       "expressions": [],
       "parameters": {
-        "ParamCheek": 0.26,
-        "ParamMouthOpenY": 0.24,
-        "ParamMouthForm": 0.72,
-        "ParamA": 0.28,
+        "ParamCheek": 0.24,
+        "ParamMouthForm": 0.62,
         "ParamMouthCornerL": 0.28,
         "ParamMouthCornerR": 0.28,
         "ParamBrowLY": 0.16,
         "ParamBrowRY": 0.16,
-        "ParamAngleZ": 1.8
+        "ParamAngleZ": 1.5
       }
     },
     "happy": {
       "expressions": [],
       "parameters": {
-        "ParamCheek": 0.50,
-        "ParamMouthOpenY": 0.48,
-        "ParamMouthForm": 0.94,
-        "ParamA": 0.56,
-        "ParamMouthCornerL": 0.44,
-        "ParamMouthCornerR": 0.44,
-        "ParamEyeLOpen": 0.90,
-        "ParamEyeROpen": 0.90,
+        "ParamCheek": 0.52,
+        "ParamMouthForm": 0.96,
+        "ParamMouthCornerL": 0.52,
+        "ParamMouthCornerR": 0.52,
+        "ParamMouthPuckerWiden": 0.24,
+        "ParamEyeLOpen": 0.86,
+        "ParamEyeROpen": 0.86,
+        "ParamEyeBallForm": 0.22,
         "ParamBrowLY": 0.34,
         "ParamBrowRY": 0.34,
-        "ParamAngleY": 2.2,
-        "ParamAngleZ": 3.2,
-        "ParamBodyAngleZ": 1.5
+        "ParamAngleY": 2.0,
+        "ParamAngleZ": 2.5,
+        "ParamBodyAngleZ": 1.2
       }
     },
     "gentle": {
       "expressions": [],
       "parameters": {
-        "ParamCheek": 0.28,
-        "ParamMouthForm": 0.62,
-        "ParamEyeLOpen": 0.90,
-        "ParamEyeROpen": 0.90,
-        "ParamBrowLY": 0.10,
-        "ParamBrowRY": 0.10,
-        "ParamAngleZ": 3.8,
-        "ParamBodyAngleZ": 1.8
+        "ParamCheek": 0.26,
+        "ParamMouthForm": 0.48,
+        "ParamEyeLOpen": 0.88,
+        "ParamEyeROpen": 0.88,
+        "ParamBrowLY": 0.08,
+        "ParamBrowRY": 0.08,
+        "ParamAngleZ": 2.8,
+        "ParamBodyAngleZ": 1.4
       }
     },
     "shy": {
       "expressions": [],
       "parameters": {
         "ParamCheek": 0.90,
-        "ParamMouthOpenY": 0.22,
-        "ParamMouthForm": 0.08,
-        "ParamMouthPuckerWiden": -0.48,
-        "ParamU": 0.58,
+        "ParamMouthForm": 0.10,
+        "ParamMouthPuckerWiden": -0.52,
+        "ParamMouthShrug": 0.18,
         "ParamEyeLOpen": 0.86,
         "ParamEyeROpen": 0.86,
-        "ParamBrowLY": -0.24,
-        "ParamBrowRY": -0.24,
-        "ParamAngleX": -4.5,
-        "ParamAngleY": -3.5,
-        "ParamAngleZ": -5.2,
-        "ParamBodyAngleZ": -2.0
+        "ParamBrowLY": -0.26,
+        "ParamBrowRY": -0.26,
+        "ParamAngleX": -4.2,
+        "ParamAngleY": -3.2,
+        "ParamAngleZ": -3.6,
+        "ParamBodyAngleZ": -1.6
       }
     },
     "playful": {
       "expressions": [],
       "parameters": {
         "ParamCheek": 0.34,
-        "ParamMouthOpenY": 0.26,
-        "ParamMouthForm": 0.76,
-        "ParamMouthX": 0.28,
-        "ParamMouthCornerL": 0.60,
-        "ParamMouthCornerR": -0.16,
-        "ParamI": 0.30,
-        "ParamEyeLOpen": 0.84,
+        "ParamMouthForm": 0.72,
+        "ParamMouthX": 0.34,
+        "ParamMouthCornerL": 0.68,
+        "ParamMouthCornerR": -0.24,
+        "ParamEyeLOpen": 0.82,
         "ParamEyeROpen": 0.98,
-        "ParamBrowLY": 0.40,
-        "ParamBrowRY": -0.22,
-        "ParamAngleZ": 5.2,
-        "ParamBodyAngleZ": 2.2
+        "ParamBrowLY": 0.42,
+        "ParamBrowRY": -0.24,
+        "ParamAngleZ": 3.6,
+        "ParamBodyAngleZ": 1.6
       }
     },
     "thinking": {
@@ -95,15 +90,15 @@
       "parameters": {
         "ParamMouthForm": -0.14,
         "ParamMouthX": 0.42,
-        "ParamMouthPuckerWiden": -0.45,
+        "ParamMouthPuckerWiden": -0.46,
         "ParamEyeLOpen": 0.88,
         "ParamEyeROpen": 0.98,
         "ParamBrowLY": 0.36,
         "ParamBrowRY": -0.28,
-        "ParamAngleX": 4.8,
-        "ParamAngleY": 3.5,
-        "ParamAngleZ": 5.6,
-        "ParamBodyAngleZ": 1.8
+        "ParamAngleX": 4.5,
+        "ParamAngleY": 3.0,
+        "ParamAngleZ": 3.8,
+        "ParamBodyAngleZ": 1.4
       }
     },
     "concerned": {
@@ -112,44 +107,42 @@
         "ParamCheek": 0.10,
         "ParamBrowLY": -0.44,
         "ParamBrowRY": -0.44,
-        "ParamMouthForm": -0.36,
-        "ParamMouthShrug": 0.34,
-        "ParamMouthPuckerWiden": -0.22,
+        "ParamMouthForm": -0.38,
+        "ParamMouthShrug": 0.36,
+        "ParamMouthPuckerWiden": -0.24,
         "ParamEyeLOpen": 0.90,
         "ParamEyeROpen": 0.90,
-        "ParamAngleY": -2.5,
-        "ParamAngleZ": -2.8
+        "ParamAngleY": -2.4,
+        "ParamAngleZ": -2.2
       }
     },
     "sad": {
       "expressions": [],
       "parameters": {
-        "ParamBrowLY": -0.56,
-        "ParamBrowRY": -0.56,
-        "ParamMouthForm": -0.52,
-        "ParamMouthShrug": 0.44,
+        "ParamBrowLY": -0.58,
+        "ParamBrowRY": -0.58,
+        "ParamMouthForm": -0.56,
+        "ParamMouthShrug": 0.48,
         "ParamEyeLOpen": 0.84,
         "ParamEyeROpen": 0.84,
-        "ParamAngleY": -5.5,
-        "ParamAngleZ": -3.2,
-        "ParamBodyAngleY": -2.0
+        "ParamAngleY": -5.0,
+        "ParamAngleZ": -2.6,
+        "ParamBodyAngleY": -1.8
       }
     },
     "surprised": {
       "expressions": [],
       "parameters": {
-        "ParamCheek": 0.22,
-        "ParamMouthOpenY": 0.32,
-        "ParamO": 0.82,
-        "ParamMouthFunnel": 0.52,
-        "ParamMouthPuckerWiden": -0.52,
+        "ParamCheek": 0.20,
+        "ParamMouthForm": -0.05,
+        "ParamMouthPuckerWiden": -0.58,
         "ParamEyeLOpen": 1.0,
         "ParamEyeROpen": 1.0,
-        "ParamEyeBallForm": -0.32,
-        "ParamBrowLY": 0.76,
-        "ParamBrowRY": 0.76,
-        "ParamAngleY": 3.2,
-        "ParamBodyAngleY": 1.5
+        "ParamEyeBallForm": -0.34,
+        "ParamBrowLY": 0.78,
+        "ParamBrowRY": 0.78,
+        "ParamAngleY": 2.8,
+        "ParamBodyAngleY": 1.2
       }
     }
   },

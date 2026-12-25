@@ -38,20 +38,24 @@ option in Settings -> Avatar.
   classified as `role=tooth_b`, and dual-lobe `tongue.png` `243x108`), mouth
   meshes were upgraded (`ArtMeshToothB`: `52`, `ArtMeshToothT`: `80`,
   `ArtMeshTongue`: `45`, `ArtMeshMouthOpen`: `93`, `ArtMeshMouthClose`: `93`),
-  `m19` (`mouth.outline`) was disabled, `m7` (`teeth=16`) and `m22`
-  (`share=30.0`) were tuned, and the `.p2lrt` was re-exported losslessly
-  (`losses: []`, 3.18 MB).
+  `m19` (`mouth.outline`) and `m9` (`face.neck`, which sheared `ArtMeshNeck`
+  mid-band oppositely under `AngleZ` tilts) were disabled, `neck.png`'s collar
+  blend was smoothed, `m7` (`teeth=16`) and `m22` (`share=20.0`) were tuned,
+  and the `.p2lrt` was re-exported losslessly (`losses: []`, 3.18 MB).
 - **Runtime**: Played locally by the MIT-licensed `p2l-runtime` WebAssembly
   module and player (`maica gui/live2d_web/src/p2l.js` and
   `maica gui/live2d_web/public/p2l_runtime.wasm`), driven by `p2l_adapter.js`
-  with non-locking base-parameter pose/blink/resting-mouth composition (clean
-  speech handoff without double-adding), eye-led soft mouse gaze centered on
-  eye level (built-in `LOOK` disabled to avoid ±30° corner head roll),
-  saccade-and-hold eye darts with blink assist, high-frequency autonomous
-  micro-expressions, organic idle life, enriched 5-vowel speech cadence,
-  smooth gaze return, emotion-transition micro-accents, quiet-time spontaneous
-  habits, and 9 procedural gestures (`nod`, `wave`, `surprise`, `pout`,
-  `chuckle`, `sigh`, `blush_away`, `think`, `cheer`).
+  with closed-at-rest varied emotions (`neutral` startup, open mouth reserved
+  for speech and brief reactive `surprise`/`chuckle`/`cheer` gestures),
+  non-locking base-parameter pose/blink/resting-mouth composition (tightened
+  `AngleZ` limits `[-6.5, 6.5]`, clean speech handoff without double-adding),
+  eye-led soft mouse gaze centered on eye level (built-in `LOOK` disabled to
+  avoid ±30° corner head roll), saccade-and-hold eye darts with blink assist,
+  closed high-frequency autonomous micro-expressions, organic idle life,
+  enriched 5-vowel speech cadence, smooth gaze return, emotion-transition
+  micro-accents, quiet-time spontaneous habits, and 9 procedural gestures
+  (`nod`, `wave`, `surprise`, `pout`, `chuckle`, `sigh`, `blush_away`, `think`,
+  `cheer`).
 - **Mapping**: `maica_avatar_map.json` maps all 10 MAICA standard emotions
   (using non-locking parameter sets with `expressions: []` so baked presets
   cannot freeze blinking or prop the mouth open) and 9 standard actions (with

@@ -25,7 +25,7 @@ const BASE_PARAMETERS = new Set([
 const BASE_SAFE_LIMITS = {
   ParamAngleX: [-15, 15],
   ParamAngleY: [-10, 10],
-  ParamAngleZ: [-9, 9],
+  ParamAngleZ: [-6.5, 6.5],
   ParamBodyAngleX: [-5.5, 5.5],
   ParamBodyAngleY: [-4.0, 4.0],
   ParamEyeBallX: [-0.78, 0.78],
@@ -66,7 +66,7 @@ function proceduralGestureOffsets(name, elapsedSec, durationSec, scale = 1.0) {
     // Cheerful head tilt & body sway with zero mouth opening.
     const sway = Math.sin(u * Math.PI * 2.0) * env
     const primary = bell(u, 0.28)
-    offsets.ParamAngleZ = (7.0 * Math.max(0, sway) - 4.0 * Math.max(0, -sway)) + 1.5 * primary
+    offsets.ParamAngleZ = (5.2 * Math.max(0, sway) - 3.2 * Math.max(0, -sway)) + 1.0 * primary
     offsets.ParamBodyAngleZ = 3.5 * Math.max(0, sway) - 2.0 * Math.max(0, -sway)
     offsets.ParamAngleY = 3.0 * env
     offsets.ParamAngleX = 2.5 * Math.sin(u * Math.PI * 1.5) * env
@@ -82,12 +82,13 @@ function proceduralGestureOffsets(name, elapsedSec, durationSec, scale = 1.0) {
     offsets.ParamBodyLean = -2.0 * recoil
     offsets.ParamBrowLY = 0.45 * recoil
     offsets.ParamBrowRY = 0.45 * recoil
-    offsets.ParamO = 0.35 * (u < 0.72 ? bell(u / 0.72, 0.32) : 0)
-    mouthAccent = u < 0.65 ? 0.22 * bell(u / 0.65, 0.34) : 0
+    offsets.ParamO = 0.72 * (u < 0.72 ? bell(u / 0.72, 0.32) : 0)
+    offsets.ParamMouthFunnel = 0.45 * (u < 0.72 ? bell(u / 0.72, 0.32) : 0)
+    mouthAccent = u < 0.65 ? 0.34 * bell(u / 0.65, 0.32) : 0
   }
   else if (name === 'pout') {
     offsets.ParamAngleX = -6.5 * env
-    offsets.ParamAngleZ = -6.0 * env
+    offsets.ParamAngleZ = -4.5 * env
     offsets.ParamBodyAngleZ = -2.5 * env
     offsets.ParamBrowLY = -0.28 * env
     offsets.ParamBrowRY = -0.28 * env
@@ -99,12 +100,12 @@ function proceduralGestureOffsets(name, elapsedSec, durationSec, scale = 1.0) {
     const bob = Math.sin(u * Math.PI * 2.5)
     offsets.ParamEyeLOpen = -0.52 * env
     offsets.ParamEyeROpen = -0.52 * env
-    offsets.ParamAngleZ = 4.2 * Math.sin(u * Math.PI * 2.0) * env
+    offsets.ParamAngleZ = 3.8 * Math.sin(u * Math.PI * 2.0) * env
     offsets.ParamAngleY = -2.2 * Math.abs(bob) * env
     offsets.ParamCheek = 0.28 * env
     offsets.ParamMouthForm = 0.35 * env
-    offsets.ParamA = 0.25 * env
-    mouthAccent = 0.24 * env * (0.45 + 0.55 * bob * bob)
+    offsets.ParamA = 0.32 * env
+    mouthAccent = 0.36 * env * (0.45 + 0.55 * bob * bob)
   }
   else if (name === 'sigh') {
     offsets.ParamAngleY = -4.5 * env
@@ -114,13 +115,13 @@ function proceduralGestureOffsets(name, elapsedSec, durationSec, scale = 1.0) {
     offsets.ParamBrowRY = -0.22 * env
     offsets.ParamEyeLOpen = -0.22 * env
     offsets.ParamEyeROpen = -0.22 * env
-    offsets.ParamU = 0.25 * env
-    mouthAccent = u < 0.65 ? 0.14 * bell(u / 0.65, 0.35) : 0
+    offsets.ParamU = 0.20 * env
+    mouthAccent = 0
   }
   else if (name === 'blush_away') {
     offsets.ParamEyeBallX = -0.50 * bell(u, 0.38)
     offsets.ParamAngleX = -6.5 * env
-    offsets.ParamAngleZ = -4.5 * env
+    offsets.ParamAngleZ = -3.8 * env
     offsets.ParamAngleY = -2.2 * env
     offsets.ParamCheek = 0.45 * env
     offsets.ParamMouthPuckerWiden = -0.25 * env
@@ -128,7 +129,7 @@ function proceduralGestureOffsets(name, elapsedSec, durationSec, scale = 1.0) {
   else if (name === 'think') {
     offsets.ParamAngleX = 5.5 * env
     offsets.ParamAngleY = 3.2 * env
-    offsets.ParamAngleZ = 5.5 * env
+    offsets.ParamAngleZ = 4.2 * env
     offsets.ParamBrowLY = 0.25 * env
     offsets.ParamBrowRY = -0.22 * env
     offsets.ParamEyeBallX = 0.34 * env
@@ -140,14 +141,14 @@ function proceduralGestureOffsets(name, elapsedSec, durationSec, scale = 1.0) {
     const sway = Math.sin(u * Math.PI * 2.0) * env
     offsets.ParamAngleY = 5.0 * env
     offsets.ParamBodyAngleY = 3.2 * env
-    offsets.ParamAngleZ = 5.5 * sway
+    offsets.ParamAngleZ = 4.5 * sway
     offsets.ParamBodyAngleZ = 3.0 * sway
     offsets.ParamBrowLY = 0.32 * env
     offsets.ParamBrowRY = 0.32 * env
     offsets.ParamMouthForm = 0.42 * env
     offsets.ParamCheek = 0.30 * env
-    offsets.ParamA = 0.30 * env
-    mouthAccent = u < 0.72 ? 0.26 * bell(u / 0.72, 0.38) : 0
+    offsets.ParamA = 0.36 * env
+    mouthAccent = u < 0.72 ? 0.40 * bell(u / 0.72, 0.38) : 0
   }
 
   if (s !== 1.0) {
@@ -203,50 +204,49 @@ function microExpressionOffsets(name, elapsedSec, durationSec, scale = 1.0) {
   const s = clamp(Number.isFinite(Number(scale)) ? Number(scale) : 1.0, 0, 1) * env
   const offsets = {}
   if (name === 'curious_oh') {
-    offsets.ParamMouthOpenY = 0.24 * s
-    offsets.ParamO = 0.42 * s
-    offsets.ParamMouthPuckerWiden = -0.30 * s
+    offsets.ParamMouthPuckerWiden = -0.34 * s
+    offsets.ParamMouthX = 0.14 * s
     offsets.ParamBrowLY = 0.28 * s
     offsets.ParamBrowRY = 0.18 * s
-    offsets.ParamAngleZ = 3.6 * s
+    offsets.ParamAngleZ = 2.2 * s
     offsets.ParamEyeBallForm = -0.18 * s
   }
   else if (name === 'soft_smirk') {
-    offsets.ParamMouthCornerL = 0.34 * s
-    offsets.ParamMouthCornerR = -0.08 * s
-    offsets.ParamMouthX = 0.18 * s
-    offsets.ParamMouthForm = 0.24 * s
+    offsets.ParamMouthCornerL = 0.36 * s
+    offsets.ParamMouthCornerR = -0.10 * s
+    offsets.ParamMouthX = 0.20 * s
+    offsets.ParamMouthForm = 0.26 * s
     offsets.ParamBrowLY = 0.22 * s
     offsets.ParamBrowRY = -0.14 * s
-    offsets.ParamAngleZ = 2.8 * s
+    offsets.ParamAngleZ = 2.0 * s
     offsets.ParamCheek = 0.14 * s
   }
   else if (name === 'relaxed_breath') {
     offsets.ParamEyeLOpen = -0.14 * s
     offsets.ParamEyeROpen = -0.14 * s
-    offsets.ParamAngleY = 1.4 * s
-    offsets.ParamBodyAngleY = 1.0 * s
-    offsets.ParamMouthForm = 0.10 * s
+    offsets.ParamAngleY = 1.2 * s
+    offsets.ParamBodyAngleY = 0.9 * s
+    offsets.ParamMouthForm = 0.12 * s
   }
   else if (name === 'bright_sparkle') {
-    offsets.ParamMouthOpenY = 0.26 * s
-    offsets.ParamMouthForm = 0.32 * s
-    offsets.ParamA = 0.22 * s
+    offsets.ParamMouthForm = 0.34 * s
+    offsets.ParamMouthCornerL = 0.22 * s
+    offsets.ParamMouthCornerR = 0.22 * s
     offsets.ParamCheek = 0.24 * s
     offsets.ParamEyeBallForm = 0.20 * s
     offsets.ParamBrowLY = 0.20 * s
     offsets.ParamBrowRY = 0.20 * s
-    offsets.ParamAngleZ = -2.6 * s
+    offsets.ParamAngleZ = -2.0 * s
   }
   else if (name === 'subtle_ponder') {
-    offsets.ParamMouthX = 0.26 * s
-    offsets.ParamMouthPuckerWiden = -0.28 * s
+    offsets.ParamMouthX = 0.28 * s
+    offsets.ParamMouthPuckerWiden = -0.30 * s
     offsets.ParamMouthForm = -0.12 * s
     offsets.ParamBrowLY = 0.20 * s
     offsets.ParamBrowRY = -0.20 * s
-    offsets.ParamAngleX = 2.8 * s
-    offsets.ParamAngleY = 1.8 * s
-    offsets.ParamAngleZ = 3.0 * s
+    offsets.ParamAngleX = 2.6 * s
+    offsets.ParamAngleY = 1.6 * s
+    offsets.ParamAngleZ = 2.2 * s
   }
   return offsets
 }

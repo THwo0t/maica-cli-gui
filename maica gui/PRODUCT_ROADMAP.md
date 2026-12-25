@@ -3,17 +3,20 @@
 ## Current delivery
 
 v0.23.2 remodels Monika's mouth into a clean-masked, high-density 5-layer 3x
-kit (adding a native `tooth_b` lower-teeth arch, disabling stiff `m19` outline,
-tuning `m7` `teeth=16` and `m22` `share=30.0`, lossless `.p2lrt` rebuild) and
-adds a Neuro-sama inspired living face engine: varied open/parted/closed
-emotions (`neutral` startup), base-layer `ParamMouthOpenY` ↔ speech handoff
-without double-adding, saccade-and-hold eye darts with blink assist,
-high-frequency autonomous micro-expressions, and livelier talking cadence.
+kit (adding a native `tooth_b` lower-teeth arch, disabling stiff `m19` outline
+and broken `m9` `face.neck` shear, smoothing `neck.png`, tuning `m7` `teeth=16`
+and `m22` `share=20.0`, lossless `.p2lrt` rebuild) and adds a living face
+engine with closed-at-rest varied emotions (`neutral` startup; open mouth
+reserved for speech and brief reactive `surprise`/`chuckle`/`cheer` gestures),
+tightened `AngleZ` headroom (`[-6.5, 6.5]`), saccade-and-hold eye darts with
+blink assist, closed autonomous micro-expressions, and livelier talking
+cadence.
 
 The [v0.23.2 plan](docs/plans/v0.23.2_PLAN.md) and
 [release notes](docs/releases/RELEASE_NOTES_v0.23.2.md) record the visual QA
-(close-up and 520px desktop scale), real-WASM tests, and offscreen regression
-verification. Live Wayland desktop acceptance is pending before continuing to:
+(close-up, 9-pose neck stress check, and 520px desktop scale), real-WASM tests,
+and offscreen regression verification. Live Wayland desktop re-acceptance is
+pending before continuing to:
 
 - **v0.23.3**: Pure animation, expression, and physics mouse interaction
   (intimate feedback without forced dialogue bubbles or popups).

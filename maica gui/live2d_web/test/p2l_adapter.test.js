@@ -294,52 +294,28 @@ test('emotions never freeze natural blinking in real WASM runtime', async () => 
   })
 })
 
-test('Neuro-style resting mouth shapes stay distinct while wave keeps mouth closed and settles cleanly', async () => {
+test('all 10 resting emotions stay closed, wave stays closed and settles, and reactive gestures open briefly', async () => {
   await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, avatarMap, player }) => {
     assert.ok(!avatarMap.actions.wave.motions.some(m => m.toLowerCase() === 'talk'))
 
     const mouthIdx = paramIds.indexOf('ParamMouthOpenY')
-    const paramOIdx = paramIds.indexOf('ParamO')
     const angleZIdx = paramIds.indexOf('ParamAngleZ')
     const bodyZIdx = paramIds.indexOf('ParamBodyAngleZ')
-    assert.ok(mouthIdx >= 0 && paramOIdx >= 0 && angleZIdx >= 0 && bodyZIdx >= 0)
+    assert.ok(mouthIdx >= 0 && angleZIdx >= 0 && bodyZIdx >= 0)
 
     const perf = new P2LPerformance(ranges)
     const dt = 1 / 60
 
-    perf.setEmotion(avatarMap.emotions.neutral.parameters)
-    for (let f = 0; f < 60; f++) {
-      perf.update(dt * 1000)
-      perf.applyToPlayer(player)
-      rt.p2l_update(rig, dt)
+    for (const [emotion, rule] of Object.entries(avatarMap.emotions)) {
+      perf.setEmotion(rule.parameters)
+      for (let f = 0; f < 75; f++) {
+        perf.update(dt * 1000)
+        perf.applyToPlayer(player)
+        rt.p2l_update(rig, dt)
+        const val = player.parameterValues()[mouthIdx]
+        assert.ok(val < 0.02, `resting emotion ${emotion} opened mouth at frame ${f}: ${val}`)
+      }
     }
-    const neutralMouth = player.parameterValues()[mouthIdx]
-    assert.ok(neutralMouth < 0.05, `neutral opened mouth unexpectedly: ${neutralMouth}`)
-
-    perf.setEmotion(avatarMap.emotions.surprised.parameters)
-    for (let f = 0; f < 75; f++) {
-      perf.update(dt * 1000)
-      perf.applyToPlayer(player)
-      rt.p2l_update(rig, dt)
-    }
-    const surprisedVals = player.parameterValues()
-    assert.ok(
-      surprisedVals[mouthIdx] >= 0.22 && surprisedVals[mouthIdx] <= 0.40,
-      `surprised should hold small "o" opening (0.22..0.40), got ${surprisedVals[mouthIdx]}`,
-    )
-    assert.ok(surprisedVals[paramOIdx] > 0.5, `surprised should engage ParamO > 0.5, got ${surprisedVals[paramOIdx]}`)
-
-    perf.setEmotion(avatarMap.emotions.happy.parameters)
-    for (let f = 0; f < 75; f++) {
-      perf.update(dt * 1000)
-      perf.applyToPlayer(player)
-      rt.p2l_update(rig, dt)
-    }
-    const happyMouth = player.parameterValues()[mouthIdx]
-    assert.ok(
-      happyMouth >= 0.38 && happyMouth <= 0.56,
-      `happy should hold open :D smile (0.38..0.56), got ${happyMouth}`,
-    )
 
     perf.setEmotion({})
     for (let f = 0; f < 90; f++) {
@@ -360,7 +336,7 @@ test('Neuro-style resting mouth shapes stay distinct while wave keeps mouth clos
       perf.applyToPlayer(player)
       rt.p2l_update(rig, dt)
       const vals = player.parameterValues()
-      assert.ok(vals[mouthIdx] < 0.05, `wave flapped mouth open at frame ${f}: ${vals[mouthIdx]}`)
+      assert.ok(vals[mouthIdx] < 0.02, `wave flapped mouth open at frame ${f}: ${vals[mouthIdx]}`)
       peakAngleZ = Math.max(peakAngleZ, Math.abs(vals[angleZIdx]))
       peakBodyZ = Math.max(peakBodyZ, Math.abs(vals[bodyZIdx]))
       finalAngleZ = vals[angleZIdx]
@@ -372,6 +348,21 @@ test('Neuro-style resting mouth shapes stay distinct while wave keeps mouth clos
     assert.equal(perf._touchedBaseParams.size, 0)
     assert.ok(Math.abs(finalAngleZ) < 0.05, `wave did not settle back to rest (finalAngleZ=${finalAngleZ})`)
     assert.ok(Math.abs(finalBodyZ) < 0.05, `wave did not settle back to rest (finalBodyZ=${finalBodyZ})`)
+
+    // Reactive gestures open mouth briefly and settle back closed cleanly.
+    for (const action of ['surprise', 'chuckle', 'cheer']) {
+      assert.equal(perf.triggerAction(action), true)
+      let peakMouth = 0
+      for (let f = 0; f < 130; f++) {
+        perf.update(dt * 1000)
+        perf.applyToPlayer(player)
+        rt.p2l_update(rig, dt)
+        peakMouth = Math.max(peakMouth, player.parameterValues()[mouthIdx])
+      }
+      assert.ok(peakMouth > 0.15, `reactive gesture ${action} did not open mouth briefly (peak=${peakMouth})`)
+      const settledMouth = player.parameterValues()[mouthIdx]
+      assert.ok(settledMouth < 0.02, `reactive gesture ${action} left mouth open (final=${settledMouth})`)
+    }
   })
 })
 
@@ -555,7 +546,7 @@ test('real .p2lrt carries high-density 5-layer sculpted mouth geometry including
   })
 })
 
-test('speech lipSync hands off cleanly with happy resting mouth without double-adding', async () => {
+test('speech lipSync opens cleanly from closed happy rest without double-adding and returns closed', async () => {
   await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, avatarMap, player }) => {
     const mouthIdx = paramIds.indexOf('ParamMouthOpenY')
     assert.ok(mouthIdx >= 0)
@@ -569,7 +560,7 @@ test('speech lipSync hands off cleanly with happy resting mouth without double-a
       rt.p2l_update(rig, dt)
     }
     const restingOpen = player.parameterValues()[mouthIdx]
-    assert.ok(restingOpen >= 0.38 && restingOpen <= 0.56, `happy resting mouth unexpected: ${restingOpen}`)
+    assert.ok(restingOpen < 0.02, `happy resting mouth should stay closed, got ${restingOpen}`)
 
     perf.setSpeaking(true)
     perf.setMouth(0.65)
@@ -581,7 +572,7 @@ test('speech lipSync hands off cleanly with happy resting mouth without double-a
       peakSpeaking = Math.max(peakSpeaking, player.parameterValues()[mouthIdx])
     }
     const speakingOpen = player.parameterValues()[mouthIdx]
-    assert.ok(peakSpeaking <= 0.72, `speech double-added on top of happy resting mouth: peak=${peakSpeaking}`)
+    assert.ok(peakSpeaking <= 0.72, `speech overshot or double-added: peak=${peakSpeaking}`)
     assert.ok(speakingOpen >= 0.58 && speakingOpen <= 0.72, `speech did not track ~0.65: got ${speakingOpen}`)
 
     perf.setSpeaking(false)
@@ -592,13 +583,13 @@ test('speech lipSync hands off cleanly with happy resting mouth without double-a
     }
     const recoveredOpen = player.parameterValues()[mouthIdx]
     assert.ok(
-      recoveredOpen >= 0.38 && recoveredOpen <= 0.56,
-      `happy resting mouth did not recover after speech stopped: got ${recoveredOpen}`,
+      recoveredOpen < 0.02,
+      `happy resting mouth did not close cleanly after speech stopped: got ${recoveredOpen}`,
     )
   })
 })
 
-test('Neuro-style saccade-and-hold eye darts and autonomous micro-expressions trigger, soften on hover, and yield', () => {
+test('Neuro-style saccade-and-hold eye darts and closed autonomous micro-expressions trigger, soften on hover, and yield', () => {
   const perf = new P2LPerformance(rangeFixture([
     'ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleY', 'ParamBodyLean',
     'ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeBallX', 'ParamEyeBallY', 'ParamEyeBallForm',
@@ -622,21 +613,21 @@ test('Neuro-style saccade-and-hold eye darts and autonomous micro-expressions tr
   assert.ok(sawDart, `expected brisk saccade eye dart > 0.25, got ${perf.gazeCurrent.x}`)
   assert.ok(sawBlinkAssist, 'expected blink assist on large saccade jump > 0.30')
 
-  // Autonomous micro-expression triggers between 6s and 9s (we are at 3.25s).
+  // Autonomous micro-expression triggers between 6s and 9s (we are at 3.25s) and never opens mouth.
   let sawMicro = false
   for (let i = 0; i < 120; i++) {
     perf.update(50) // up to 9.25s
-    if (perf.activeMicro) {
+    const off = perf._collectOffsets()
+    assert.equal(off.get('ParamMouthOpenY') || 0, 0, 'autonomous micro-expression must keep mouth closed')
+    if (perf.activeMicro && !sawMicro)
       sawMicro = true
-      break
-    }
   }
-  assert.ok(sawMicro && perf.activeMicro, 'expected autonomous micro-expression between 6s and 9s')
+  assert.ok(sawMicro, 'expected autonomous micro-expression between 6s and 9s')
 
-  // Advance near micro-expression peak and compare idle vs hover (0.45x) amplitude.
-  for (let i = 0; i < 16; i++) perf.update(50)
-  assert.ok(perf.activeMicro, 'micro-expression ended before peak check')
+  // Trigger a fresh peak check cleanly and verify hover softening (0.45x) + zero mouth opening.
+  perf.activeMicro = { name: 'curious_oh', elapsedSec: 1.0, durationSec: 2.1 }
   const idleOffsets = perf._collectOffsets()
+  assert.equal(idleOffsets.get('ParamMouthOpenY') || 0, 0)
   const idleAngleZ = idleOffsets.get('ParamAngleZ') || 0
   perf.pointerActive = true
   const hoverOffsets = perf._collectOffsets()
@@ -652,4 +643,54 @@ test('Neuro-style saccade-and-hold eye darts and autonomous micro-expressions tr
   perf.activeMicro = { name: 'soft_smirk', elapsedSec: 0.5, durationSec: 2.3 }
   perf.setSpeaking(true)
   assert.equal(perf.activeMicro, null)
+})
+
+test('real .p2lrt ArtMeshNeck stays free of opposite-direction shear under AngleZ head tilts', async () => {
+  await withRealMonikaRig(async ({ rt, rig, paramIds }) => {
+    const td = new TextDecoder()
+    const readCStr = (ptr) => {
+      if (!ptr)
+        return ''
+      const mem = new Uint8Array(rt.memory.buffer)
+      let end = ptr
+      while (mem[end] !== 0) end++
+      return td.decode(mem.subarray(ptr, end))
+    }
+    rt.p2l_behaviors(rig, 0)
+    const angleZIdx = paramIds.indexOf('ParamAngleZ')
+    assert.ok(angleZIdx >= 0)
+    let neckIdx = -1
+    for (let i = 0; i < rt.p2l_mesh_count(rig); i++) {
+      if (readCStr(rt.p2l_mesh_id(rig, i)) === 'ArtMeshNeck') {
+        neckIdx = i
+        break
+      }
+    }
+    assert.ok(neckIdx >= 0, 'missing ArtMeshNeck')
+
+    const midBandX = (az) => {
+      for (let i = 0; i < paramIds.length; i++) rt.p2l_set_parameter(rig, i, 0)
+      rt.p2l_set_parameter(rig, angleZIdx, az)
+      rt.p2l_update(rig, 0.016)
+      const vc = rt.p2l_mesh_vertex_count(rig, neckIdx)
+      const verts = new Float32Array(rt.memory.buffer, rt.p2l_mesh_vertices(rig, neckIdx), vc * 2)
+      let sx = 0
+      let n = 0
+      for (let k = 0; k < vc; k++) {
+        const y = verts[k * 2 + 1]
+        if (y >= 710 && y < 760) {
+          sx += verts[k * 2]
+          n++
+        }
+      }
+      assert.ok(n > 0, 'expected neck vertices inside y=710..760 mid-band')
+      return sx / n
+    }
+
+    const baseX = midBandX(0)
+    const leftX = midBandX(-14)
+    const rightX = midBandX(14)
+    assert.ok(Math.abs(leftX - baseX) < 2.0, `ArtMeshNeck sheared at AngleZ=-14: delta=${leftX - baseX}`)
+    assert.ok(Math.abs(rightX - baseX) < 2.0, `ArtMeshNeck sheared at AngleZ=+14: delta=${rightX - baseX}`)
+  })
 })

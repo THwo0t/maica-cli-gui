@@ -115,7 +115,7 @@ class AvatarController(QObject):
         self.vts: VTubeStudioDriver | None = None
         self.embedded: Any = None
         self.backend = 'png'
-        self.current_emotion = 'smile'
+        self.current_emotion = 'neutral'
         self.speaking = False
         self._audio_speaking = False
         self._text_speaking = False
