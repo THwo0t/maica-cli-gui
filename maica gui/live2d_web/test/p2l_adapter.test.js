@@ -184,3 +184,183 @@ test('bundled Monika .p2lrt loads in real p2l_runtime.wasm and matches avatar ma
     rt.p2l_rig_free(rig)
   }
 })
+
+async function withRealMonikaRig(fn) {
+  const wasmPath = path.join(WEB_DIR, 'public', 'p2l_runtime.wasm')
+  const assetDir = path.join(REPO_ROOT, 'maica gui assets', 'runtime', 'live2d_monika')
+  const rigPath = path.join(assetDir, 'monika_master_a.p2lrt')
+  const mapPath = path.join(assetDir, 'maica_avatar_map.json')
+
+  const wasmBytes = fs.readFileSync(wasmPath)
+  const rigBytes = new Uint8Array(fs.readFileSync(rigPath))
+  const avatarMap = JSON.parse(fs.readFileSync(mapPath, 'utf-8'))
+
+  const { instance } = await WebAssembly.instantiate(wasmBytes, {})
+  const rt = instance.exports
+  const td = new TextDecoder()
+  const readCStr = (ptr) => {
+    if (!ptr)
+      return ''
+    const mem = new Uint8Array(rt.memory.buffer)
+    let end = ptr
+    while (mem[end] !== 0) end++
+    return td.decode(mem.subarray(ptr, end))
+  }
+
+  const ptr = rt.p2l_alloc(rigBytes.length)
+  new Uint8Array(rt.memory.buffer, ptr, rigBytes.length).set(rigBytes)
+  const rig = rt.p2l_rig_load(ptr, rigBytes.length, 0, 0)
+  rt.p2l_dealloc(ptr, rigBytes.length)
+  assert.ok(rig, 'monika_master_a.p2lrt failed to load in WASM runtime')
+
+  const out = rt.p2l_alloc(12)
+  const paramIds = []
+  const ranges = []
+  for (let i = 0; i < rt.p2l_parameter_count(rig); i++) {
+    const id = readCStr(rt.p2l_parameter_id(rig, i))
+    rt.p2l_parameter_range(rig, i, out, out + 4, out + 8)
+    const [min, max, def] = new Float32Array(rt.memory.buffer, out, 3)
+    paramIds.push(id)
+    ranges.push({ id, min, max, default: def })
+  }
+  rt.p2l_dealloc(out, 12)
+
+  let behaviorFlags = 1 | 2 | 4
+  rt.p2l_behaviors(rig, behaviorFlags)
+  const player = {
+    rig,
+    rt,
+    setParameter(id, value) {
+      const idx = paramIds.indexOf(id)
+      if (idx >= 0)
+        rt.p2l_set_parameter(rig, idx, value)
+    },
+    lookAt(x, y) {
+      rt.p2l_look_at(rig, x, y)
+    },
+    lipSync(level) {
+      if ((behaviorFlags & 8) === 0) {
+        behaviorFlags |= 8
+        rt.p2l_behaviors(rig, behaviorFlags)
+      }
+      rt.p2l_lip_sync(rig, level)
+    },
+    parameterValues() {
+      return Array.from(new Float32Array(rt.memory.buffer, rt.p2l_parameter_current(rig), paramIds.length))
+    },
+  }
+
+  try {
+    await fn({ rt, rig, paramIds, ranges, avatarMap, player })
+  }
+  finally {
+    rt.p2l_rig_free(rig)
+  }
+}
+
+test('emotions never freeze natural blinking in real WASM runtime', async () => {
+  await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, avatarMap, player }) => {
+    const eyeL = paramIds.indexOf('ParamEyeLOpen')
+    const eyeR = paramIds.indexOf('ParamEyeROpen')
+    assert.ok(eyeL >= 0 && eyeR >= 0)
+
+    for (const emotion of ['gentle', 'shy', 'sad', 'surprised']) {
+      const rule = avatarMap.emotions[emotion]
+      assert.deepEqual(rule.expressions, [], `${emotion} should not depend on locking .exp3 presets`)
+      const perf = new P2LPerformance(ranges)
+      perf.enableIdleLife(true)
+      perf.setGazeEnabled(true)
+      perf.setEmotion(rule.parameters)
+
+      let minL = 1
+      let minR = 1
+      let maxL = 0
+      const dt = 1 / 60
+      for (let f = 0; f < 420; f++) {
+        perf.update(dt * 1000)
+        perf.applyToPlayer(player)
+        rt.p2l_update(rig, dt)
+        const vals = player.parameterValues()
+        perf.captureValues(player)
+        if (f > 20) {
+          minL = Math.min(minL, vals[eyeL])
+          minR = Math.min(minR, vals[eyeR])
+          maxL = Math.max(maxL, vals[eyeL])
+        }
+      }
+      assert.ok(minL < 0.1 && minR < 0.1, `emotion ${emotion} froze blinking (minL=${minL}, minR=${minR})`)
+      assert.ok(maxL > 0.80, `emotion ${emotion} kept eyes shut (maxL=${maxL})`)
+    }
+  })
+})
+
+test('surprised and wave never prop mouth open and wave animates posture smoothly', async () => {
+  await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, avatarMap, player }) => {
+    assert.ok(!avatarMap.actions.wave.motions.some(m => m.toLowerCase() === 'talk'))
+
+    const mouthIdx = paramIds.indexOf('ParamMouthOpenY')
+    const angleZIdx = paramIds.indexOf('ParamAngleZ')
+    const bodyZIdx = paramIds.indexOf('ParamBodyAngleZ')
+    assert.ok(mouthIdx >= 0 && angleZIdx >= 0 && bodyZIdx >= 0)
+
+    const perf = new P2LPerformance(ranges)
+    perf.setEmotion(avatarMap.emotions.surprised.parameters)
+    const dt = 1 / 60
+    for (let f = 0; f < 60; f++) {
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+      const vals = player.parameterValues()
+      assert.ok(vals[mouthIdx] < 0.02, `surprised locked mouth open: ${vals[mouthIdx]}`)
+    }
+
+    perf.setEmotion({})
+    for (let f = 0; f < 80; f++) {
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+    }
+
+    // Disable built-in BREATH (which oscillates ParamAngleZ ±5°) to verify exact zero-residual wave settle.
+    rt.p2l_behaviors(rig, 1 | 4)
+    assert.equal(perf.triggerAction('wave'), true)
+    let peakAngleZ = 0
+    let peakBodyZ = 0
+    let finalAngleZ = 0
+    let finalBodyZ = 0
+    for (let f = 0; f < 120; f++) {
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+      const vals = player.parameterValues()
+      assert.ok(vals[mouthIdx] < 0.02, `wave flapped mouth open at frame ${f}: ${vals[mouthIdx]}`)
+      peakAngleZ = Math.max(peakAngleZ, Math.abs(vals[angleZIdx]))
+      peakBodyZ = Math.max(peakBodyZ, Math.abs(vals[bodyZIdx]))
+      finalAngleZ = vals[angleZIdx]
+      finalBodyZ = vals[bodyZIdx]
+    }
+    assert.ok(peakAngleZ > 3.0, `wave did not tilt head smoothly (peak=${peakAngleZ})`)
+    assert.ok(peakBodyZ > 1.5, `wave did not sway body smoothly (peak=${peakBodyZ})`)
+    assert.equal(perf.activeGesture, null)
+    assert.equal(perf._touchedBaseParams.size, 0)
+    assert.ok(Math.abs(finalAngleZ) < 0.05, `wave did not settle back to rest (finalAngleZ=${finalAngleZ})`)
+    assert.ok(Math.abs(finalBodyZ) < 0.05, `wave did not settle back to rest (finalBodyZ=${finalBodyZ})`)
+  })
+})
+
+test('P2LPerformance smooth gaze return and organic idle life', () => {
+  const perf = new P2LPerformance(rangeFixture(['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleZ']))
+  perf.enableIdleLife(true)
+  perf.setGazeEnabled(true)
+
+  perf.setPointerGaze(0.8, 0.5)
+  for (let i = 0; i < 30; i++) perf.update(16.67)
+  assert.ok(perf.gazeCurrent.x > 0.65 && perf.gazeCurrent.y > 0.4)
+
+  perf.clearPointerGaze()
+  perf.update(16.67)
+  assert.ok(Math.abs(perf.gazeCurrent.x) > 0.3, `gaze snapped instantly to ${perf.gazeCurrent.x}`)
+
+  for (let i = 0; i < 120; i++) perf.update(16.67)
+  assert.ok(Math.abs(perf.gazeCurrent.x) < 0.16 && Math.abs(perf.gazeCurrent.y) < 0.14)
+})

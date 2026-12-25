@@ -4,8 +4,92 @@ const BLINK = 1
 const BREATH = 2
 const LOOK = 4
 
+// Base-layer parameters written via p2l_set_parameter so BLINK, BREATH, and LOOK
+// compose naturally on top instead of freezing when an emotion or gesture plays.
+const BASE_PARAMETERS = new Set([
+  'ParamAngleX',
+  'ParamAngleY',
+  'ParamAngleZ',
+  'ParamBodyAngleX',
+  'ParamBodyAngleY',
+  'ParamBodyAngleZ',
+  'ParamBodyLean',
+  'ParamEyeLOpen',
+  'ParamEyeROpen',
+  'ParamEyeBallX',
+  'ParamEyeBallY',
+])
+
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value))
 const blend = (current, target, elapsed, tau) => current + (target - current) * (1 - Math.exp(-elapsed / tau))
+const smoothstep = (edge0, edge1, x) => {
+  const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+const bell = (u, peak = 0.35) => {
+  const t = clamp(u, 0, 1)
+  if (t <= peak)
+    return Math.sin((t / Math.max(1e-6, peak)) * (Math.PI * 0.5))
+  return Math.cos(((t - peak) / Math.max(1e-6, 1 - peak)) * (Math.PI * 0.5))
+}
+
+function proceduralGestureOffsets(name, elapsedSec, durationSec) {
+  const u = clamp(elapsedSec / Math.max(1e-6, durationSec), 0, 1)
+  const env = smoothstep(0, 0.14, u) * (1 - smoothstep(0.76, 1.0, u))
+  const offsets = {}
+  let mouthAccent = 0
+
+  if (name === 'nod') {
+    const dip1 = bell(u / 0.52, 0.42) * (u <= 0.56 ? 1 : 0)
+    const dip2 = u >= 0.38 ? bell((u - 0.38) / 0.56, 0.42) * 0.44 : 0
+    offsets.ParamAngleY = -8.0 * Math.max(dip1, dip2)
+    offsets.ParamBodyAngleY = -1.6 * Math.max(dip1, dip2)
+    offsets.ParamMouthForm = 0.25 * env
+    offsets.ParamCheek = 0.12 * env
+  }
+  else if (name === 'wave') {
+    // Cheerful head tilt & body sway with zero mouth opening.
+    const sway = Math.sin(u * Math.PI * 2.0) * env
+    const primary = bell(u, 0.28)
+    offsets.ParamAngleZ = (7.0 * Math.max(0, sway) - 4.0 * Math.max(0, -sway)) + 1.5 * primary
+    offsets.ParamBodyAngleZ = 3.5 * Math.max(0, sway) - 2.0 * Math.max(0, -sway)
+    offsets.ParamAngleY = 3.0 * env
+    offsets.ParamAngleX = 2.5 * Math.sin(u * Math.PI * 1.5) * env
+    offsets.ParamBrowLY = 0.22 * env
+    offsets.ParamBrowRY = 0.22 * env
+    offsets.ParamMouthForm = 0.30 * env
+    offsets.ParamCheek = 0.18 * env
+  }
+  else if (name === 'surprise') {
+    const recoil = bell(u, 0.22)
+    offsets.ParamAngleY = 5.5 * recoil
+    offsets.ParamBodyAngleY = 2.5 * recoil
+    offsets.ParamBodyLean = -2.0 * recoil
+    offsets.ParamBrowLY = 0.45 * recoil
+    offsets.ParamBrowRY = 0.45 * recoil
+    offsets.ParamO = 0.35 * (u < 0.72 ? bell(u / 0.72, 0.32) : 0)
+    mouthAccent = u < 0.65 ? 0.22 * bell(u / 0.65, 0.34) : 0
+  }
+  else if (name === 'pout') {
+    offsets.ParamAngleX = -6.5 * env
+    offsets.ParamAngleZ = -6.0 * env
+    offsets.ParamBodyAngleZ = -2.5 * env
+    offsets.ParamBrowLY = -0.28 * env
+    offsets.ParamBrowRY = -0.28 * env
+    offsets.ParamMouthForm = -0.25 * env
+    offsets.ParamMouthPuckerWiden = -0.45 * env
+    offsets.ParamCheek = 0.28 * env
+  }
+
+  return { offsets, mouthAccent }
+}
+
+const PROCEDURAL_ACTION_DURATIONS = {
+  nod: 0.95,
+  wave: 1.35,
+  surprise: 0.85,
+  pout: 1.25,
+}
 
 function stemName(value) {
   return String(value || '')
@@ -103,6 +187,7 @@ export class P2LPerformance {
     this.mouthIds = ['ParamMouthOpenY', 'PARAM_MOUTH_OPEN_Y'].filter(id => this.parameters.has(id))
     this.face = new Map()
     this.lastValues = new Map()
+    this._touchedBaseParams = new Set()
     this.speaking = false
     this.mouthTarget = 0
     this.mouthCurrent = 0
@@ -110,6 +195,49 @@ export class P2LPerformance {
     this.attackMs = 60
     this.releaseMs = 120
     this._hadMouthActive = false
+    this.timeSec = 0
+    this.idleEnabled = false
+    this.gazeEnabled = false
+    this.pointerActive = false
+    this.gazeTarget = { x: 0, y: 0 }
+    this.gazeCurrent = { x: 0, y: 0 }
+    this.activeGesture = null
+    this._gestureMouthAccent = 0
+  }
+
+  enableIdleLife(enabled) {
+    this.idleEnabled = Boolean(enabled)
+  }
+
+  setGazeEnabled(enabled) {
+    this.gazeEnabled = Boolean(enabled)
+    if (!this.gazeEnabled) {
+      this.pointerActive = false
+      this.gazeTarget = { x: 0, y: 0 }
+    }
+  }
+
+  setPointerGaze(x, y) {
+    const nx = Number(x)
+    const ny = Number(y)
+    this.pointerActive = true
+    this.gazeTarget.x = Number.isFinite(nx) ? clamp(nx, -1, 1) : 0
+    this.gazeTarget.y = Number.isFinite(ny) ? clamp(ny, -1, 1) : 0
+  }
+
+  clearPointerGaze() {
+    this.pointerActive = false
+    this.gazeTarget.x = 0
+    this.gazeTarget.y = 0
+  }
+
+  triggerAction(name) {
+    const action = String(name || '').trim().toLowerCase()
+    const durationSec = PROCEDURAL_ACTION_DURATIONS[action]
+    if (!durationSec)
+      return false
+    this.activeGesture = { name: action, elapsedSec: 0, durationSec }
+    return true
   }
 
   setEmotion(values = {}) {
@@ -144,20 +272,91 @@ export class P2LPerformance {
 
   update(elapsedMs) {
     const elapsed = clamp(Number(elapsedMs) || 0, 0, 50)
+    const dtSec = elapsed / 1000
+    this.timeSec += dtSec
+
     for (const [id, entry] of this.face) {
-      entry.value = blend(entry.value, entry.targetValue, elapsed, 100)
-      entry.weight = blend(entry.weight, entry.targetWeight, elapsed, 100)
+      entry.value = blend(entry.value, entry.targetValue, elapsed, 160)
+      entry.weight = blend(entry.weight, entry.targetWeight, elapsed, 120)
       if (!entry.targetWeight && entry.weight < 0.001)
         this.face.delete(id)
     }
+
     const target = this.speaking ? this.mouthTarget : 0
     const tau = target > this.mouthCurrent ? this.attackMs : this.releaseMs
     this.mouthCurrent = blend(this.mouthCurrent, target, elapsed, Math.max(10, tau))
     this.mouthWeight = blend(this.mouthWeight, this.speaking ? 1 : 0, elapsed, Math.max(10, this.releaseMs))
+
+    // Smooth gaze return + gentle organic micro-glances when pointer is idle.
+    let targetX = this.gazeTarget.x
+    let targetY = this.gazeTarget.y
+    if (!this.pointerActive && this.idleEnabled) {
+      const t = this.timeSec
+      const glanceWave = Math.pow(Math.max(0, Math.sin(t * 0.53)), 3) * (Math.sin(t * 0.19) >= 0 ? 1 : -1)
+      const glanceY = Math.pow(Math.max(0, Math.sin(t * 0.41 + 1.1)), 4) * 0.65
+      targetX = clamp(glanceWave * 0.11, -0.12, 0.12)
+      targetY = clamp(glanceY * 0.08, -0.10, 0.10)
+    }
+    const gazeTau = this.pointerActive ? 130 : 380
+    this.gazeCurrent.x = blend(this.gazeCurrent.x, targetX, elapsed, gazeTau)
+    this.gazeCurrent.y = blend(this.gazeCurrent.y, targetY, elapsed, gazeTau)
+
+    this._gestureMouthAccent = 0
+    if (this.activeGesture) {
+      this.activeGesture.elapsedSec += dtSec
+      if (this.activeGesture.elapsedSec >= this.activeGesture.durationSec)
+        this.activeGesture = null
+    }
   }
 
   mouthLevel() {
     return this.mouthWeight > 0.001 ? clamp(this.mouthCurrent * this.mouthWeight, 0, 1) : 0
+  }
+
+  _collectOffsets() {
+    const offsets = new Map()
+    const add = (id, delta) => {
+      if (!delta || !this.parameters.has(id))
+        return
+      offsets.set(id, (offsets.get(id) || 0) + delta)
+    }
+
+    if (this.idleEnabled) {
+      const t = this.timeSec
+      add('ParamAngleX', 0.55 * Math.sin(t * 0.47))
+      add('ParamAngleY', 0.40 * Math.sin(t * 0.61 + 0.4))
+      add('ParamAngleZ', 0.45 * Math.sin(t * 0.39 + 1.2))
+      add('ParamBodyAngleX', 0.35 * Math.sin(t * 0.41 + 0.2))
+      add('ParamBodyAngleZ', 0.85 * Math.sin(t * 0.36 + 0.9) + 0.20 * Math.cos(t * 0.71))
+      add('ParamBodyLean', 0.45 * Math.sin(t * 0.55 + 0.3))
+    }
+
+    let gestureMouthAccent = 0
+    if (this.activeGesture) {
+      const { offsets: gOffsets, mouthAccent } = proceduralGestureOffsets(
+        this.activeGesture.name,
+        this.activeGesture.elapsedSec,
+        this.activeGesture.durationSec,
+      )
+      for (const [id, delta] of Object.entries(gOffsets))
+        add(id, delta)
+      gestureMouthAccent = mouthAccent
+    }
+
+    const speechLevel = this.mouthLevel()
+    if (this.speaking && speechLevel > 0.05) {
+      const t = this.timeSec
+      const accent = speechLevel * (0.55 + 0.45 * Math.sin(t * 5.2))
+      add('ParamAngleY', 1.35 * Math.sin(t * 3.1) * speechLevel)
+      add('ParamBrowLY', 0.08 * accent)
+      add('ParamBrowRY', 0.08 * accent)
+      const vowelMix = 0.5 + 0.5 * Math.sin(t * 2.7 + 0.5)
+      add('ParamA', 0.28 * speechLevel * vowelMix)
+      add('ParamO', 0.22 * speechLevel * (1 - vowelMix))
+    }
+
+    this._gestureMouthAccent = gestureMouthAccent
+    return offsets
   }
 
   applyToPlayer(player) {
@@ -167,15 +366,88 @@ export class P2LPerformance {
     const hasOverrides = typeof rt?.p2l_set_parameter_override === 'function'
     if (typeof rt?.p2l_clear_parameter_overrides === 'function')
       rt.p2l_clear_parameter_overrides(player.rig)
+
+    const offsets = this._collectOffsets()
+    const baseTargets = new Map()
+    const overrideTargets = new Map()
+
     for (const [id, entry] of this.face) {
+      if (BASE_PARAMETERS.has(id)) {
+        const blended = entry.defaultValue + (entry.value - entry.defaultValue) * entry.weight
+        baseTargets.set(id, { ...entry, value: blended })
+      }
+      else {
+        overrideTargets.set(id, { ...entry, value: entry.value, weight: entry.weight })
+      }
+    }
+
+    for (const [id, delta] of offsets) {
+      const meta = this.parameters.get(id)
+      if (!meta)
+        continue
+      if (BASE_PARAMETERS.has(id)) {
+        const existing = baseTargets.get(id)
+        const nextVal = (existing ? existing.value : meta.defaultValue) + delta
+        baseTargets.set(id, { ...meta, value: clamp(nextVal, meta.minimum, meta.maximum) })
+      }
+      else {
+        const existing = overrideTargets.get(id)
+        if (existing) {
+          const eff = existing.defaultValue + (existing.value - existing.defaultValue) * existing.weight
+          overrideTargets.set(id, {
+            ...meta,
+            value: clamp(eff + delta, meta.minimum, meta.maximum),
+            weight: Math.max(existing.weight, clamp(Math.abs(delta) > 1e-4 ? 1 : 0, 0, 1)),
+          })
+        }
+        else {
+          overrideTargets.set(id, {
+            ...meta,
+            value: clamp(meta.defaultValue + delta, meta.minimum, meta.maximum),
+            weight: 1,
+          })
+        }
+      }
+    }
+
+    const writeBase = (id, entry, value) => {
+      const clamped = clamp(value, entry.minimum, entry.maximum)
+      if (typeof player.setParameter === 'function')
+        player.setParameter(id, clamped)
+      else if (typeof rt?.p2l_set_parameter === 'function')
+        rt.p2l_set_parameter(player.rig, entry.index, clamped)
+    }
+
+    // Release previously driven base parameters cleanly back to defaultValue.
+    for (const id of [...this._touchedBaseParams]) {
+      if (!baseTargets.has(id)) {
+        const meta = this.parameters.get(id)
+        if (meta)
+          writeBase(id, meta, meta.defaultValue)
+        this._touchedBaseParams.delete(id)
+      }
+    }
+    for (const [id, entry] of baseTargets) {
+      writeBase(id, entry, entry.value)
+      this._touchedBaseParams.add(id)
+    }
+
+    for (const [id, entry] of overrideTargets) {
       if (hasOverrides)
         rt.p2l_set_parameter_override(player.rig, entry.index, entry.value, entry.weight)
       else
         player.setParameter?.(id, entry.defaultValue + (entry.value - entry.defaultValue) * entry.weight)
     }
-    const active = this.mouthWeight > 0.001
+
+    if (this.gazeEnabled)
+      player.lookAt?.(this.gazeCurrent.x, this.gazeCurrent.y)
+
+    const speechActive = this.mouthWeight > 0.001
+    const gestureMouth = !this.speaking && this._gestureMouthAccent > 0.001 ? this._gestureMouthAccent : 0
+    const active = speechActive || gestureMouth > 0.001
     if (active || this._hadMouthActive) {
-      player.lipSync?.(active ? this.mouthLevel() : 0)
+      const level = speechActive ? Math.max(this.mouthLevel(), gestureMouth) : gestureMouth
+      player.lipSync?.(active ? clamp(level, 0, 1) : 0)
       this._hadMouthActive = active
     }
   }
@@ -210,16 +482,16 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
   if (player.advancedFeatures)
     player.setAdvanced(player.advancedFeatures)
 
+  // Keep BLINK, BREATH, and optional LOOK authoritative; do not start PSD2Live's
+  // baked Idle clip because its blink/gaze keyframes fight runtime behaviors.
   const baseFlags = BLINK | BREATH | (state.eyeTracking ? LOOK : 0)
   player.behaviors(baseFlags)
-
-  const idleClipId = matchP2LClip(player.clips, player.clipGroups, player.clipNames, ['Idle'])
-  if (idleClipId)
-    player.play(idleClipId)
 
   const performance = new P2LPerformance(player.parameterRanges())
   performance.attackMs = Math.max(10, Number(state.mouthAttackMs) || 60)
   performance.releaseMs = Math.max(10, Number(state.mouthReleaseMs) || 120)
+  performance.enableIdleLife(true)
+  performance.setGazeEnabled(Boolean(state.eyeTracking))
 
   const renderFps = Math.max(15, Math.min(120, Number(state.renderFps) || 60))
   const minFrameMs = 1000 / renderFps
@@ -266,6 +538,8 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
 
   function applyAction(value) {
     const action = String(value || '').toLowerCase()
+    if (performance.triggerAction(action))
+      return
     const rule = state?.avatarMapping?.actions?.[action]
     if (!rule)
       return
@@ -330,10 +604,9 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
         performance.update(elapsed)
         performance.applyToPlayer(player)
         player.update(Math.min(elapsed / 1000, 0.1))
-        if (activeActionClip && activeActionClip !== idleClipId && player.rt?.p2l_clip_finished?.(player.rig)) {
+        if (activeActionClip && player.rt?.p2l_clip_finished?.(player.rig)) {
           activeActionClip = null
-          if (idleClipId)
-            player.play(idleClipId)
+          player.play(null)
         }
         player.draw()
         frameCount++
@@ -375,11 +648,11 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
     const h = Math.max(1, rect.height)
     const nx = clamp(((event.clientX - rect.left) / w) * 2 - 1, -1, 1)
     const ny = clamp(1 - ((event.clientY - rect.top) / h) * 2, -1, 1)
-    player.lookAt(nx, ny)
+    performance.setPointerGaze(nx, ny)
   }
 
   const onPointerLeave = () => {
-    player.lookAt(0, 0)
+    performance.clearPointerGaze()
   }
 
   canvas.addEventListener('pointerdown', onPointerDown)

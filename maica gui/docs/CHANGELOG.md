@@ -3,6 +3,7 @@
 Each entry links to the preserved detailed release notes. Preview and platform
 acceptance status are stated in those notes.
 
+- [v0.23.0 - Monika Live2D polish, facial de-breaking, and natural motion life](releases/RELEASE_NOTES_v0.23.0.md)
 - [v0.22.3 - Repository hygiene, deduplication, and audit hardening](releases/RELEASE_NOTES_v0.22.3.md)
 - [v0.22.2 - Engine, sandbox, data-integrity, and desktop pet fixes](releases/RELEASE_NOTES_v0.22.2.md)
 - [v0.22.1 - GUI occlusion, readability, and interaction fixes](releases/RELEASE_NOTES_v0.22.1.md)

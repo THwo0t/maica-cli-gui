@@ -20,12 +20,22 @@ option in Settings -> Avatar.
   `angry`, `surprised`, `shy`), 5 motion clips (`Idle`, `Blink`, `Nod`,
   `Shake`, `Talk`), and 2 hit areas (`HitAreaHead`, `HitAreaBody`). Exported
   losslessly to `monika_master_a.p2lrt` (`1664 x 2496` canvas, 69 parameters).
+  In `v0.23.0`, 11 hero facial/neck layers were polished (3x crisp closed
+  eyelids and mouths, smooth neck shading, soft upper-sclera shadow, refined
+  emerald irises with consistent upper-left catchlights, and eyelash alpha
+  defringing), 18 upscaled hair/bow/uniform/limb layers received a subtle
+  clarity/defringe pass, rig modifiers (`m2`, `m6`, `m11`, `m15`, `m19`, `m28`,
+  `m34`, `m35`) were tuned, and the `.p2lrt` was re-exported losslessly.
 - **Runtime**: Played locally by the MIT-licensed `p2l-runtime` WebAssembly
   module and player (`maica gui/live2d_web/src/p2l.js` and
-  `maica gui/live2d_web/public/p2l_runtime.wasm`).
-- **Mapping**: `maica_avatar_map.json` maps all 10 MAICA standard emotions and
-  4 standard actions onto this rig's verified expressions, clips, and
-  parameters.
+  `maica gui/live2d_web/public/p2l_runtime.wasm`), driven by `p2l_adapter.js`
+  with non-locking base-parameter pose/blink composition, organic idle life,
+  smooth gaze return, and procedural gestures (`nod`, `wave`, `surprise`,
+  `pout`).
+- **Mapping**: `maica_avatar_map.json` maps all 10 MAICA standard emotions
+  (using non-locking parameter sets with `expressions: []` so baked presets
+  cannot freeze blinking or prop the mouth open) and 4 standard actions (with
+  `wave` mapped away from `Talk`).
 
 ## Separation and Licensing Notes
 

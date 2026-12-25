@@ -6,79 +6,130 @@
       "parameters": {}
     },
     "smile": {
-      "expressions": ["smile"],
+      "expressions": [],
       "parameters": {
-        "ParamCheek": 0.25
+        "ParamCheek": 0.22,
+        "ParamMouthForm": 0.45,
+        "ParamBrowLY": 0.12,
+        "ParamBrowRY": 0.12,
+        "ParamAngleZ": 1.5
       }
     },
     "happy": {
-      "expressions": ["smile"],
+      "expressions": [],
       "parameters": {
-        "ParamCheek": 0.45,
-        "ParamMouthForm": 0.85,
-        "ParamBrowLY": 0.25,
-        "ParamBrowRY": 0.25
+        "ParamCheek": 0.48,
+        "ParamMouthForm": 0.82,
+        "ParamMouthCornerL": 0.35,
+        "ParamMouthCornerR": 0.35,
+        "ParamBrowLY": 0.28,
+        "ParamBrowRY": 0.28,
+        "ParamAngleY": 2.0,
+        "ParamAngleZ": 3.0,
+        "ParamBodyAngleZ": 1.5
       }
     },
     "gentle": {
-      "expressions": ["smile"],
+      "expressions": [],
       "parameters": {
-        "ParamCheek": 0.2,
-        "ParamMouthForm": 0.55,
-        "ParamEyeLOpen": 0.88,
-        "ParamEyeROpen": 0.88,
-        "ParamAngleZ": 4.0
+        "ParamCheek": 0.26,
+        "ParamMouthForm": 0.58,
+        "ParamEyeLOpen": 0.92,
+        "ParamEyeROpen": 0.92,
+        "ParamBrowLY": 0.08,
+        "ParamBrowRY": 0.08,
+        "ParamAngleZ": 3.8,
+        "ParamBodyAngleZ": 1.8
       }
     },
     "shy": {
-      "expressions": ["shy"],
+      "expressions": [],
       "parameters": {
         "ParamCheek": 0.85,
-        "ParamAngleZ": -5.0
+        "ParamMouthForm": 0.25,
+        "ParamMouthPuckerWiden": -0.20,
+        "ParamBrowLY": -0.18,
+        "ParamBrowRY": -0.18,
+        "ParamEyeLOpen": 0.90,
+        "ParamEyeROpen": 0.90,
+        "ParamAngleX": -4.0,
+        "ParamAngleY": -3.5,
+        "ParamAngleZ": -5.0,
+        "ParamBodyAngleZ": -2.0
       }
     },
     "playful": {
-      "expressions": ["smile"],
+      "expressions": [],
       "parameters": {
-        "ParamCheek": 0.35,
-        "ParamMouthForm": 0.75,
-        "ParamBrowLY": 0.3,
-        "ParamBrowRY": -0.1,
-        "ParamAngleZ": 6.0
+        "ParamCheek": 0.36,
+        "ParamMouthForm": 0.72,
+        "ParamMouthCornerL": 0.35,
+        "ParamMouthCornerR": 0.10,
+        "ParamBrowLY": 0.32,
+        "ParamBrowRY": -0.12,
+        "ParamAngleZ": 5.5,
+        "ParamBodyAngleZ": 2.2
       }
     },
     "thinking": {
       "expressions": [],
       "parameters": {
-        "ParamBrowLY": 0.2,
-        "ParamBrowRY": -0.2,
-        "ParamMouthForm": -0.1,
-        "ParamAngleZ": 6.0,
-        "ParamAngleY": 4.0
+        "ParamBrowLY": 0.22,
+        "ParamBrowRY": -0.22,
+        "ParamMouthForm": -0.08,
+        "ParamMouthPuckerWiden": -0.18,
+        "ParamAngleX": 4.5,
+        "ParamAngleY": 3.5,
+        "ParamAngleZ": 5.5,
+        "ParamBodyAngleZ": 1.8
       }
     },
     "concerned": {
-      "expressions": ["sad"],
+      "expressions": [],
       "parameters": {
-        "ParamBrowLY": -0.35,
-        "ParamBrowRY": -0.35,
-        "ParamMouthForm": -0.3
+        "ParamCheek": 0.10,
+        "ParamBrowLY": -0.38,
+        "ParamBrowRY": -0.38,
+        "ParamMouthForm": -0.28,
+        "ParamMouthShrug": 0.18,
+        "ParamEyeLOpen": 0.92,
+        "ParamEyeROpen": 0.92,
+        "ParamAngleY": -2.5,
+        "ParamAngleZ": -2.5
       }
     },
     "sad": {
-      "expressions": ["sad"],
+      "expressions": [],
       "parameters": {
-        "ParamAngleY": -4.0
+        "ParamBrowLY": -0.52,
+        "ParamBrowRY": -0.52,
+        "ParamMouthForm": -0.45,
+        "ParamMouthShrug": 0.28,
+        "ParamEyeLOpen": 0.86,
+        "ParamEyeROpen": 0.86,
+        "ParamAngleY": -5.5,
+        "ParamAngleZ": -3.0,
+        "ParamBodyAngleY": -2.0
       }
     },
     "surprised": {
-      "expressions": ["surprised"],
-      "parameters": {}
+      "expressions": [],
+      "parameters": {
+        "ParamCheek": 0.18,
+        "ParamBrowLY": 0.65,
+        "ParamBrowRY": 0.65,
+        "ParamMouthForm": 0.08,
+        "ParamMouthPuckerWiden": -0.35,
+        "ParamEyeLOpen": 1.0,
+        "ParamEyeROpen": 1.0,
+        "ParamAngleY": 3.0,
+        "ParamBodyAngleY": 1.5
+      }
     }
   },
   "actions": {
     "wave": {
-      "motions": ["Talk", "Idle"],
+      "motions": ["Nod", "Idle"],
       "fallback_emotion": "happy"
     },
     "nod": {
@@ -86,7 +137,7 @@
       "fallback_emotion": "smile"
     },
     "surprise": {
-      "motions": ["Shake", "Blink"],
+      "motions": ["Blink", "Shake"],
       "fallback_emotion": "surprised"
     },
     "pout": {

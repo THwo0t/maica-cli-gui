@@ -2,20 +2,28 @@
 
 ## Current delivery
 
-v0.22.3 completes the v0.22.1–v0.22.3 debug and cleanup series by removing
-the duplicate `dialogue_examples_maica_cleaned.jsonl` dataset (with legacy
-fallback), 44 unused duplicate files under `monika desktop pet/assets/runtime/`,
-and dead `avatar_driver.py`, cleaning unused imports, aligning `run_pet.sh` venv
-resolution, hardening `source_inventory.py`/`package_audit.py`, and normalizing
-remaining CRLF files to LF with expanded `.gitattributes` rules.
+v0.23.0 polishes Monika's bundled Live2D avatar textures (neck, 3x closed
+eyelids, 3x open/closed mouths, upper-sclera shadow, luminous emerald irises,
+defringed eyelashes, and subtle clarity pass on 18 upscaled layers), tunes
+PSD2Live v4.0.0 eye/brow/mouth/hair/cloth modifiers with a lossless `.p2lrt`
+re-export, and upgrades `p2l_adapter.js` + `maica_avatar_map.json` with
+non-locking base-parameter pose/blink composition, complementary organic idle
+life, smooth gaze return, and procedural gestures (`nod`, `wave`, `surprise`,
+`pout`).
 
-The [v0.22.3 plan](docs/plans/v0.22.3_PLAN.md) and
-[release notes](docs/releases/RELEASE_NOTES_v0.22.3.md) record the cleanup and
-offscreen and manifest-audit verification.
+The [v0.23.0 plan](docs/plans/v0.23.0_PLAN.md) and
+[release notes](docs/releases/RELEASE_NOTES_v0.23.0.md) record the visual QA,
+real-WASM tests, and offscreen regression verification. Live Wayland desktop
+acceptance is pending before continuing to the next Live2D increments:
 
-Previous baselines: v0.22.2 (`4ac89bf`), v0.22.1 (`d4a523e`), v0.22.0
-(`91e913c`), and v0.21.0 (`c4549be`). See [v0.22.2 plan](docs/plans/v0.22.2_PLAN.md)
-and [release notes](docs/releases/RELEASE_NOTES_v0.22.2.md).
+- **v0.23.1**: Expanded natural action choreography.
+- **v0.23.2**: Pure animation, expression, and physics mouse interaction
+  (intimate feedback without forced dialogue bubbles or popups).
+
+Previous baselines: v0.22.3 (`b7970d8`), v0.22.2 (`4ac89bf`), v0.22.1
+(`d4a523e`), v0.22.0 (`91e913c`), and v0.21.0 (`c4549be`). See
+[v0.22.3 plan](docs/plans/v0.22.3_PLAN.md) and
+[release notes](docs/releases/RELEASE_NOTES_v0.22.3.md).
 
 ## Next: character dialogue quality
 

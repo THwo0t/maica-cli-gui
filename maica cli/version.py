@@ -1,3 +1,3 @@
 """Single source of truth for application and packaging versions."""
 
-VERSION = '0.22.3'
+VERSION = '0.23.0'
