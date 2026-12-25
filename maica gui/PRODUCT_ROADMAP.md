@@ -2,29 +2,22 @@
 
 ## Current delivery
 
-v0.23.2 remodels Monika's mouth into a clean-masked, high-density 5-layer 3x
-kit (adding a native `tooth_b` lower-teeth arch, disabling stiff `m19` outline
-and broken `m9` `face.neck` shear, smoothing `neck.png`, tuning `m7` `teeth=16`
-and `m22` `share=20.0`, lossless `.p2lrt` rebuild) and adds a living face
-engine with closed-at-rest varied emotions (`neutral` startup; open mouth
-reserved for speech and brief reactive `surprise`/`chuckle`/`cheer` gestures),
-tightened `AngleZ` headroom (`[-6.5, 6.5]`), saccade-and-hold eye darts with
-blink assist, closed autonomous micro-expressions, and livelier talking
-cadence.
+v0.23.3 adds pure animation, expression, and physics mouse interaction to
+Monika's built-in `.p2lrt` avatar: thresholded headpat stroking with warm
+afterglow, directional cheek poke/combo and dwell nuzzle, bounded hair/bow
+`p2l_physics_wind` and gentle `p2l_sim_wind` cloth brush response, close-gaze
+warmth, and non-clobbering local tap reactions (zero forced bubbles or popups).
 
-The [v0.23.2 plan](docs/plans/v0.23.2_PLAN.md) and
-[release notes](docs/releases/RELEASE_NOTES_v0.23.2.md) record the visual QA
-(close-up, 9-pose neck stress check, and 520px desktop scale), real-WASM tests,
-and offscreen regression verification. Live Wayland desktop re-acceptance is
-pending before continuing to:
+The [v0.23.3 plan](docs/plans/v0.23.3_PLAN.md) and
+[release notes](docs/releases/RELEASE_NOTES_v0.23.3.md) record the real-WASM
+interaction/physics tests and offscreen regression verification. Live Wayland
+desktop acceptance is pending.
 
-- **v0.23.3**: Pure animation, expression, and physics mouse interaction
-  (intimate feedback without forced dialogue bubbles or popups).
-
-Previous baselines: v0.23.1 (`5105e43`), v0.23.0 (`bc78bdd`), v0.22.3
-(`b7970d8`), v0.22.2 (`4ac89bf`), v0.22.1 (`d4a523e`), v0.22.0 (`91e913c`), and
-v0.21.0 (`c4549be`). See [v0.23.1 plan](docs/plans/v0.23.1_PLAN.md) and
-[release notes](docs/releases/RELEASE_NOTES_v0.23.1.md).
+Previous baselines: v0.23.2 (`153bd0d`), v0.23.1 (`5105e43`), v0.23.0
+(`bc78bdd`), v0.22.3 (`b7970d8`), v0.22.2 (`4ac89bf`), v0.22.1 (`d4a523e`),
+v0.22.0 (`91e913c`), and v0.21.0 (`c4549be`). See
+[v0.23.2 plan](docs/plans/v0.23.2_PLAN.md) and
+[release notes](docs/releases/RELEASE_NOTES_v0.23.2.md).
 
 ## Next: character dialogue quality
 

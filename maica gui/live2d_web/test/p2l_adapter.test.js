@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   P2LPerformance,
+  classifyRigZone,
   matchP2LClip,
   matchP2LExpression,
   normalizeHitArea,
@@ -692,5 +693,176 @@ test('real .p2lrt ArtMeshNeck stays free of opposite-direction shear under Angle
     const rightX = midBandX(14)
     assert.ok(Math.abs(leftX - baseX) < 2.0, `ArtMeshNeck sheared at AngleZ=-14: delta=${leftX - baseX}`)
     assert.ok(Math.abs(rightX - baseX) < 2.0, `ArtMeshNeck sheared at AngleZ=+14: delta=${rightX - baseX}`)
+  })
+})
+
+test('classifyRigZone maps crown, cheeks, face center, body, hair, and background cleanly', () => {
+  assert.equal(classifyRigZone(832, 320, 1664, 2496), 'crown')
+  assert.equal(classifyRigZone(720, 610, 1664, 2496), 'cheek_l')
+  assert.equal(classifyRigZone(944, 610, 1664, 2496), 'cheek_r')
+  assert.equal(classifyRigZone(832, 560, 1664, 2496), 'face_center')
+  assert.equal(classifyRigZone(832, 1100, 1664, 2496), 'body')
+  assert.equal(classifyRigZone(1320, 900, 1664, 2496), 'hair')
+  assert.equal(classifyRigZone(100, 100, 1664, 2496), 'none')
+  assert.equal(classifyRigZone(Number.NaN, 300, 1664, 2496), 'none')
+})
+
+test('headpat requires gentle sustained stroking, stays safe with blink/mouth/neck, and fades with afterglow', async () => {
+  await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, player }) => {
+    const eyeL = paramIds.indexOf('ParamEyeLOpen')
+    const cheek = paramIds.indexOf('ParamCheek')
+    const mouth = paramIds.indexOf('ParamMouthOpenY')
+    const angleZ = paramIds.indexOf('ParamAngleZ')
+    assert.ok(eyeL >= 0 && cheek >= 0 && mouth >= 0 && angleZ >= 0)
+
+    const perf = new P2LPerformance(ranges)
+    perf.enableIdleLife(true)
+    perf.setGazeEnabled(true)
+    const dt = 1 / 60
+
+    // A single fast pass across crown must NOT trigger headpat.
+    perf.setPointerPosition(620, 320, 1664, 2496, { dtSec: dt })
+    perf.setPointerPosition(960, 320, 1664, 2496, { dtSec: dt })
+    perf.update(dt * 1000)
+    assert.ok(perf.headpatLevel < 0.05, `fast swipe mis-triggered headpat: ${perf.headpatLevel}`)
+
+    // Sustained gentle back-and-forth stroking engages headpat while keeping blink, mouth, and neck safe.
+    let minEyeL = 1
+    let maxCheek = 0
+    let maxAbsAngleZ = 0
+    let x = 760
+    let dir = 1
+    for (let f = 0; f < 360; f++) {
+      x += dir * 10
+      if (x >= 900 || x <= 760)
+        dir = -dir
+      if (f < 150)
+        perf.setPointerPosition(x, 320, 1664, 2496, { dtSec: dt })
+      else if (f === 150)
+        perf.clearPointerGaze()
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+      const vals = player.parameterValues()
+      perf.captureValues(player)
+      minEyeL = Math.min(minEyeL, vals[eyeL])
+      maxCheek = Math.max(maxCheek, vals[cheek])
+      maxAbsAngleZ = Math.max(maxAbsAngleZ, Math.abs(vals[angleZ]))
+      assert.ok(vals[mouth] < 0.02, `headpat opened mouth at frame ${f}: ${vals[mouth]}`)
+      if (f === 149)
+        assert.ok(perf.headpatLevel > 0.6, `sustained stroking did not engage headpat: ${perf.headpatLevel}`)
+      if (f === 198) // ~0.8s after leave: warm afterglow remains
+        assert.ok(perf.headpatLevel > 0.1, `headpat afterglow vanished too quickly: ${perf.headpatLevel}`)
+    }
+    assert.ok(maxCheek > 0.3, `expected warm blush during headpat, got ${maxCheek}`)
+    assert.ok(minEyeL < 0.1, `headpat froze blinking: minEyeL=${minEyeL}`)
+    assert.ok(maxAbsAngleZ <= 12.0, `headpat exceeded safe AngleZ bound: ${maxAbsAngleZ}`)
+
+    // After ~8s idle, afterglow fully settles near 0.
+    for (let f = 0; f < 360; f++) perf.update(dt * 1000)
+    assert.ok(perf.headpatLevel < 0.05, `headpat did not settle: ${perf.headpatLevel}`)
+
+    // Yields rapidly when speaking begins.
+    perf.headpatLevel = 0.9
+    perf._headpatStroke = 250
+    perf.setSpeaking(true)
+    for (let f = 0; f < 36; f++) perf.update(dt * 1000)
+    assert.ok(perf.headpatLevel < 0.1, `headpat did not yield to speech: ${perf.headpatLevel}`)
+  })
+})
+
+test('directional cheek poke, combo, cheek nuzzle, and close-gaze warmth keep mouth closed', () => {
+  const perf = new P2LPerformance(rangeFixture([
+    'ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleY', 'ParamBodyLean',
+    'ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeBallX', 'ParamEyeBallY', 'ParamEyeBallForm',
+    'ParamBrowLY', 'ParamBrowRY', 'ParamCheek', 'ParamMouthForm', 'ParamMouthOpenY',
+    'ParamMouthX', 'ParamMouthCornerL', 'ParamMouthCornerR', 'ParamMouthPuckerWiden',
+  ]))
+  const dt = 1 / 60
+
+  // Poke left cheek -> head pushes RIGHT (+X), eyes glance LEFT (-X).
+  assert.equal(perf.handlePointerTap(720, 610, 1664, 2496), 'cheek_l')
+  for (let i = 0; i < 16; i++) perf.update(dt * 1000)
+  const leftOff = perf._collectOffsets()
+  assert.ok((leftOff.get('ParamAngleX') || 0) > 1.5, `left poke did not push head right: ${leftOff.get('ParamAngleX')}`)
+  assert.ok((leftOff.get('ParamEyeBallX') || 0) < -0.15, `left poke did not glance back left: ${leftOff.get('ParamEyeBallX')}`)
+  assert.equal(leftOff.get('ParamMouthOpenY') || 0, 0)
+  const blush1 = leftOff.get('ParamCheek') || 0
+
+  // Second poke right cheek (combo 2) -> reverses signs & deepens blush.
+  assert.equal(perf.handlePointerTap(944, 610, 1664, 2496), 'cheek_r')
+  for (let i = 0; i < 16; i++) perf.update(dt * 1000)
+  const rightOff = perf._collectOffsets()
+  assert.ok((rightOff.get('ParamAngleX') || 0) < -1.5, `right poke did not push head left: ${rightOff.get('ParamAngleX')}`)
+  assert.ok((rightOff.get('ParamEyeBallX') || 0) > 0.15, `right poke did not glance back right: ${rightOff.get('ParamEyeBallX')}`)
+  assert.ok((rightOff.get('ParamCheek') || 0) > blush1, 'expected combo poke to deepen blush')
+  assert.equal(rightOff.get('ParamMouthOpenY') || 0, 0)
+
+  // Clear poke and linger near cheek_l -> builds nuzzleLevel > 0.5 with zero mouth opening.
+  for (let i = 0; i < 90; i++) perf.update(dt * 1000)
+  perf.setPointerPosition(720, 610, 1664, 2496, { dtSec: dt })
+  for (let i = 0; i < 75; i++) perf.update(dt * 1000)
+  assert.ok(perf.nuzzleLevel > 0.5, `expected cheek dwell nuzzle > 0.5, got ${perf.nuzzleLevel}`)
+  assert.equal(perf._collectOffsets().get('ParamMouthOpenY') || 0, 0)
+
+  // Linger near face_center -> builds closeGazeLevel > 0.5 with zero mouth opening.
+  perf.setPointerPosition(832, 560, 1664, 2496, { dtSec: dt })
+  for (let i = 0; i < 75; i++) perf.update(dt * 1000)
+  assert.ok(perf.closeGazeLevel > 0.5, `expected close gaze warmth > 0.5, got ${perf.closeGazeLevel}`)
+  assert.equal(perf._collectOffsets().get('ParamMouthOpenY') || 0, 0)
+
+  // Leave -> all dwell levels decay cleanly back toward 0.
+  perf.clearPointerGaze()
+  for (let i = 0; i < 360; i++) perf.update(dt * 1000)
+  assert.ok(perf.nuzzleLevel < 0.05 && perf.closeGazeLevel < 0.05)
+})
+
+test('hair brush drives bounded real-WASM physics wind and settles cleanly back to rest', async () => {
+  await withRealMonikaRig(async ({ rt, rig, paramIds, ranges, player }) => {
+    rt.p2l_behaviors(rig, 0)
+    const windCalls = []
+    const origWind = rt.p2l_physics_wind.bind(rt)
+    player.rt = {
+      ...rt,
+      p2l_physics_wind(r, wx, wy) {
+        windCalls.push([wx, wy])
+        return origWind(r, wx, wy)
+      },
+    }
+    const hairIndices = paramIds
+      .map((id, idx) => (id.startsWith('ParamFront_') || id.startsWith('ParamBack_') ? idx : -1))
+      .filter(idx => idx >= 0)
+    assert.ok(hairIndices.length > 0)
+
+    const perf = new P2LPerformance(ranges)
+    const dt = 1 / 60
+    let peakHair = 0
+    let maxAbsWindX = 0
+    for (let f = 0; f < 30; f++) {
+      perf.setPointerPosition(1120 + f * 12, 700, 1664, 2496, { dtSec: dt })
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+      maxAbsWindX = Math.max(maxAbsWindX, Math.abs(perf.physicsWindCurrent.x))
+      const vals = player.parameterValues()
+      for (const idx of hairIndices)
+        peakHair = Math.max(peakHair, Math.abs(vals[idx]))
+    }
+    assert.ok(maxAbsWindX > 0.05 && maxAbsWindX <= 0.45, `unexpected physics wind range: ${maxAbsWindX}`)
+    assert.ok(peakHair > 0.15, `expected hair chains to sway under brush wind, got ${peakHair}`)
+
+    // Stop brushing -> wind resets to (0, 0) and hair chains settle near rest.
+    perf.clearPointerGaze()
+    for (let f = 0; f < 180; f++) {
+      perf.update(dt * 1000)
+      perf.applyToPlayer(player)
+      rt.p2l_update(rig, dt)
+    }
+    assert.deepEqual(windCalls.at(-1), [0, 0], 'expected final physics wind call to reset cleanly to [0, 0]')
+    const endVals = player.parameterValues()
+    let settledMax = 0
+    for (const idx of hairIndices)
+      settledMax = Math.max(settledMax, Math.abs(endVals[idx]))
+    assert.ok(settledMax < 0.05, `expected hair chains to settle near rest, got ${settledMax}`)
   })
 })

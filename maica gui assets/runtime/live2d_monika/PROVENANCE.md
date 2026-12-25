@@ -53,9 +53,12 @@ option in Settings -> Avatar.
   avoid ±30° corner head roll), saccade-and-hold eye darts with blink assist,
   closed high-frequency autonomous micro-expressions, organic idle life,
   enriched 5-vowel speech cadence, smooth gaze return, emotion-transition
-  micro-accents, quiet-time spontaneous habits, and 9 procedural gestures
+  micro-accents, quiet-time spontaneous habits, 9 procedural gestures
   (`nod`, `wave`, `surprise`, `pout`, `chuckle`, `sigh`, `blush_away`, `think`,
-  `cheer`).
+  `cheer`), and (`v0.23.3`) zoned pure animation/expression/physics mouse
+  interaction (thresholded headpat with afterglow, directional cheek poke/combo
+  and dwell nuzzle, close-gaze warmth, bounded `p2l_physics_wind` hair/bow
+  brushing, gentle `p2l_sim_wind` body breeze, and non-clobbering local taps).
 - **Mapping**: `maica_avatar_map.json` maps all 10 MAICA standard emotions
   (using non-locking parameter sets with `expressions: []` so baked presets
   cannot freeze blinking or prop the mouth open) and 9 standard actions (with

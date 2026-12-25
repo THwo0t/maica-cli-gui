@@ -766,6 +766,9 @@ class MainWindow(QMainWindow):
         self.config_save_requested.emit({'vts_auth_token': token})
 
     def _handle_avatar_hit(self, area: str) -> None:
+        embedded = self.avatar_controller.embedded if self.avatar_controller is not None else None
+        if embedded is not None and str(getattr(embedded, '_entry_point', '')).lower().endswith('.p2lrt'):
+            return
         normalized = str(area or '').strip().lower()
         if 'head' in normalized or 'face' in normalized:
             self.set_emotion('playful')

@@ -283,6 +283,30 @@ export function normalizeHitArea(raw) {
   return value.replace(/^HitArea/i, '')
 }
 
+export function classifyRigZone(x, y, width = 1664, height = 2496) {
+  const w = Number(width)
+  const h = Number(height)
+  const px = Number(x)
+  const py = Number(y)
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0 || !Number.isFinite(px) || !Number.isFinite(py))
+    return 'none'
+  const u = px / w
+  const v = py / h
+  if (u >= 0.36 && u <= 0.64 && v >= 0.07 && v <= 0.19)
+    return 'crown'
+  if (u >= 0.385 && u <= 0.482 && v >= 0.215 && v <= 0.278)
+    return 'cheek_l'
+  if (u >= 0.518 && u <= 0.615 && v >= 0.215 && v <= 0.278)
+    return 'cheek_r'
+  if (u >= 0.45 && u <= 0.55 && v >= 0.19 && v <= 0.265)
+    return 'face_center'
+  if (u >= 0.33 && u <= 0.67 && v >= 0.295 && v <= 0.66)
+    return 'body'
+  if (u >= 0.26 && u <= 0.92 && v >= 0.04 && v <= 0.66)
+    return 'hair'
+  return 'none'
+}
+
 export function matchP2LExpression(ids = [], names = [], candidates = []) {
   for (const candidate of candidates) {
     const key = stemName(candidate)
@@ -383,6 +407,29 @@ export class P2LPerformance {
     this.activeMicro = null
     this._microQuietSec = 0
     this._microIndex = 0
+    // v0.23.3 pure animation, expression & physics mouse interaction state
+    this.pointerZone = 'none'
+    this.pointerRig = null
+    this.pointerPressed = false
+    this._lastPointerTimeSec = null
+    this._pointerIdleSec = 99
+    this._dwellSec = 0
+    this._headpatStroke = 0
+    this.headpatLevel = 0
+    this.headpatDir = 0
+    this.nuzzleLevel = 0
+    this.nuzzleSide = 0
+    this.closeGazeLevel = 0
+    this.activePoke = null
+    this._pokeCombo = 0
+    this._pokeComboCooldown = 0
+    this.activeTap = null
+    this.physicsWindTarget = { x: 0, y: 0 }
+    this.physicsWindCurrent = { x: 0, y: 0 }
+    this.simWindTarget = { x: 0, y: 0 }
+    this.simWindCurrent = { x: 0, y: 0 }
+    this._hadPhysicsWind = false
+    this._hadSimWind = false
   }
 
   enableIdleLife(enabled) {
@@ -418,6 +465,122 @@ export class P2LPerformance {
     this._saccadeEngaged = false
     this.gazeTarget.x = 0
     this.gazeTarget.y = 0
+    this.clearPointerInteraction()
+  }
+
+  setPointerPosition(x, y, width = 1664, height = 2496, { pressed = false, dtSec } = {}) {
+    const px = Number(x)
+    const py = Number(y)
+    if (!Number.isFinite(px) || !Number.isFinite(py))
+      return 'none'
+    const zone = classifyRigZone(px, py, width, height)
+    const prev = this.pointerRig
+    const prevZone = this.pointerZone
+    let stepDt = Number(dtSec)
+    if (!Number.isFinite(stepDt) || stepDt <= 0) {
+      stepDt = this._lastPointerTimeSec !== null
+        ? clamp(this.timeSec - this._lastPointerTimeSec, 0.008, 0.2)
+        : 0.016
+    }
+    this._lastPointerTimeSec = this.timeSec
+    this.pointerRig = { x: px, y: py }
+    this.pointerZone = zone
+    this.pointerPressed = Boolean(pressed)
+    this._pointerIdleSec = 0
+
+    if (zone !== prevZone)
+      this._dwellSec = 0
+
+    if (prev) {
+      const dx = px - prev.x
+      const dy = py - prev.y
+      const step = Math.hypot(dx, dy)
+      if (step > 60)
+        this._dwellSec = 0
+      // Ignore teleports and fast pass-through swipes so casual cursor moves never mis-trigger.
+      if (step > 0 && step <= 360) {
+        const speed = step / Math.max(0.008, stepDt)
+        if (zone === 'crown' && speed <= 2600 && !this.speaking) {
+          const strokeGain = Math.min(Math.abs(dx) + 0.35 * Math.abs(dy), 90) * (this.pointerPressed ? 1.35 : 1.0)
+          this._headpatStroke = Math.min(420, this._headpatStroke + strokeGain)
+          if (Math.abs(dx) > 0.5)
+            this.headpatDir = blend(this.headpatDir, clamp(dx / 18, -1, 1), stepDt * 1000, 140)
+          this.physicsWindTarget.x = clamp(dx * 0.0085, -0.34, 0.34)
+          this.physicsWindTarget.y = clamp(dy * 0.003, -0.10, 0.10)
+          if (this._headpatStroke >= 160) {
+            this.activeMicro = null
+            this._microQuietSec = 0
+            if (this.activeGesture?.spontaneous)
+              this.activeGesture = null
+          }
+        }
+        else if (zone === 'hair' || zone === 'crown') {
+          this.physicsWindTarget.x = clamp(this.physicsWindTarget.x * 0.35 + dx * 0.0095, -0.42, 0.42)
+          this.physicsWindTarget.y = clamp(this.physicsWindTarget.y * 0.35 + dy * 0.004, -0.16, 0.16)
+        }
+        else if (zone === 'body') {
+          this.simWindTarget.x = clamp(this.simWindTarget.x * 0.35 + dx * 12.0, -450, 450)
+          this.simWindTarget.y = clamp(this.simWindTarget.y * 0.35 + dy * 6.0, -200, 200)
+          this.physicsWindTarget.x = clamp(this.physicsWindTarget.x * 0.4 + dx * 0.0042, -0.22, 0.22)
+          this.physicsWindTarget.y = clamp(this.physicsWindTarget.y * 0.4 + dy * 0.002, -0.08, 0.08)
+        }
+      }
+    }
+    return zone
+  }
+
+  handlePointerTap(x, y, width = 1664, height = 2496) {
+    const zone = classifyRigZone(x, y, width, height)
+    if (zone === 'none' || this.speaking)
+      return zone
+    this.quietSec = 0
+    this.activeMicro = null
+    this._microQuietSec = 0
+    if (this.activeGesture?.spontaneous)
+      this.activeGesture = null
+
+    if (zone === 'cheek_l' || zone === 'cheek_r') {
+      const side = zone === 'cheek_l' ? -1 : 1
+      this._pokeCombo = this._pokeComboCooldown > 0 ? Math.min(3, this._pokeCombo + 1) : 1
+      this._pokeComboCooldown = 3.2
+      this.activePoke = {
+        side,
+        combo: this._pokeCombo,
+        elapsedSec: 0,
+        durationSec: 1.35,
+      }
+      this.activeTap = null
+      this.physicsWindTarget.x = clamp(-side * 0.24, -0.42, 0.42)
+      this.physicsWindTarget.y = 0
+    }
+    else if (zone === 'crown') {
+      this.activeTap = { kind: 'crown', elapsedSec: 0, durationSec: 1.05 }
+      this.physicsWindTarget.x = clamp(this.headpatDir >= 0 ? 0.16 : -0.16, -0.42, 0.42)
+      this.physicsWindTarget.y = 0.06
+    }
+    else if (zone === 'face_center') {
+      this.activeTap = { kind: 'nose', elapsedSec: 0, durationSec: 0.95 }
+    }
+    else if (zone === 'hair') {
+      const dir = (Number(x) / Math.max(1, Number(width))) >= 0.5 ? 1 : -1
+      this.activeTap = { kind: 'hair', dir, elapsedSec: 0, durationSec: 0.85 }
+      this.physicsWindTarget.x = clamp(dir * 0.34, -0.42, 0.42)
+      this.physicsWindTarget.y = -0.04
+    }
+    else if (zone === 'body') {
+      this.triggerAction('wave', { scale: 0.72 })
+      this.simWindTarget.x = 220
+      this.physicsWindTarget.x = 0.16
+    }
+    return zone
+  }
+
+  clearPointerInteraction() {
+    this.pointerZone = 'none'
+    this.pointerRig = null
+    this.pointerPressed = false
+    this._lastPointerTimeSec = null
+    this._dwellSec = 0
   }
 
   triggerAction(name, { scale = 1.0, spontaneous = false } = {}) {
@@ -467,6 +630,9 @@ export class P2LPerformance {
       this.quietSec = 0
       this._microQuietSec = 0
       this.activeMicro = null
+      this.activePoke = null
+      this.activeTap = null
+      this._headpatStroke = 0
       if (this.activeGesture?.spontaneous)
         this.activeGesture = null
     }
@@ -546,7 +712,98 @@ export class P2LPerformance {
         this.activeMicro = null
     }
 
-    if (this.idleEnabled && !this.speaking && !this.activeGesture) {
+    // v0.23.3 zoned intimate touch, dwell warmth, and bounded physics wind updates.
+    this._pointerIdleSec += dtSec
+    if (this.pointerZone !== 'none')
+      this._dwellSec += dtSec
+    else
+      this._dwellSec = 0
+    if (this._pokeComboCooldown > 0)
+      this._pokeComboCooldown = Math.max(0, this._pokeComboCooldown - dtSec)
+
+    const strokingCrown = this.pointerZone === 'crown' && this._headpatStroke >= 160 && this._pointerIdleSec < 0.35 && !this.speaking
+    if (strokingCrown) {
+      this.headpatLevel = blend(this.headpatLevel, 1, elapsed, 260)
+    }
+    else {
+      this._headpatStroke *= Math.exp(-dtSec / 0.9)
+      if (this._headpatStroke < 1)
+        this._headpatStroke = 0
+      this.headpatLevel = blend(this.headpatLevel, 0, elapsed, this.speaking ? 140 : 1850)
+      if (this.headpatLevel < 0.002) {
+        this.headpatLevel = 0
+        this.headpatDir = 0
+      }
+      else {
+        this.headpatDir = blend(this.headpatDir, 0, elapsed, 900)
+      }
+    }
+
+    const cheekHover = (this.pointerZone === 'cheek_l' || this.pointerZone === 'cheek_r')
+      && this._dwellSec >= 0.55
+      && !this.speaking
+      && !this.activePoke
+    if (cheekHover) {
+      this.nuzzleSide = this.pointerZone === 'cheek_l' ? -1 : 1
+      this.nuzzleLevel = blend(this.nuzzleLevel, 1, elapsed, 380)
+    }
+    else {
+      this.nuzzleLevel = blend(this.nuzzleLevel, 0, elapsed, this.speaking ? 120 : 700)
+      if (this.nuzzleLevel < 0.002) {
+        this.nuzzleLevel = 0
+        this.nuzzleSide = 0
+      }
+    }
+
+    const faceHover = this.pointerZone === 'face_center' && this._dwellSec >= 0.45 && !this.speaking
+    if (faceHover) {
+      this.closeGazeLevel = blend(this.closeGazeLevel, 1, elapsed, 420)
+    }
+    else {
+      this.closeGazeLevel = blend(this.closeGazeLevel, 0, elapsed, this.speaking ? 120 : 650)
+      if (this.closeGazeLevel < 0.002)
+        this.closeGazeLevel = 0
+    }
+
+    if (this.activePoke) {
+      this.activePoke.elapsedSec += dtSec
+      if (this.activePoke.elapsedSec >= this.activePoke.durationSec)
+        this.activePoke = null
+    }
+    if (this.activeTap) {
+      this.activeTap.elapsedSec += dtSec
+      if (this.activeTap.elapsedSec >= this.activeTap.durationSec)
+        this.activeTap = null
+    }
+
+    const windDecay = Math.exp(-elapsed / 110)
+    this.physicsWindTarget.x *= windDecay
+    this.physicsWindTarget.y *= windDecay
+    this.simWindTarget.x *= windDecay
+    this.simWindTarget.y *= windDecay
+    if (Math.abs(this.physicsWindTarget.x) < 0.002)
+      this.physicsWindTarget.x = 0
+    if (Math.abs(this.physicsWindTarget.y) < 0.002)
+      this.physicsWindTarget.y = 0
+    if (Math.abs(this.simWindTarget.x) < 1.0)
+      this.simWindTarget.x = 0
+    if (Math.abs(this.simWindTarget.y) < 1.0)
+      this.simWindTarget.y = 0
+
+    this.physicsWindCurrent.x = clamp(blend(this.physicsWindCurrent.x, this.physicsWindTarget.x, elapsed, 75), -0.42, 0.42)
+    this.physicsWindCurrent.y = clamp(blend(this.physicsWindCurrent.y, this.physicsWindTarget.y, elapsed, 75), -0.16, 0.16)
+    this.simWindCurrent.x = clamp(blend(this.simWindCurrent.x, this.simWindTarget.x, elapsed, 75), -450, 450)
+    this.simWindCurrent.y = clamp(blend(this.simWindCurrent.y, this.simWindTarget.y, elapsed, 75), -200, 200)
+    if (this.physicsWindTarget.x === 0 && Math.abs(this.physicsWindCurrent.x) < 0.002)
+      this.physicsWindCurrent.x = 0
+    if (this.physicsWindTarget.y === 0 && Math.abs(this.physicsWindCurrent.y) < 0.002)
+      this.physicsWindCurrent.y = 0
+    if (this.simWindTarget.x === 0 && Math.abs(this.simWindCurrent.x) < 1.0)
+      this.simWindCurrent.x = 0
+    if (this.simWindTarget.y === 0 && Math.abs(this.simWindCurrent.y) < 1.0)
+      this.simWindCurrent.y = 0
+
+    if (this.idleEnabled && !this.speaking && !this.activeGesture && !this.activePoke && !this.activeTap && this.headpatLevel < 0.1) {
       if (!this.activeMicro) {
         this._microQuietSec += dtSec
         const microInterval = MICRO_EXPRESSION_INTERVALS[this._microIndex % MICRO_EXPRESSION_INTERVALS.length]
@@ -625,8 +882,8 @@ export class P2LPerformance {
       add('ParamEyeROpen', -0.92 * blinkDip)
     }
 
-    if (this.activeMicro && !this.speaking && !this.activeGesture) {
-      const microScale = this.pointerActive ? 0.45 : 1.0
+    if (this.activeMicro && !this.speaking && !this.activeGesture && !this.activePoke && !this.activeTap) {
+      const microScale = (this.pointerActive || this.closeGazeLevel > 0.15) ? 0.45 : 1.0
       const mOffsets = microExpressionOffsets(
         this.activeMicro.name,
         this.activeMicro.elapsedSec,
@@ -635,6 +892,98 @@ export class P2LPerformance {
       )
       for (const [id, delta] of Object.entries(mOffsets))
         add(id, delta)
+    }
+
+    // Headpat: relaxed warm squint (preserves natural blinking), blush, closed content smile, gentle tilt.
+    if (this.headpatLevel > 0.002) {
+      const p = this.headpatLevel
+      add('ParamEyeLOpen', -0.42 * p)
+      add('ParamEyeROpen', -0.42 * p)
+      add('ParamCheek', 0.56 * p)
+      add('ParamMouthForm', 0.48 * p)
+      add('ParamMouthCornerL', 0.26 * p)
+      add('ParamMouthCornerR', 0.26 * p)
+      add('ParamBrowLY', 0.16 * p)
+      add('ParamBrowRY', 0.16 * p)
+      add('ParamAngleY', -2.8 * p)
+      add('ParamAngleZ', 2.6 * p * this.headpatDir)
+      add('ParamBodyAngleY', -1.2 * p)
+      add('ParamEyeBallForm', 0.16 * p)
+    }
+
+    // Cheek nuzzle when cursor lingers calmly near cheek.
+    if (this.nuzzleLevel > 0.002 && this.nuzzleSide !== 0) {
+      const n = this.nuzzleLevel
+      const s = this.nuzzleSide
+      add('ParamAngleZ', s * 2.4 * n)
+      add('ParamAngleX', s * 2.2 * n)
+      add('ParamAngleY', -1.2 * n)
+      add('ParamCheek', 0.34 * n)
+      add('ParamEyeLOpen', -0.14 * n)
+      add('ParamEyeROpen', -0.14 * n)
+      add('ParamMouthForm', 0.24 * n)
+      add('ParamEyeBallForm', 0.14 * n)
+    }
+
+    // Close gaze warmth when hovering calmly near eyes / face center.
+    if (this.closeGazeLevel > 0.002) {
+      const g = this.closeGazeLevel
+      add('ParamEyeBallForm', 0.20 * g)
+      add('ParamCheek', 0.22 * g)
+      add('ParamMouthForm', 0.16 * g)
+      add('ParamBrowLY', 0.08 * g)
+      add('ParamBrowRY', 0.08 * g)
+    }
+
+    // Directional cheek poke (pushes head away, glances back playfully, closed pout; combo boosts shyness).
+    if (this.activePoke) {
+      const u = clamp(this.activePoke.elapsedSec / Math.max(1e-6, this.activePoke.durationSec), 0, 1)
+      const recoil = bell(u, 0.22)
+      const env = smoothstep(0, 0.12, u) * (1 - smoothstep(0.68, 1.0, u))
+      const side = this.activePoke.side
+      const intensity = 1.0 + 0.22 * (this.activePoke.combo - 1)
+      add('ParamAngleX', -side * 4.8 * recoil * intensity)
+      add('ParamAngleZ', -side * 3.4 * recoil * intensity)
+      add('ParamEyeBallX', side * 0.42 * env)
+      add('ParamCheek', clamp(0.55 * intensity, 0, 0.95) * env)
+      add('ParamMouthForm', -0.24 * env)
+      add('ParamMouthPuckerWiden', -0.42 * env)
+      add('ParamMouthX', -side * 0.24 * env)
+      add('ParamBrowLY', (side < 0 ? -0.28 : 0.22) * env)
+      add('ParamBrowRY', (side > 0 ? -0.28 : 0.22) * env)
+    }
+
+    // Brief non-clobbering taps on crown / face center (nose) / hair.
+    if (this.activeTap) {
+      const u = clamp(this.activeTap.elapsedSec / Math.max(1e-6, this.activeTap.durationSec), 0, 1)
+      const env = smoothstep(0, 0.16, u) * (1 - smoothstep(0.68, 1.0, u))
+      const recoil = bell(u, 0.26)
+      if (this.activeTap.kind === 'crown') {
+        add('ParamAngleY', -3.6 * recoil)
+        add('ParamBodyAngleY', -1.0 * recoil)
+        add('ParamEyeLOpen', -0.34 * env)
+        add('ParamEyeROpen', -0.34 * env)
+        add('ParamCheek', 0.42 * env)
+        add('ParamMouthForm', 0.44 * env)
+      }
+      else if (this.activeTap.kind === 'nose') {
+        add('ParamAngleY', 2.2 * recoil)
+        add('ParamEyeLOpen', -0.28 * recoil)
+        add('ParamEyeROpen', -0.28 * recoil)
+        add('ParamCheek', 0.48 * env)
+        add('ParamBrowLY', 0.24 * recoil)
+        add('ParamBrowRY', 0.24 * recoil)
+        add('ParamMouthForm', 0.24 * env)
+        add('ParamMouthPuckerWiden', -0.24 * env)
+      }
+      else if (this.activeTap.kind === 'hair') {
+        const dir = this.activeTap.dir || 1
+        add('ParamAngleZ', dir * 2.2 * recoil)
+        add('ParamEyeBallX', dir * 0.28 * env)
+        add('ParamBrowLY', 0.14 * env)
+        add('ParamBrowRY', 0.14 * env)
+        add('ParamMouthForm', 0.16 * env)
+      }
     }
 
     let gestureMouthAccent = 0
@@ -789,6 +1138,18 @@ export class P2LPerformance {
         rt.p2l_set_parameter_override(player.rig, entry.index, entry.value, entry.weight)
       else
         player.setParameter?.(id, entry.defaultValue + (entry.value - entry.defaultValue) * entry.weight)
+    }
+
+    // Drive native PSD2Live hair/ribbon physics wind and cloth sim wind; reset to (0, 0) cleanly when idle.
+    const physActive = this.physicsWindCurrent.x !== 0 || this.physicsWindCurrent.y !== 0
+    if (typeof rt?.p2l_physics_wind === 'function' && (physActive || this._hadPhysicsWind)) {
+      rt.p2l_physics_wind(player.rig, physActive ? this.physicsWindCurrent.x : 0, physActive ? this.physicsWindCurrent.y : 0)
+      this._hadPhysicsWind = physActive
+    }
+    const simActive = this.simWindCurrent.x !== 0 || this.simWindCurrent.y !== 0
+    if (typeof rt?.p2l_sim_wind === 'function' && (simActive || this._hadSimWind)) {
+      rt.p2l_sim_wind(player.rig, simActive ? this.simWindCurrent.x : 0, simActive ? this.simWindCurrent.y : 0)
+      this._hadSimWind = simActive
     }
   }
 
@@ -991,21 +1352,33 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
   }
 
   const onPointerDown = (event) => {
-    const hit = normalizeHitArea(player.hitTest(event.clientX, event.clientY))
-    if (hit && bridge)
-      bridge.hitArea(hit)
+    const [rx, ry] = player.toRig(event.clientX, event.clientY)
+    performance.setPointerPosition(rx, ry, player.width, player.height, { pressed: true })
+    performance.handlePointerTap(rx, ry, player.width, player.height)
+  }
+
+  const onPointerUp = () => {
+    performance.pointerPressed = false
+  }
+
+  const onPointerCancel = () => {
+    performance.clearPointerGaze()
   }
 
   const onPointerMove = (event) => {
-    const layout = player.layout()
-    const rect = layout.rect || canvas.getBoundingClientRect()
-    const eyeX = layout.left + (player.width * 0.5) * layout.scale
-    const eyeY = layout.top + (player.height * 0.22) * layout.scale
-    const radiusX = Math.max(160, rect.width * 0.60)
-    const radiusY = Math.max(160, rect.height * 0.50)
-    const nx = clamp((event.clientX - rect.left - eyeX) / radiusX, -1, 1)
-    const ny = clamp((eyeY - (event.clientY - rect.top)) / radiusY, -1, 1)
-    performance.setPointerGaze(nx, ny)
+    const [rx, ry] = player.toRig(event.clientX, event.clientY)
+    performance.setPointerPosition(rx, ry, player.width, player.height, { pressed: (event.buttons & 1) === 1 })
+    if (state.eyeTracking) {
+      const layout = player.layout()
+      const rect = layout.rect || canvas.getBoundingClientRect()
+      const eyeX = layout.left + (player.width * 0.5) * layout.scale
+      const eyeY = layout.top + (player.height * 0.22) * layout.scale
+      const radiusX = Math.max(160, rect.width * 0.60)
+      const radiusY = Math.max(160, rect.height * 0.50)
+      const nx = clamp((event.clientX - rect.left - eyeX) / radiusX, -1, 1)
+      const ny = clamp((eyeY - (event.clientY - rect.top)) / radiusY, -1, 1)
+      performance.setPointerGaze(nx, ny)
+    }
   }
 
   const onPointerLeave = () => {
@@ -1013,10 +1386,10 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
   }
 
   canvas.addEventListener('pointerdown', onPointerDown)
-  if (state.eyeTracking) {
-    canvas.addEventListener('pointermove', onPointerMove)
-    canvas.addEventListener('pointerleave', onPointerLeave)
-  }
+  canvas.addEventListener('pointerup', onPointerUp)
+  canvas.addEventListener('pointercancel', onPointerCancel)
+  canvas.addEventListener('pointermove', onPointerMove)
+  canvas.addEventListener('pointerleave', onPointerLeave)
 
   function handleCommand(kind, payload = {}) {
     if (disposed)
@@ -1043,10 +1416,10 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
     disposed = true
     stopLoop()
     canvas.removeEventListener('pointerdown', onPointerDown)
-    if (state.eyeTracking) {
-      canvas.removeEventListener('pointermove', onPointerMove)
-      canvas.removeEventListener('pointerleave', onPointerLeave)
-    }
+    canvas.removeEventListener('pointerup', onPointerUp)
+    canvas.removeEventListener('pointercancel', onPointerCancel)
+    canvas.removeEventListener('pointermove', onPointerMove)
+    canvas.removeEventListener('pointerleave', onPointerLeave)
     player.dispose()
   }
 
