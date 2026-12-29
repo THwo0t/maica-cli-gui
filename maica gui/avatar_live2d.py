@@ -196,6 +196,7 @@ class EmbeddedLive2DDriver:
             'speaking': self._speaking,
             'mouthOpen': self._mouth_open,
             'visible': self.view.isVisible() and not self.view.window().isMinimized(),
+            'stageVisibleRatio': self._stage_visible_ratio(),
             'mouthAttackMs': max(10, min(1000, int(self.config.get('live2d_mouth_attack_ms', 60) or 60))),
             'mouthReleaseMs': max(10, min(1000, int(self.config.get('live2d_mouth_release_ms', 120) or 120))),
             'avatarMapping': mapping,
@@ -254,8 +255,20 @@ class EmbeddedLive2DDriver:
             self.bridge.state['mouthOpen'] = self._mouth_open
         self._mouth_updates.push(self._mouth_open)
 
+    def _stage_visible_ratio(self) -> float:
+        stage = self.stack.parent()
+        getter = getattr(stage, 'dialogue_visible_height_ratio', None)
+        if callable(getter):
+            try:
+                value = float(getter())
+                if value == value:  # guard NaN
+                    return max(0.25, min(1.0, value))
+            except Exception:
+                pass
+        return 1.0
+
     def refresh(self) -> None:
-        self._send('refresh', {})
+        self._send('refresh', {'stageVisibleRatio': self._stage_visible_ratio()})
 
     def inspect(self) -> None:
         self._send('inspect', {})
@@ -283,6 +296,7 @@ class EmbeddedLive2DDriver:
         if normalized == 'model.loaded':
             self.stack.setCurrentWidget(self.view)
             self._visibility.refresh()
+            self.refresh()
 
     def _renderer_error(self, error: str) -> None:
         if not self._running or self._disposed:

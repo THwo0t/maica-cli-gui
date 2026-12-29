@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import Qt, QRectF, QTimer, QVariantAnimation, QEasingCurve
+from PySide6.QtCore import Qt, QRect, QRectF, QTimer, QVariantAnimation, QEasingCurve
 from PySide6.QtWidgets import (
     QWidget, QFrame, QLabel, QPushButton, QTextEdit, QPlainTextEdit,
     QVBoxLayout, QHBoxLayout, QMenu, QDialog, QGraphicsOpacityEffect, QListWidget, QProgressBar,
@@ -382,9 +382,11 @@ class CompanionShell(QWidget):
         max_h = min(178, max(72, round(stage_h * 0.36)))
         height = min(max_h, max(72, round(stage_h * 0.26)))
         offset = round(6 * (1 - self._reveal_progress)) if self.motion == 'subtle' else 0
-        self.latest.setGeometry((self.stage.width() - width) // 2,
-                                self.stage.height() - height - 16 + offset, width, height)
+        resting_top = self.stage.height() - height - 16
+        resting_rect = QRect((self.stage.width() - width) // 2, resting_top, width, height)
+        self.latest.setGeometry(resting_rect.x(), resting_top + offset, width, height)
         self.stage.table_obstacle = QRectF(self.latest.geometry()) if self.mode == 'stage' else QRectF()
+        self.stage.set_dialogue_rect(resting_rect if self.mode == 'stage' else QRect())
         self.stage.decor.update()
         self.latest.raise_()
 

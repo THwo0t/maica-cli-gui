@@ -287,6 +287,36 @@ export function normalizeHitArea(raw) {
   return value.replace(/^HitArea/i, '')
 }
 
+function normalizeVisibleRatio(value) {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num >= 0.999)
+    return 1.0
+  return clamp(num, 0.25, 1.0)
+}
+
+// Preserve Monika's visual scale and top headroom when the Live2D viewport is
+// trimmed above the stage dialogue card (waist-up VN framing instead of shrinking).
+export function computeStageView(viewWidth, viewHeight, rigWidth, rigHeight, visibleHeightRatio = 1.0) {
+  const vw = Number(viewWidth)
+  const vh = Number(viewHeight)
+  const rw = Number(rigWidth)
+  const rh = Number(rigHeight)
+  const ratio = normalizeVisibleRatio(visibleHeightRatio)
+  if (
+    !Number.isFinite(vw) || !Number.isFinite(vh) || !Number.isFinite(rw) || !Number.isFinite(rh)
+    || vw <= 0 || vh <= 0 || rw <= 0 || rh <= 0 || ratio >= 0.999
+  ) {
+    return { zoom: 1.0, x: 0, y: 0 }
+  }
+  const baseScale = Math.min(vw / rw, vh / rh)
+  const virtualHeight = vh / ratio
+  const desiredScale = Math.min(vw / rw, virtualHeight / rh)
+  const zoom = clamp(desiredScale / Math.max(1e-6, baseScale), 1.0, 1.48)
+  const scale = baseScale * zoom
+  const y = Math.max(0, (rh * scale - vh) * 0.5)
+  return { zoom, x: 0, y }
+}
+
 export function classifyRigZone(x, y, width = 1664, height = 2496) {
   const w = Number(width)
   const h = Number(height)
@@ -1226,6 +1256,7 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
   let lastRenderTime = 0
   let frameCount = 0
 
+  let stageVisibleRatio = normalizeVisibleRatio(state.stageVisibleRatio)
   player.view = { zoom: 1.0, x: 0, y: 0 }
 
   function resizeCanvasBacking() {
@@ -1238,10 +1269,18 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
     }
   }
 
+  function applyStageView() {
+    const rect = canvas.getBoundingClientRect()
+    const vw = rect.width || window.innerWidth
+    const vh = rect.height || window.innerHeight
+    player.view = computeStageView(vw, vh, player.width, player.height, stageVisibleRatio)
+  }
+
   function fitModel() {
     if (disposed)
       return
     resizeCanvasBacking()
+    applyStageView()
     player.layout()
     if (!rafId)
       player.draw()
@@ -1423,8 +1462,11 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
       applyEmotion(payload.value)
     else if (kind === 'action')
       applyAction(payload.value)
-    else if (kind === 'refresh')
+    else if (kind === 'refresh') {
+      if (payload && payload.stageVisibleRatio !== undefined)
+        stageVisibleRatio = normalizeVisibleRatio(payload.stageVisibleRatio)
       fitModel()
+    }
     else if (kind === 'visible')
       updateVisibility(Boolean(payload.value))
     else if (kind === 'inspect')
@@ -1445,6 +1487,7 @@ export async function createP2LSession({ canvas, state, bridge, onStatus, onFail
   }
 
   resizeCanvasBacking()
+  applyStageView()
   performance.setSpeaking(Boolean(state.speaking))
   performance.setMouth(Math.max(0, Math.min(1, Number(state.mouthOpen) || 0)))
   applyEmotion(currentEmotion)

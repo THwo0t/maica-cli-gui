@@ -306,6 +306,93 @@ class P2LRTQtTests(unittest.TestCase):
         visibility.refresh()
         window.close()
 
+    def test_stage_clears_dialogue_card_for_live2d_without_breaking_png_or_split(self) -> None:
+        from unittest.mock import Mock
+        from PySide6.QtWidgets import QMainWindow, QWidget
+        from assets import AssetManager
+        from companion_shell import CompanionShell
+        from presentation import PresentationController
+
+        app = QApplication.instance() or QApplication([])
+        owner = QMainWindow()
+        for name in (
+            'listen_once', 'cancel_voice_input', 'send_or_cancel', 'send_spire', 'toggle_tts',
+            'stop_tts', 'toggle_voice_conversation', 'interrupt_interaction',
+            'insert_recognized_text', 'discard_recognized_text', 'open_settings',
+            'open_data_manager', 'export_diagnostics', 'open_eval', 'toggle_pet',
+            'toggle_debug_panel', 'open_pressed_page', 'open_connection_setup',
+            'open_reading_desk', 'toggle_hold_to_talk', 'open_quiet_company',
+            'open_return_threads', 'open_listening_desk', 'open_table_desk',
+        ):
+            setattr(owner, name, Mock())
+        shell = CompanionShell(owner, AssetManager(ROOT / 'maica gui assets' / 'runtime' / 'manifest.json'))
+        owner.setCentralWidget(shell)
+        pres = PresentationController(owner)
+        pres.changed.connect(shell.apply_state)
+        pres.configure({'gui_layout_mode': 'stage', 'gui_motion_level': 'subtle'})
+        owner.resize(1280, 800)
+        owner.show()
+        app.processEvents()
+
+        stage = shell.stage
+        # PNG mode keeps full stage height so the desk sprite stays intact.
+        self.assertIs(stage.avatar_stack.currentWidget(), stage.avatar_label)
+        self.assertEqual(stage.avatar_stack.height(), stage.height() - 12)
+        self.assertTrue(stage.avatar_stack.geometry().intersects(shell.latest.geometry()))
+
+        # Switching to an embedded Live2D view immediately trims avatar_stack above latestCard.
+        live2d_stub = QWidget(stage.avatar_stack)
+        stage.avatar_stack.addWidget(live2d_stub)
+        stage.avatar_stack.setCurrentWidget(live2d_stub)
+        app.processEvents()
+
+        for width, height, debug_open in (
+            (1280, 800, False),
+            (1440, 900, False),
+            (980, 640, False),
+            (980, 640, True),
+        ):
+            shell.debug_panel.setVisible(debug_open)
+            owner.resize(width, height)
+            app.processEvents()
+            self.assertTrue(shell.latest.isVisible())
+            self.assertFalse(
+                stage.avatar_stack.geometry().intersects(shell.latest.geometry()),
+                f'Live2D stack overlapped latestCard at {width}x{height} dbg={debug_open}: '
+                f'{stage.avatar_stack.geometry()} vs {shell.latest.geometry()}',
+            )
+            self.assertLess(stage.avatar_stack.geometry().bottom(), shell.latest.geometry().top())
+            ratio = stage.dialogue_visible_height_ratio()
+            self.assertGreaterEqual(ratio, 0.50)
+            self.assertLess(ratio, 0.90)
+
+        # Reveal slide animation must never cause overlap or thrash avatar_stack geometry.
+        shell.debug_panel.setVisible(False)
+        owner.resize(1280, 800)
+        app.processEvents()
+        steady_rect = stage.avatar_stack.geometry()
+        for progress in (0.3, 0.6, 1.0):
+            shell._reveal(progress)
+            self.assertEqual(stage.avatar_stack.geometry(), steady_rect)
+            self.assertFalse(stage.avatar_stack.geometry().intersects(shell.latest.geometry()))
+
+        # Split mode hides latestCard and restores full height + 1.0 framing ratio.
+        pres.configure({'gui_layout_mode': 'split', 'gui_motion_level': 'off'})
+        app.processEvents()
+        self.assertFalse(shell.latest.isVisible())
+        self.assertEqual(stage.avatar_stack.height(), stage.height() - 12)
+        self.assertAlmostEqual(stage.dialogue_visible_height_ratio(), 1.0, places=3)
+
+        # Returning to stage mode re-applies clearance; falling back to PNG restores full height.
+        pres.configure({'gui_layout_mode': 'stage', 'gui_motion_level': 'off'})
+        app.processEvents()
+        self.assertFalse(stage.avatar_stack.geometry().intersects(shell.latest.geometry()))
+        stage.avatar_stack.setCurrentWidget(stage.avatar_label)
+        app.processEvents()
+        self.assertEqual(stage.avatar_stack.height(), stage.height() - 12)
+
+        owner.close()
+
 
 if __name__ == '__main__':
     unittest.main()

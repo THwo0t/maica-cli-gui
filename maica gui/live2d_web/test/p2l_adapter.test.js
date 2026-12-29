@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import {
   P2LPerformance,
   classifyRigZone,
+  computeStageView,
   matchP2LClip,
   matchP2LExpression,
   normalizeHitArea,
@@ -905,4 +906,40 @@ test('idle blinking stays calm while speaking blinks livelier over 60s in real W
     speakingBlinks >= idleBlinks + 6 && speakingBlinks <= 36,
     `expected livelier speaking blink rate (${idleBlinks + 6}..36/min), got ${speakingBlinks} (idle=${idleBlinks})`,
   )
+})
+
+test('computeStageView keeps top-aligned waist-up framing above dialogue card without shrinking or overflow', () => {
+  const rigW = 1664
+  const rigH = 2496
+
+  // Split / full-height mode uses unzoomed default view.
+  assert.deepEqual(computeStageView(767, 541, rigW, rigH, 1.0), { zoom: 1.0, x: 0, y: 0 })
+
+  // Default 1280x800 stage mode (385px above latestCard out of 541px full stage).
+  const stdRatio = 385 / 541
+  const stdView = computeStageView(1240, 385, rigW, rigH, stdRatio)
+  const baseScale = Math.min(1240 / rigW, 385 / rigH)
+  const effScale = baseScale * stdView.zoom
+  const topPx = 385 / 2 + stdView.y - (rigH / 2) * effScale
+  const bottomRigV = (385 - topPx) / (rigH * effScale)
+  assert.ok(Math.abs(stdView.zoom - 541 / 385) < 1e-3, `unexpected zoom: ${stdView.zoom}`)
+  assert.ok(Math.abs(topPx) < 1e-6, `expected top headroom preserved (top=0), got ${topPx}`)
+  assert.ok(bottomRigV > 0.68 && bottomRigV < 0.74, `expected waist/skirt-top framing, got v=${bottomRigV}`)
+  // Rig coordinates derived from the framed layout still hit crown/cheeks accurately.
+  const leftPx = 1240 / 2 - (rigW / 2) * effScale
+  const crownClientX = leftPx + (rigW * 0.50) * effScale
+  const crownClientY = topPx + (rigH * 0.13) * effScale
+  const rx = (crownClientX - leftPx) / effScale
+  const ry = (crownClientY - topPx) / effScale
+  assert.equal(classifyRigZone(rx, ry, rigW, rigH), 'crown')
+
+  // Short stage (980x640 + debug panel): zoom caps at 1.48 so upper body stays visible.
+  const shortView = computeStageView(940, 137, rigW, rigH, 137 / 221)
+  assert.ok(shortView.zoom <= 1.48 + 1e-6, `zoom exceeded cap: ${shortView.zoom}`)
+  assert.ok(shortView.zoom >= 1.47, `expected capped zoom near 1.48, got ${shortView.zoom}`)
+
+  // Narrow width-constrained stage never overflows horizontally.
+  const narrowView = computeStageView(240, 385, rigW, rigH, stdRatio)
+  const narrowScale = Math.min(240 / rigW, 385 / rigH) * narrowView.zoom
+  assert.ok(rigW * narrowScale <= 240 + 1e-6, `horizontal overflow: ${rigW * narrowScale} > 240`)
 })

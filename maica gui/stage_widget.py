@@ -5,7 +5,7 @@ import math
 import time
 from collections import OrderedDict
 
-from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, QVariantAnimation, QEasingCurve, Signal
+from PySide6.QtCore import Qt, QRect, QRectF, QPointF, QTimer, QVariantAnimation, QEasingCurve, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QFont, QRadialGradient
 from PySide6.QtWidgets import QWidget, QLabel, QStackedWidget
 from table_desk import draw_cups
@@ -109,6 +109,8 @@ class StageWidget(QWidget):
         self.state = {}
         self.table_snapshot = {}
         self.table_obstacle = QRectF()
+        self._dialogue_rect = QRect()
+        self._last_avatar_ratio = 1.0
         self.cup_until = 0.0
         self.background_key = None
         self.background = None
@@ -121,6 +123,7 @@ class StageWidget(QWidget):
         self.avatar_stack = QStackedWidget(self)
         self.avatar_stack.setStyleSheet('QStackedWidget { background: transparent; border: none; }')
         self.avatar_stack.addWidget(self.avatar_label)
+        self.avatar_stack.currentChanged.connect(self._on_avatar_widget_changed)
         self.decor = DecorLayer(self)
         self.animation = QVariantAnimation(self)
         self.animation.setEasingCurve(QEasingCurve.Type.InOutSine)
@@ -229,10 +232,52 @@ class StageWidget(QWidget):
                                round((self.height() - scaled.deviceIndependentSize().height()) / 2), scaled)
         painter.end()
 
+    def set_dialogue_rect(self, rect: QRect) -> None:
+        normalized = QRect(rect) if rect and not rect.isEmpty() else QRect()
+        if normalized == self._dialogue_rect:
+            return
+        self._dialogue_rect = normalized
+        self._sync_avatar_geometry(schedule_refresh=True)
+
+    def _uses_dialogue_clearance(self) -> bool:
+        return (
+            not self._dialogue_rect.isEmpty()
+            and self.avatar_stack.currentWidget() is not self.avatar_label
+        )
+
+    def dialogue_visible_height_ratio(self) -> float:
+        full_h = max(100, self.height() - 12)
+        if self._dialogue_rect.isEmpty():
+            return 1.0
+        clipped_h = max(48, min(full_h, self._dialogue_rect.top() - 8))
+        return max(0.25, min(1.0, clipped_h / full_h))
+
+    def _avatar_target_rect(self) -> QRect:
+        full_h = max(100, self.height() - 12)
+        if self._uses_dialogue_clearance():
+            clipped_h = max(48, min(full_h, self._dialogue_rect.top() - 8))
+            return QRect(0, 8, self.width(), clipped_h)
+        return QRect(0, 8, self.width(), full_h)
+
+    def _sync_avatar_geometry(self, *, schedule_refresh: bool = False) -> None:
+        target = self._avatar_target_rect()
+        ratio = self.dialogue_visible_height_ratio() if self._uses_dialogue_clearance() else 1.0
+        changed = target != self.avatar_stack.geometry() or abs(ratio - self._last_avatar_ratio) > 1e-4
+        if target != self.avatar_stack.geometry():
+            self.avatar_stack.setGeometry(target)
+        self._last_avatar_ratio = ratio
+        if schedule_refresh and changed:
+            self.geometry_timer.start(0)
+
+    def _on_avatar_widget_changed(self, _index: int) -> None:
+        self._sync_avatar_geometry(schedule_refresh=True)
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # The entire existing 1280x850 sprite remains intact, including its desk.
-        self.avatar_stack.setGeometry(0, 8, self.width(), max(100, self.height() - 12))
+        # The entire existing 1280x850 PNG sprite remains intact, including its desk;
+        # translucent QWebEngineView avatars (QQuickWidget WA_AlwaysStackOnTop) stay
+        # strictly above the stage dialogue card so they never occlude dialogue text.
+        self._sync_avatar_geometry(schedule_refresh=False)
         self.decor.setGeometry(self.rect())
         self.decor.raise_()
         self.avatar_resized.emit()
